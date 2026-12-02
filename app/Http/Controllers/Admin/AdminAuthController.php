@@ -25,8 +25,9 @@ class AdminAuthController extends Controller
 
     public function showLoginForm(Request $request): View|RedirectResponse
     {
-        if (Auth::guard('admin')->check()) {
-            return redirect()->route('admin.dashboard');
+        $admin = Auth::guard('admin')->user();
+        if ($admin instanceof Admin) {
+            return redirect()->route($admin->homeRoute());
         }
 
         return view('admin.auth.login', [
@@ -87,7 +88,7 @@ class AdminAuthController extends Controller
             'username' => (string) $admin->username,
         ]);
 
-        return redirect()->intended(route('admin.dashboard'));
+        return redirect()->intended(route($admin->homeRoute()));
     }
 
     private function temporaryLockoutResponse(string $username, string $ipAddress): RedirectResponse

@@ -160,6 +160,9 @@ final class SiteDiscoveryController extends Controller
             }
 
             $urls[] = ['loc' => $this->urls->home(), 'lastmod' => null];
+            if ($this->currentSite->isCitySubsite()) {
+                $urls[] = ['loc' => $this->urls->about(), 'lastmod' => $this->currentSite->citySubsite()?->updated_at?->toAtomString()];
+            }
             $articles = $this->withPermalinkRelations($this->siteArticles->query())
                 ->orderByDesc('published_at')
                 ->orderByDesc('id')
@@ -377,8 +380,14 @@ final class SiteDiscoveryController extends Controller
 
     private function indexingAllowed(): bool
     {
-        return ! $this->currentSite->isHosted()
-            || $this->currentSite->profile()?->indexing_status === HostedSiteProfile::INDEXING_INDEX;
+        if ($this->currentSite->isHosted()) {
+            return $this->currentSite->profile()?->indexing_status === HostedSiteProfile::INDEXING_INDEX;
+        }
+        if ($this->currentSite->isCitySubsite()) {
+            return (bool) $this->currentSite->citySubsite()?->isIndexable();
+        }
+
+        return true;
     }
 
     private function manifestSite(): array

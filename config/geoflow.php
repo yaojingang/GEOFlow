@@ -135,6 +135,18 @@ return [
         'sitemap_url_limit' => 50000,
     ],
 
+    // 城市分站（中国行政区划泛解析多站点矩阵）
+    'city_subsites' => [
+        'root_domains' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('GEOFLOW_CITY_SUBSITE_ROOT_DOMAINS', ''))
+        ))),
+        'resolver_positive_ttl' => max(1, (int) env('GEOFLOW_CITY_SUBSITE_RESOLVER_POSITIVE_TTL', 300)),
+        'resolver_negative_ttl' => max(1, (int) env('GEOFLOW_CITY_SUBSITE_RESOLVER_NEGATIVE_TTL', 30)),
+        'broadcast_warning_threshold' => max(1, (int) env('GEOFLOW_CITY_SUBSITE_BROADCAST_WARNING_THRESHOLD', 50)),
+        'broadcast_hard_limit' => max(1, (int) env('GEOFLOW_CITY_SUBSITE_BROADCAST_HARD_LIMIT', 500)),
+    ],
+
     // 平台网页人工辅助发布开关。
     'platform_web' => [
         'enabled' => filter_var(env('GEOFLOW_PLATFORM_WEB_ENABLED', true), FILTER_VALIDATE_BOOLEAN),

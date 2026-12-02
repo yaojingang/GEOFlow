@@ -1,3 +1,4 @@
+@include('site.partials.city-interlinks')
 @if(!empty($friendLinks))
     <nav class="site-friend-links" aria-label="{{ __('friend_links.title') }}">
         <h2 class="site-friend-links__title">{{ __('friend_links.title') }}</h2>

@@ -2,6 +2,7 @@
 
 namespace App\Services\Topics;
 
+use App\Models\CitySubsite;
 use App\Models\HostedSiteProfile;
 use App\Models\SiteSetting;
 use App\Support\Site\ArticlePermalinkPattern;
@@ -19,9 +20,17 @@ final class TopicNamespaceGuard
         if (! Schema::hasTable('site_settings')) {
             return [];
         }
-        $raw = $siteKey === 'primary'
-            ? SiteSetting::query()->useWritePdo()->where('setting_key', ArticlePermalinkPolicy::SETTING_KEY)->value('setting_value')
-            : (HostedSiteProfile::query()->useWritePdo()->with(['channel' => fn ($query) => $query->useWritePdo()])->findOrFail((int) substr($siteKey, 7))->channel?->site_settings[ArticlePermalinkPolicy::SETTING_KEY] ?? null);
+        if ($siteKey === 'primary') {
+            $raw = SiteSetting::query()->useWritePdo()->where('setting_key', ArticlePermalinkPolicy::SETTING_KEY)->value('setting_value');
+        } elseif (str_starts_with($siteKey, 'city:')) {
+            $subsite = CitySubsite::query()->useWritePdo()->with('config')->find((int) substr($siteKey, 5));
+            $urlRules = $subsite?->config?->resolvedUrlRules() ?? [];
+            $raw = ($urlRules['permalink_mode'] ?? 'inherit_primary') === 'custom' && is_array($urlRules['article_permalink_policy'] ?? null)
+                ? json_encode($urlRules['article_permalink_policy'], JSON_UNESCAPED_SLASHES)
+                : SiteSetting::query()->useWritePdo()->where('setting_key', ArticlePermalinkPolicy::SETTING_KEY)->value('setting_value');
+        } else {
+            $raw = HostedSiteProfile::query()->useWritePdo()->with(['channel' => fn ($query) => $query->useWritePdo()])->findOrFail((int) substr($siteKey, 7))->channel?->site_settings[ArticlePermalinkPolicy::SETTING_KEY] ?? null;
+        }
         $conflicts = [];
         foreach (ArticlePermalinkPolicy::fromRaw($raw)->patterns() as $pattern) {
             $compiled = ArticlePermalinkPattern::compileStored($pattern);

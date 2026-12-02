@@ -26,7 +26,7 @@ final class AiExecutionAccessGuard
         $admin = $this->lockWhenTransactional(
             Admin::query()->whereKey($context->modelAccessAdminId),
         )->first();
-        if (! $admin instanceof Admin || (string) $admin->status !== 'active') {
+        if (! $admin instanceof Admin || (string) $admin->status !== 'active' || ! $admin->canUseAiExecution()) {
             throw AiModelAccessException::executionAdminInactiveForId($context->modelAccessAdminId);
         }
 
@@ -48,7 +48,7 @@ final class AiExecutionAccessGuard
     {
         $adminId = (int) ($snapshot['model_access_admin_id'] ?? 0);
         $admin = $this->lockWhenTransactional(Admin::query()->whereKey($adminId))->first();
-        if (! $admin instanceof Admin || (string) $admin->status !== 'active') {
+        if (! $admin instanceof Admin || (string) $admin->status !== 'active' || ! $admin->canUseAiExecution()) {
             throw AiModelAccessException::executionAdminInactiveForId($adminId);
         }
         if ((string) ($snapshot['model_access_admin_role'] ?? '') !== $this->contextFactory->normalizedRole($admin)

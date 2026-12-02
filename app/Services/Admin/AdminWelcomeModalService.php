@@ -94,6 +94,10 @@ class AdminWelcomeModalService
      */
     private function prepareAutoOpen(Admin $admin, array $welcomeState): bool
     {
+        if ($admin->isClient()) {
+            return false;
+        }
+
         $versionKey = $this->welcomeVersionKey($welcomeState);
         $seen = (string) ($admin->welcome_seen_version ?? '');
         $shouldAutoOpen = $seen !== $versionKey;

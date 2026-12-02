@@ -22,6 +22,7 @@
         'workers' => 'bg-emerald-500',
         'jobs' => 'bg-violet-500',
         'article-list' => 'bg-blue-600',
+        'subsite-contents' => 'bg-cyan-500',
         'categories' => 'bg-emerald-500',
         'review' => 'bg-violet-500',
         'trash' => 'bg-rose-500',

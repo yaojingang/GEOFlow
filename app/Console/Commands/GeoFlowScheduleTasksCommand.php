@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Article;
 use App\Models\Task;
 use App\Models\TaskRun;
+use App\Services\CitySubsites\CitySubsiteSyncTaskService;
 use App\Services\GeoFlow\JobQueueService;
 use App\Services\Topics\TopicTaskService;
 use Illuminate\Console\Command;
@@ -44,7 +45,7 @@ class GeoFlowScheduleTasksCommand extends Command
         $skippedCount = 0;
 
         Task::query()
-            ->select(['id', 'name', 'publish_interval', 'draft_limit', 'article_limit', 'content_type', 'target_site_key', 'topic_config_version', 'topic_limit', 'topic_settings', 'title_library_id', 'created_count', 'next_run_at', 'next_publish_at', 'schedule_enabled'])
+            ->select(['id', 'name', 'status', 'is_loop', 'published_count', 'publish_scope', 'publish_interval', 'draft_limit', 'article_limit', 'content_type', 'target_site_key', 'topic_config_version', 'topic_limit', 'topic_settings', 'title_library_id', 'created_count', 'next_run_at', 'next_publish_at', 'schedule_enabled'])
             ->where('status', 'active')
             ->orderBy('id')
             ->chunkById(200, function (Collection $tasks) use ($now, &$queuedCount, &$skippedCount): void {
@@ -106,6 +107,23 @@ class GeoFlowScheduleTasksCommand extends Command
                 continue;
             }
 
+            if ($task->content_type === CitySubsiteSyncTaskService::CONTENT_TYPE) {
+                if (! isset($busyTaskLookup[$taskId])
+                    && ($task->next_run_at === null || $task->next_run_at->lte($now))
+                    && app(CitySubsiteSyncTaskService::class)->hasWork($task)) {
+                    $id = $this->jobQueueService->enqueueTaskJob($taskId, 'city_subsite_sync');
+                    if ($id !== null) {
+                        Task::query()->whereKey($taskId)->update(['next_run_at' => $now->copy()->addSeconds(max(60, (int) ($task->publish_interval ?: 3600)))]);
+                        $queuedCount++;
+
+                        continue;
+                    }
+                }
+                $skippedCount++;
+
+                continue;
+            }
+
             if ($task->content_type === 'topic') {
                 if (! isset($busyTaskLookup[$taskId]) && ($task->next_run_at === null || $task->next_run_at->lte($now)) && app(TopicTaskService::class)->hasWork($task)) {
                     $id = $this->jobQueueService->enqueueTaskJob($taskId, 'generate_topic');
@@ -128,7 +146,7 @@ class GeoFlowScheduleTasksCommand extends Command
             $publishableDrafts = (int) ($stats['publishable_drafts'] ?? 0);
             $nextPublishAt = $task->next_publish_at instanceof Carbon ? $task->next_publish_at : null;
             $canGenerate = $createdCount < $articleLimit && $draftCount < $draftLimit;
-            $canPublishNow = $publishableDrafts > 0 && ($nextPublishAt === null || ! $nextPublishAt->greaterThan($now));
+            $canPublishNow = ! $task->isDraftOnly() && $publishableDrafts > 0 && ($nextPublishAt === null || ! $nextPublishAt->greaterThan($now));
 
             if (! $canGenerate && ! $canPublishNow) {
                 if ($publishableDrafts > 0 && $nextPublishAt instanceof Carbon) {

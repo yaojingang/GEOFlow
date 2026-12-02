@@ -654,6 +654,17 @@ class ArticlePermalinkService
             );
         }
 
+        if ($this->currentSite->isResolved() && $this->currentSite->isCitySubsite()) {
+            $subsite = $this->currentSite->citySubsite();
+
+            return sprintf(
+                'city:%d:%d:%d',
+                (int) $subsite?->id,
+                (int) $subsite?->config?->settings_version,
+                (int) $subsite?->version,
+            );
+        }
+
         return 'primary:'.SiteSettingsBag::localRevision();
     }
 }

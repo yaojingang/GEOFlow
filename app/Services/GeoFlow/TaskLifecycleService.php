@@ -20,6 +20,7 @@ use App\Models\TaskRun;
 use App\Models\TaskSchedule;
 use App\Models\TitleLibrary;
 use App\Services\Admin\AdminAiModelAccessResolver;
+use App\Services\CitySubsites\CitySubsiteSyncTaskService;
 use App\Services\GeoFlow\Distribution\PlatformWeb\PlatformWebDistributionBridge;
 use App\Services\HostedSites\HostedSiteAllocationRequestService;
 use App\Services\Topics\TopicTaskService;
@@ -687,6 +688,11 @@ class TaskLifecycleService
                 $normalized['ai_quality_config_version'] = $this->taskConfigurationVersion($current) + 1;
             }
 
+            if (array_key_exists('publish_scope', $normalized)
+                && Task::isDraftOnlyScope((string) $normalized['publish_scope'])) {
+                $normalized['next_publish_at'] = null;
+            }
+
             if (! empty($normalized)) {
                 Task::query()->whereKey($taskId)->update($normalized);
             }
@@ -1075,6 +1081,11 @@ class TaskLifecycleService
                 app(TopicTaskService::class)->start($task, $actor, false);
 
                 return $enqueueNow ? $this->queueService->enqueueTaskJob($taskId, 'generate_topic', ['source' => 'api_manual_start']) : null;
+            }
+            if ($task->content_type === CitySubsiteSyncTaskService::CONTENT_TYPE) {
+                $this->activateTask($taskId, ! $enqueueNow);
+
+                return $enqueueNow ? $this->queueService->enqueueTaskJob($taskId, 'city_subsite_sync', ['source' => 'api_manual_start']) : null;
             }
             $this->taskTitleReadinessService->assertCanActivate(
                 $this->taskTitleReadinessService->inspectTask($task),
@@ -1550,13 +1561,13 @@ class TaskLifecycleService
 
         if (array_key_exists('publish_scope', $data)) {
             $publishScope = trim((string) $data['publish_scope']);
-            if (! in_array($publishScope, ['local_and_distribution', 'distribution_only', 'local_only'], true)) {
+            if (! in_array($publishScope, Task::publishScopes(), true)) {
                 $fieldErrors['publish_scope'] = '发布范围无效';
             } else {
                 $output['publish_scope'] = $publishScope;
             }
         } elseif (! $isUpdate) {
-            $output['publish_scope'] = 'local_and_distribution';
+            $output['publish_scope'] = Task::PUBLISH_SCOPE_LOCAL_AND_DISTRIBUTION;
         }
 
         if (array_key_exists('distribution_strategy', $data)) {

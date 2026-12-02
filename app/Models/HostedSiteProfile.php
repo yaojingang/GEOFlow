@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class HostedSiteProfile extends Model
 {
@@ -88,5 +89,10 @@ class HostedSiteProfile extends Model
     public function assignments(): HasMany
     {
         return $this->hasMany(HostedSiteArticleAssignment::class);
+    }
+
+    public function projectBinding(): HasOne
+    {
+        return $this->hasOne(ProjectSiteBinding::class, 'hosted_site_profile_id');
     }
 }

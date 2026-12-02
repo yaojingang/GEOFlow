@@ -2,13 +2,14 @@
 
 namespace App\Services\Admin\Analytics;
 
+use App\Data\Admin\ProjectScope;
 use App\Models\LeadSubmission;
 use Illuminate\Support\Carbon;
 
 class LeadAnalyticsFilter
 {
     /** @param array<string, mixed> $input */
-    public static function fromRequest(array $input): self
+    public static function fromRequest(array $input, ?ProjectScope $projectScope = null): self
     {
         $hasDateInput = trim((string) ($input['lead_date_from'] ?? '')) !== ''
             || trim((string) ($input['lead_date_to'] ?? '')) !== '';
@@ -23,7 +24,7 @@ class LeadAnalyticsFilter
             $status = 'all';
         }
 
-        return new self($preset, $dateFrom, $dateTo, $formId === false ? null : (int) $formId, $status);
+        return new self($preset, $dateFrom, $dateTo, $formId === false ? null : (int) $formId, $status, $projectScope);
     }
 
     public function __construct(
@@ -32,6 +33,7 @@ class LeadAnalyticsFilter
         public readonly Carbon $dateTo,
         public readonly ?int $formId,
         public readonly string $status,
+        public readonly ?ProjectScope $projectScope = null,
     ) {}
 
     public function start(): Carbon

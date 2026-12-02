@@ -3,6 +3,7 @@
     'updateNotification' => [],
     'pageTitle' => null,
     'pageIcon' => null,
+    'projectScope' => null,
 ])
 @php
     $updateState = is_array($updateNotification['state'] ?? null) ? $updateNotification['state'] : [];
@@ -35,6 +36,7 @@
         </div>
     @endif
     <div class="gf-topbar__actions">
+        <x-admin.project-switcher :project-scope="$projectScope" variant="topbar" />
         <button class="gf-button gf-button--small gf-pwa-install" type="button" data-pwa-install hidden aria-label="{{ __('admin.ui_v3.install_workbench_label') }}"><i data-lucide="app-window"></i><span>{{ __('admin.ui_v3.install_workbench') }}</span></button>
         <div class="gf-popover-wrap">
             @if ($isSuperAdmin && config('geoflow.update_center_enabled', true))
@@ -91,9 +93,11 @@
         <div class="gf-popover-wrap">
             <button class="gf-user-button" type="button" aria-label="{{ __('admin.ui_v3.open_user_menu') }}" data-popover-button="user"><span class="gf-user-avatar"><i data-lucide="user"></i></span><i data-lucide="chevron-down"></i></button>
             <div class="gf-popover gf-popover--user" data-popover="user" hidden>
-                <strong>{{ $admin->name }}</strong><span>{{ $isSuperAdmin ? __('admin.header.super_admin') : __('admin.header.admin') }}</span>
+                <strong>{{ $admin->name }}</strong><span>{{ $admin->roleLabel() }}</span>
                 <a href="{{ \App\Support\AdminWeb::routePath('admin.account.show') }}">{{ __('admin.account.page_title') }}</a>
-                <a href="{{ \App\Support\AdminWeb::routePath('admin.site-settings.index') }}">{{ __('admin.nav.site_settings') }}</a>
+                @if ($admin->hasPermission('site_settings.manage'))
+                    <a href="{{ \App\Support\AdminWeb::routePath('admin.site-settings.index') }}">{{ __('admin.nav.site_settings') }}</a>
+                @endif
                 <form method="POST" action="{{ \App\Support\AdminWeb::routePath('admin.logout') }}" data-no-unsaved>@csrf<button type="submit" class="gf-popover__danger">{{ __('admin.button.logout') }}</button></form>
             </div>
         </div>

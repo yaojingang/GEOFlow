@@ -70,6 +70,9 @@ services:
     working_dir: /var/www/html
     environment:
       AUTO_FIX_STORAGE_PERMISSIONS: "false"
+      GEOFLOW_LINK_POOL_THEME_SHARED_STORAGE: "true"
+      GEOFLOW_LINK_POOL_THEME_READBACK_BASE_URL: "http://web"
+      GEOFLOW_OUTBOUND_PRIVATE_TARGETS: "web:80,${GEOFLOW_OUTBOUND_PRIVATE_TARGETS:-}"
       TRUSTED_PROXIES: "${TRUSTED_PROXIES:-REMOTE_ADDR}"
       PHP_CLI_SERVER_WORKERS: "4"
     command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8080", "--no-reload"]
@@ -105,6 +108,9 @@ services:
     working_dir: /var/www/html
     environment:
       AUTO_FIX_STORAGE_PERMISSIONS: "false"
+      GEOFLOW_LINK_POOL_THEME_SHARED_STORAGE: "true"
+      GEOFLOW_LINK_POOL_THEME_READBACK_BASE_URL: "http://web"
+      GEOFLOW_OUTBOUND_PRIVATE_TARGETS: "web:80,${GEOFLOW_OUTBOUND_PRIVATE_TARGETS:-}"
       COMPOSER_ON_START: "false"
       AUTO_MIGRATE: "false"
     command: ["php", "-d", "memory_limit=256M", "artisan", "queue:work", "redis", "--queue=system-updates,geoflow,distribution,theme-replication,default", "--sleep=1", "--tries=1", "--timeout=930", "--memory=128", "--max-jobs=100", "--max-time=3600"]

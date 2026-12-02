@@ -72,6 +72,7 @@
                     :update-notification="$adminUpdateNotificationPayload ?? []"
                     :page-title="trim($__env->yieldContent('topbar-title')) ?: ($pageIdentity['title'] ?? null)"
                     :page-icon="trim($__env->yieldContent('topbar-icon')) ?: ($pageIdentity['icon'] ?? null)"
+                    :project-scope="$projectScope ?? null"
                 />
                 <main class="gf-main" id="main-content">
                     @if (!empty($uiV3['show_settings_navigation']))
@@ -85,6 +86,11 @@
                             <div class="gf-flash gf-flash--danger admin-flash-alert" role="alert" data-admin-errors>
                                 <i data-lucide="circle-alert"></i>
                                 <div>@foreach ($errors->all() as $err)<div>{{ $err }}</div>@endforeach</div>
+                            </div>
+                        @endif
+                        @if (($projectScope ?? null) instanceof \App\Data\Admin\ProjectScope && $projectScope->isEmpty)
+                            <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-project-scope-empty>
+                                {{ __('admin.projects.empty_scope_banner') }}
                             </div>
                         @endif
                         @yield('content')
@@ -108,11 +114,17 @@
             'adminSiteName' => $adminSiteName ?? $adminBrandName,
             'pageTitle' => $pageTitle ?? '',
             'activeMenu' => $activeMenu ?? '',
+            'projectScope' => $projectScope ?? null,
         ])
         <main class="mx-auto w-full max-w-7xl flex-1 py-6 sm:px-6 lg:px-8">
             @if ($errors->any())
                 <div class="admin-flash-alert mb-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative">
                     @foreach ($errors->all() as $err)<div>{{ $err }}</div>@endforeach
+                </div>
+            @endif
+            @if (($projectScope ?? null) instanceof \App\Data\Admin\ProjectScope && $projectScope->isEmpty)
+                <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-project-scope-empty>
+                    {{ __('admin.projects.empty_scope_banner') }}
                 </div>
             @endif
             @yield('content')

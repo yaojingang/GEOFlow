@@ -44,11 +44,22 @@ final class TopicController extends Controller
 
     public function index(Request $request): View
     {
+        $actor = TopicAdminContext::actor();
         $site = TopicAdminContext::site($request);
-        Gate::forUser(TopicAdminContext::actor())->authorize('viewAny', Topic::class);
+        Gate::forUser($actor)->authorize('viewAny', Topic::class);
+
+        $accessibleSites = TopicAdminContext::sites();
+        $hasSiteAccess = $accessibleSites !== [] && array_key_exists($site, $accessibleSites);
+
         $query = Topic::query()->where('site_key', $site)->with(['task', 'publicRevision.articles', 'pendingRevision']);
-        $status = (string) $request->query('status', '');
-        if ($status === 'trash') {
+        if (! $hasSiteAccess) {
+            $query->whereRaw('1 = 0');
+        }
+
+        $status = $actor->isClient() ? 'published' : (string) $request->query('status', '');
+        if ($actor->isClient()) {
+            $query->whereNotNull('public_revision_id');
+        } elseif ($status === 'trash') {
             $query->onlyTrashed();
         } elseif ($status === 'pending') {
             $query->whereNotNull('pending_revision_id')->whereNull('approved_revision_id');
@@ -66,13 +77,13 @@ final class TopicController extends Controller
         if ($request->filled('search')) {
             $query->where('title', 'like', '%'.$request->string('search').'%');
         }
-        if ($request->filled('task_id')) {
+        if ($request->filled('task_id') && ! $actor->isClient()) {
             $query->where('task_id', $request->integer('task_id'));
         }
         $topics = $query->latest('id')->paginate(25)->withQueryString();
         $states = [];
         $topicDetails = [];
-        $origins = TopicBuildRun::query()->whereIn('topic_id', $topics->pluck('id'))->where(fn ($q) => $q->where('owner_admin_id', TopicAdminContext::actor()->id)->when(TopicAdminContext::actor()->isSuperAdmin(), fn ($q) => $q->orWhereNotNull('owner_admin_id')))->latest('id')->get(['id', 'topic_id', 'task_id', 'batch_id', 'status'])->groupBy('topic_id');
+        $origins = TopicBuildRun::query()->whereIn('topic_id', $topics->pluck('id'))->where(fn ($q) => $q->where('owner_admin_id', $actor->id)->when($actor->isSuperAdmin(), fn ($q) => $q->orWhereNotNull('owner_admin_id')))->latest('id')->get(['id', 'topic_id', 'task_id', 'batch_id', 'status'])->groupBy('topic_id');
         foreach ($topics as $topic) {
             $states[$topic->id] = $this->state($topic);
             if (! $topic->trashed()) {
@@ -86,7 +97,15 @@ final class TopicController extends Controller
 
         }
 
-        return view('admin.topics.index', TopicAdminContext::viewData($site) + compact('topics', 'states', 'status', 'topicDetails') + ['models' => $this->models->usableQuery(TopicAdminContext::actor())->get(['id', 'name']), 'topicTasks' => Task::query()->where('content_type', 'topic')->where('target_site_key', $site)->orderBy('name')->get(['id', 'name'])]);
+        return view('admin.topics.index', TopicAdminContext::viewData($site) + compact('topics', 'states', 'status', 'topicDetails') + [
+            'isClientViewer' => $actor->isClient(),
+            'models' => $actor->canUseAiExecution()
+                ? $this->models->usableQuery($actor)->get(['id', 'name'])
+                : collect(),
+            'topicTasks' => $actor->isClient()
+                ? collect()
+                : Task::query()->where('content_type', 'topic')->where('target_site_key', $site)->orderBy('name')->get(['id', 'name']),
+        ]);
     }
 
     public function create(Request $request): View

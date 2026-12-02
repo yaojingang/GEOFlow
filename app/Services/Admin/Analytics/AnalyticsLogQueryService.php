@@ -3,6 +3,7 @@
 namespace App\Services\Admin\Analytics;
 
 use App\Models\Article;
+use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\Site\SiteUrlGenerator;
 use App\Support\Analytics\TrafficClassifier;
 use Illuminate\Database\Query\Builder;
@@ -291,6 +292,9 @@ class AnalyticsLogQueryService
         }
         if ($contentFilter->categoryId !== null) {
             $query->where('a.category_id', $contentFilter->categoryId);
+        }
+        if ($contentFilter->projectScope !== null) {
+            app(ProjectScopedQueryService::class)->applyViewLogsScope($query, $contentFilter->projectScope, 'view_logs');
         }
 
         return $query;

@@ -18,6 +18,10 @@ return [
     'theme_package_inspection' => 'Verificar pacote de tema',
     'theme_package_preview' => 'Visualizar tema',
 
+    'projects' => 'Projetos',
+    'project_create' => 'Criar projeto',
+    'project_detail' => 'Detalhes do projeto',
+    'project_edit' => 'Editar projeto',
     'ai_workspace' => 'Espaço de IA',
     'operations_dashboard' => 'Operações',
     'analytics' => 'Central de dados',
@@ -122,5 +126,11 @@ return [
     'admin_user_edit' => 'Editar administrador',
     'activity_logs' => 'Registro de atividades',
     'api_tokens' => 'Tokens de API',
+    'city_subsites' => 'Subsites de cidade',
+    'city_subsite_settings' => 'Regras de subsites de cidade',
+    'city_subsite_detail' => 'Detalhes do subsite de cidade',
+    'subsite_contents' => 'Conteúdo de subsites',
+    'subsite_content_edit' => 'Editar artigo do subsite',
+    'subsite_intro_edit' => 'Editar apresentação da cidade',
     'not_found' => 'Página não encontrada',
 ];

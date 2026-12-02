@@ -2,6 +2,7 @@
 
 namespace App\Services\Admin\Analytics;
 
+use App\Services\Admin\ProjectScopedQueryService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +57,10 @@ class DistributionAnalyticsService
             ->when($filter->taskId !== null, fn (Builder $query) => $query->where('a.task_id', $filter->taskId))
             ->when($filter->categoryId !== null, fn (Builder $query) => $query->where('a.category_id', $filter->categoryId))
             ->when($filter->articleId !== null, fn (Builder $query) => $query->where('ad.article_id', $filter->articleId));
+
+        if ($filter->projectScope !== null) {
+            app(ProjectScopedQueryService::class)->applyDistributionsScope($query, $filter->projectScope, 'ad');
+        }
 
         if ($status === 'pending') {
             $query->whereIn('ad.status', ['queued', 'sending']);

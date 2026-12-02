@@ -3,6 +3,7 @@
 namespace App\Services\Admin\Analytics;
 
 use App\Models\LeadSubmission;
+use App\Services\Admin\ProjectScopedQueryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
@@ -43,10 +44,16 @@ class LeadAnalyticsService
     /** @return Builder<LeadSubmission> */
     private function filtered(LeadAnalyticsFilter $filter): Builder
     {
-        return LeadSubmission::query()
+        $query = LeadSubmission::query()
             ->whereBetween('lead_submissions.created_at', [$filter->start(), $filter->end()])
             ->when($filter->formId !== null, fn (Builder $query) => $query->where('lead_form_id', $filter->formId))
             ->when($filter->status !== 'all', fn (Builder $query) => $query->where('status', $filter->status));
+
+        if ($filter->projectScope !== null) {
+            app(ProjectScopedQueryService::class)->applyLeadsScope($query, $filter->projectScope, 'lead_submissions');
+        }
+
+        return $query;
     }
 
     /** @return list<array{date: string, submissions: int, converted: int}> */

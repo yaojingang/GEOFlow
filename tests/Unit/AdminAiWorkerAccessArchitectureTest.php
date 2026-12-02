@@ -133,6 +133,7 @@ class AdminAiWorkerAccessArchitectureTest extends TestCase
             'App\\Services\\GeoFlow\\ArticlePublicationEligibilityService',
             'App\\Services\\Topics\\TopicTaskRunner',
             'App\\Services\\GeoFlow\\MarkdownImagePolicy',
+            'App\\Services\\CitySubsites\\CitySubsiteSyncTaskService',
         ], $dependencies);
 
         $modelBoundaryClasses = [
@@ -200,6 +201,7 @@ class AdminAiWorkerAccessArchitectureTest extends TestCase
             'articleRiskScanner' => ['record'],
             'publicationEligibility' => ['fence', 'reviewStatus'],
             'articleWorkflowTransitionService' => ['transition'],
+            'citySubsiteSyncTaskService' => ['run'],
             'jobQueueService' => ['completeJob', 'lockRunningJobForWorker'],
             'knowledgeRetrievalService' => ['retrieveContextBundleFromMany'],
             'markdownImagePolicy' => ['filter'],

@@ -31,6 +31,7 @@ class AiVisibilityRun extends Model
     public const SAMPLE_PROVIDERS = [self::PROVIDER_DEEPSEEK_ANALYSIS, self::PROVIDER_DOUBAO_ARK_RESPONSES, self::PROVIDER_DOUBAO_SEARCH_CUSTOM];
 
     protected $fillable = [
+        'project_id',
         'parent_run_id',
         'uuid',
         'keyword',
@@ -58,6 +59,7 @@ class AiVisibilityRun extends Model
     protected function casts(): array
     {
         return [
+            'project_id' => 'integer',
             'parent_run_id' => 'integer',
             'ai_model_id' => 'integer',
             'ai_visibility_topic_id' => 'integer',

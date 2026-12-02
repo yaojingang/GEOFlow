@@ -80,20 +80,24 @@
             <header class="gf-settings-panel__header">
                 <div>
                     <h2 id="account-permissions-title">{{ __('admin.account.permissions_title') }}</h2>
-                    <p>{{ __('admin.account.role') }} · {{ $admin->isSuperAdmin() ? __('admin.header.super_admin') : __('admin.header.admin') }}</p>
+                    <p>{{ __('admin.account.role') }} · {{ $admin->roleLabel() }}</p>
                 </div>
             </header>
             <ul class="gf-permission-list">
-                <li><span><i data-lucide="circle-check"></i></span>{{ __('admin.account.permission_business') }}</li>
-                <li><span><i data-lucide="circle-check"></i></span>{{ __('admin.account.permission_settings') }}</li>
+                <li><span><i data-lucide="circle-check"></i></span>{{ __($admin->adminRole()->descriptionKey()) }}</li>
+                @if ($admin->hasPermission('site_settings.manage'))
+                    <li><span><i data-lucide="circle-check"></i></span>{{ __('admin.account.permission_settings') }}</li>
+                @endif
                 @if ($admin->isSuperAdmin())
                     <li><span><i data-lucide="circle-check"></i></span>{{ __('admin.account.permission_protected') }}</li>
                 @endif
             </ul>
-            <footer class="gf-settings-actions">
-                <span>{{ __('admin.browser_operations.clients.account_hint') }}</span>
-                <a class="gf-button" href="{{ route('admin.account.browser-clients.index') }}"><i data-lucide="monitor-smartphone"></i>{{ __('admin.browser_operations.clients.manage') }}</a>
-            </footer>
+            @if ($admin->hasPermission('browser_clients.manage'))
+                <footer class="gf-settings-actions">
+                    <span>{{ __('admin.browser_operations.clients.account_hint') }}</span>
+                    <a class="gf-button" href="{{ route('admin.account.browser-clients.index') }}"><i data-lucide="monitor-smartphone"></i>{{ __('admin.browser_operations.clients.manage') }}</a>
+                </footer>
+            @endif
         </section>
     </aside>
 </div>

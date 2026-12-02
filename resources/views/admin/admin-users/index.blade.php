@@ -24,7 +24,7 @@
             </div>
         </div>
 
-        <div class="mb-8 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:gap-6 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
+        <div class="mb-8 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4 lg:gap-6">
             <div class="bg-white overflow-hidden shadow rounded-lg">
                 <div class="p-5">
                     <div class="flex items-center">
@@ -62,6 +62,20 @@
                         <div class="ml-5 w-0 flex-1">
                             <dt class="text-sm font-medium text-gray-500 truncate">{{ __('admin.admin_users.super_admins') }}</dt>
                             <dd class="text-lg font-medium text-gray-900">{{ $stats['super_admins'] }}</dd>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white overflow-hidden shadow rounded-lg">
+                <div class="p-5">
+                    <div class="flex items-center">
+                        <div class="flex-shrink-0">
+                            <i data-lucide="briefcase" class="h-6 w-6 text-emerald-600"></i>
+                        </div>
+                        <div class="ml-5 w-0 flex-1">
+                            <dt class="text-sm font-medium text-gray-500 truncate">{{ __('admin.admin_users.staff_and_clients') }}</dt>
+                            <dd class="text-lg font-medium text-gray-900">{{ ($stats['staff'] ?? 0) }} / {{ ($stats['clients'] ?? 0) }}</dd>
                         </div>
                     </div>
                 </div>
@@ -106,15 +120,18 @@
                                     @endif
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
-                                    @if ($admin['is_super_admin'])
-                                        <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">{{ __('admin.admin_users.role_super_admin') }}</span>
-                                    @else
-                                        <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">{{ __('admin.admin_users.role_admin') }}</span>
-                                    @endif
+                                    <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium {{ $admin['role_badge_classes'] ?? 'bg-blue-100 text-blue-800' }}">
+                                        {{ $admin['role_label'] ?? __('admin.admin_users.role_admin') }}
+                                    </span>
+                                    <div class="mt-1 text-xs text-gray-400">
+                                        {{ ($admin['project_scope_mode'] ?? 'all') === 'all' ? __('admin.admin_users.project_scope_all') : __('admin.admin_users.project_scope_assigned') }}
+                                    </div>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-gray-600">
                                     @if ($admin['ai_config_mode'] === 'super_self')
                                         <div class="font-medium text-gray-800">{{ __('admin.admin_users.ai_config_super_self') }}</div>
+                                    @elseif ($admin['ai_config_mode'] === 'none')
+                                        <div class="text-gray-400">{{ __('admin.admin_users.ai_config_none') }}</div>
                                     @elseif ($admin['ai_config_mode'] === 'shared')
                                         <div class="font-medium text-blue-700">{{ __('admin.admin_users.ai_config_shared') }}</div>
                                         <div class="mt-1 whitespace-nowrap text-xs text-gray-500">
