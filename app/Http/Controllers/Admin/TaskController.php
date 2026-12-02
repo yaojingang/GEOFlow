@@ -677,6 +677,7 @@ class TaskController extends Controller
             'running' => __('admin.tasks.status.running'),
             'nextRunAt' => __('admin.tasks.label.next_run_at', ['time' => '__TIME__']),
             'publishIntervalMinutes' => __('admin.tasks.label.publish_interval_minutes', ['count' => '__COUNT__']),
+            'publishScopeDraftOnly' => __('admin.tasks.label.publish_scope_draft_only'),
             'retryingWithAttempts' => __('admin.tasks.label.retrying_with_attempts', ['current' => '__CURRENT__', 'max' => '__MAX__']),
             'pendingRunning' => __('admin.tasks.label.pending_running', ['pending' => '__PENDING__', 'running' => '__RUNNING__']),
             'estimated' => __('admin.tasks.label.estimated', ['time' => '__TIME__']),
@@ -1110,7 +1111,7 @@ class TaskController extends Controller
             'publish_interval' => ['nullable', 'integer', 'min:1'],
             'category_mode' => ['nullable', 'string', 'in:smart,fixed,random'],
             'model_selection_mode' => ['nullable', 'string', 'in:fixed,smart_failover'],
-            'publish_scope' => ['nullable', 'string', 'in:local_and_distribution,distribution_only,local_only'],
+            'publish_scope' => ['nullable', 'string', 'in:'.implode(',', Task::publishScopes())],
             'distribution_strategy' => ['nullable', 'string', 'in:'.implode(',', TaskDistributionChannelSelector::strategies())],
             'distribution_channel_ids' => ['nullable', 'array'],
             'distribution_channel_ids.*' => ['integer', 'min:1'],
@@ -1222,7 +1223,7 @@ class TaskController extends Controller
      */
     private function selectedDistributionChannelIds(Request $request): array
     {
-        if ((string) $request->input('publish_scope', 'local_and_distribution') === 'local_only') {
+        if (Task::disablesDistributionScope((string) $request->input('publish_scope', Task::PUBLISH_SCOPE_LOCAL_AND_DISTRIBUTION))) {
             return [];
         }
 

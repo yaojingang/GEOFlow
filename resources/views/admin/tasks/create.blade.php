@@ -28,9 +28,10 @@
         ->values()
         ->filter(static fn (array $kb, int $index): bool => $index >= $visibleKnowledgeBaseLimit && ! in_array((string) ($kb['id'] ?? ''), $selectedKnowledgeBaseIds, true))
         ->count();
-    $publishScope = (string) old('publish_scope', (string) ($taskForm['publish_scope'] ?? 'local_and_distribution'));
+    $publishScope = (string) old('publish_scope', (string) ($taskForm['publish_scope'] ?? \App\Models\Task::PUBLISH_SCOPE_LOCAL_AND_DISTRIBUTION));
     $distributionStrategy = (string) old('distribution_strategy', (string) ($taskForm['distribution_strategy'] ?? 'broadcast'));
-    $distributionChannelsDisabled = $publishScope === 'local_only';
+    $distributionChannelsDisabled = \App\Models\Task::disablesDistributionScope($publishScope);
+    $isDraftOnlyScope = \App\Models\Task::isDraftOnlyScope($publishScope);
     $selectedTitleLibraryId = (string) old('title_library_id', (string) ($taskForm['title_library_id'] ?? ''));
     $selectedTitleLibrary = collect($formOptions['titleLibraries'] ?? [])->first(
         static fn (array $library): bool => (string) ($library['id'] ?? '') === $selectedTitleLibraryId
@@ -41,6 +42,7 @@
     $taskFormI18n = [
         'checking' => $t('task_create.readiness.checking'),
         'publishCadence' => $t('task_create.ai_quality.publish_cadence', ['minutes' => '__MINUTES__']),
+        'publishCadenceDraftOnly' => $t('task_create.ai_quality.publish_cadence_draft_only'),
         'blockedTitle' => $t('task_create.readiness.dialog_blocked_title'),
         'warningTitle' => $t('task_create.readiness.dialog_warning_title'),
         'requestFailed' => $t('task_create.readiness.request_failed'),
@@ -531,7 +533,8 @@
                             <p class="text-xs font-semibold uppercase tracking-wide text-blue-700">{{ $t('task_create.ai_quality.workflow_title') }}</p>
                             <div class="mt-3 flex flex-wrap items-center gap-2 text-sm text-gray-700" data-ai-quality-workflow
                                  data-manual-label="{{ $t('task_create.ai_quality.workflow_manual') }}"
-                                 data-auto-label="{{ $t('task_create.ai_quality.workflow_auto') }}">
+                                 data-auto-label="{{ $t('task_create.ai_quality.workflow_auto') }}"
+                                 data-draft-only-label="{{ $t('task_create.ai_quality.workflow_draft_only') }}">
                                 <span class="rounded-md bg-white px-3 py-2 shadow-sm">{{ $t('task_create.ai_quality.workflow_generate') }}</span>
                                 <i data-lucide="arrow-right" class="h-4 w-4 text-gray-400"></i>
                                 <span class="rounded-md bg-white px-3 py-2 shadow-sm">{{ $t('task_create.ai_quality.workflow_base_risk') }}</span>
@@ -540,9 +543,9 @@
                                 <i data-lucide="arrow-right" @class(['h-4 w-4 text-gray-400', 'hidden' => ! $qualityEnabled]) data-ai-quality-workflow-inspect></i>
                                 <span @class(['rounded-md bg-white px-3 py-2 font-medium text-blue-700 shadow-sm', 'hidden' => ! $qualityAutoOptimizeEnabled || ! $optimizationAvailable]) data-ai-quality-workflow-optimization>{{ $t('task_create.ai_quality.workflow_optimize') }}</span>
                                 <i @class(['h-4 w-4 text-gray-400', 'hidden' => ! $qualityAutoOptimizeEnabled || ! $optimizationAvailable]) data-ai-quality-workflow-optimization data-lucide="arrow-right"></i>
-                                <span class="rounded-md bg-white px-3 py-2 shadow-sm" data-ai-quality-workflow-tail>{{ (bool) old('need_review', (bool) ($taskForm['need_review'] ?? false)) ? $t('task_create.ai_quality.workflow_manual') : $t('task_create.ai_quality.workflow_auto') }}</span>
+                                <span class="rounded-md bg-white px-3 py-2 shadow-sm" data-ai-quality-workflow-tail>{{ $isDraftOnlyScope ? $t('task_create.ai_quality.workflow_draft_only') : ((bool) old('need_review', (bool) ($taskForm['need_review'] ?? false)) ? $t('task_create.ai_quality.workflow_manual') : $t('task_create.ai_quality.workflow_auto')) }}</span>
                             </div>
-                            <p class="mt-3 text-sm font-medium text-blue-900" data-task-publish-cadence>{{ $t('task_create.ai_quality.publish_cadence', ['minutes' => old('publish_interval', (int) ($taskForm['publish_interval'] ?? 60))]) }}</p>
+                            <p class="mt-3 text-sm font-medium text-blue-900" data-task-publish-cadence>{{ $isDraftOnlyScope ? $t('task_create.ai_quality.publish_cadence_draft_only') : $t('task_create.ai_quality.publish_cadence', ['minutes' => old('publish_interval', (int) ($taskForm['publish_interval'] ?? 60))]) }}</p>
                             <p class="mt-3 text-xs leading-5 text-blue-800">{{ $t('task_create.ai_quality.workflow_help') }}</p>
                             @if($isEdit)
                                 <p class="mt-2 text-xs leading-5 text-blue-800" data-workflow-impact>{{ __('article_workflow.configuration_impact', ['total' => (int) ($taskForm['affected_unpublished_count'] ?? 0), 'held' => (int) ($taskForm['held_unpublished_count'] ?? 0)]) }}</p>
@@ -559,7 +562,7 @@
                         <fieldset class="mb-5">
                             <legend class="text-sm font-medium text-gray-900">{{ $t('task_create.distribution.scope_title') }}</legend>
                             <p class="mt-1 text-sm text-gray-500">{{ $t('task_create.distribution.scope_help') }}</p>
-                            <div class="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
+                            <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
                                 <label class="flex cursor-pointer gap-3 rounded-md border border-gray-200 px-4 py-3 text-sm hover:border-blue-300 hover:bg-blue-50">
                                     <input type="radio" name="publish_scope" value="local_and_distribution" @checked($publishScope === 'local_and_distribution') data-publish-scope-option class="mt-1 h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500">
                                     <span>
@@ -579,6 +582,13 @@
                                     <span>
                                         <span class="block font-medium text-gray-900">{{ $t('task_create.distribution.scope_local_only') }}</span>
                                         <span class="block text-gray-500">{{ $t('task_create.distribution.scope_local_only_desc') }}</span>
+                                    </span>
+                                </label>
+                                <label class="flex cursor-pointer gap-3 rounded-md border border-gray-200 px-4 py-3 text-sm hover:border-blue-300 hover:bg-blue-50">
+                                    <input type="radio" name="publish_scope" value="draft_only" @checked($publishScope === 'draft_only') data-publish-scope-option class="mt-1 h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500">
+                                    <span>
+                                        <span class="block font-medium text-gray-900">{{ $t('task_create.distribution.scope_draft_only') }}</span>
+                                        <span class="block text-gray-500">{{ $t('task_create.distribution.scope_draft_only_desc') }}</span>
                                     </span>
                                 </label>
                             </div>

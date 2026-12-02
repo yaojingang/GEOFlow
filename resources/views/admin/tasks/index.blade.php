@@ -263,7 +263,11 @@
                                 <td class="px-5 py-4 align-top whitespace-nowrap text-sm text-gray-500">
                                     <span id="task-loop-{{ (int) $task['id'] }}">{{ $isTopicTask?'专题发布间隔':__('admin.tasks.label.loop_times', ['count' => (int) ($task['loop_count'] ?? 0)]) }}</span>
                                     <div id="task-publish-interval-{{ (int) $task['id'] }}" class="mt-1 text-xs text-gray-400">
-                                        {{ __('admin.tasks.label.publish_interval_minutes', ['count' => max(1, (int) ceil(((int) ($task['publish_interval'] ?? 3600)) / 60))]) }}
+                                        @if (($task['publish_scope'] ?? '') === \App\Models\Task::PUBLISH_SCOPE_DRAFT_ONLY)
+                                            {{ __('admin.tasks.label.publish_scope_draft_only') }}
+                                        @else
+                                            {{ __('admin.tasks.label.publish_interval_minutes', ['count' => max(1, (int) ceil(((int) ($task['publish_interval'] ?? 3600)) / 60))]) }}
+                                        @endif
                                     </div>
                                 </td>
                                 <td class="px-4 py-4 align-top">
@@ -653,7 +657,8 @@ function updateBatchStatus(task) {
     const stateLabel = task.batch_status === 'pending' ? TASK_I18N.queued : TASK_I18N.running;
     const remainingArticles = Math.max(0, articleLimit - createdCount);
     const estimatedTime = formatEstimatedTime(remainingArticles * Number(task.publish_interval || 3600));
-    statusDiv.innerHTML = `<div class="flex flex-col gap-1 text-xs"><div class="flex items-center gap-2"><span class="inline-flex items-center rounded-full border px-2 py-0.5 bg-blue-50 text-blue-700 border-blue-200"><i data-lucide="activity" class="h-3 w-3 mr-1"></i>${stateLabel}</span><span class="text-gray-600">${createdCount}/${articleLimit}</span></div><div class="text-gray-500">${TASK_I18N.pendingRunning.replace('__PENDING__', pendingJobs).replace('__RUNNING__', runningJobs)}${remainingArticles > 0 ? ` · ${TASK_I18N.estimated.replace('__TIME__', estimatedTime)}` : ''}</div></div>`;
+    const showEstimated = remainingArticles > 0 && task.publish_scope !== 'draft_only';
+    statusDiv.innerHTML = `<div class="flex flex-col gap-1 text-xs"><div class="flex items-center gap-2"><span class="inline-flex items-center rounded-full border px-2 py-0.5 bg-blue-50 text-blue-700 border-blue-200"><i data-lucide="activity" class="h-3 w-3 mr-1"></i>${stateLabel}</span><span class="text-gray-600">${createdCount}/${articleLimit}</span></div><div class="text-gray-500">${TASK_I18N.pendingRunning.replace('__PENDING__', pendingJobs).replace('__RUNNING__', runningJobs)}${showEstimated ? ` · ${TASK_I18N.estimated.replace('__TIME__', estimatedTime)}` : ''}</div></div>`;
     renderIcons(statusDiv);
 }
 
@@ -706,8 +711,12 @@ function updateTaskCounters(task) {
         loopEl.textContent = isTopic ? '专题发布间隔' : TASK_I18N.loopTimesLabel.replace('__COUNT__', String(Number(task.loop_count || 0)));
     }
     if (publishIntervalEl) {
-        const minutes = Math.max(1, Math.ceil(Number(task.publish_interval || 3600) / 60));
-        publishIntervalEl.textContent = TASK_I18N.publishIntervalMinutes.replace('__COUNT__', String(minutes));
+        if (task.publish_scope === 'draft_only') {
+            publishIntervalEl.textContent = TASK_I18N.publishScopeDraftOnly;
+        } else {
+            const minutes = Math.max(1, Math.ceil(Number(task.publish_interval || 3600) / 60));
+            publishIntervalEl.textContent = TASK_I18N.publishIntervalMinutes.replace('__COUNT__', String(minutes));
+        }
     }
 }
 

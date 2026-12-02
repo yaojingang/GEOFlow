@@ -19,6 +19,40 @@ class Task extends Model
 
     public const TRASH_RETENTION_DAYS = 90;
 
+    public const PUBLISH_SCOPE_LOCAL_AND_DISTRIBUTION = 'local_and_distribution';
+
+    public const PUBLISH_SCOPE_DISTRIBUTION_ONLY = 'distribution_only';
+
+    public const PUBLISH_SCOPE_LOCAL_ONLY = 'local_only';
+
+    public const PUBLISH_SCOPE_DRAFT_ONLY = 'draft_only';
+
+    /**
+     * @return list<string>
+     */
+    public static function publishScopes(): array
+    {
+        return [
+            self::PUBLISH_SCOPE_LOCAL_AND_DISTRIBUTION,
+            self::PUBLISH_SCOPE_DISTRIBUTION_ONLY,
+            self::PUBLISH_SCOPE_LOCAL_ONLY,
+            self::PUBLISH_SCOPE_DRAFT_ONLY,
+        ];
+    }
+
+    public static function isDraftOnlyScope(?string $publishScope): bool
+    {
+        return (string) $publishScope === self::PUBLISH_SCOPE_DRAFT_ONLY;
+    }
+
+    public static function disablesDistributionScope(?string $publishScope): bool
+    {
+        return in_array((string) $publishScope, [
+            self::PUBLISH_SCOPE_LOCAL_ONLY,
+            self::PUBLISH_SCOPE_DRAFT_ONLY,
+        ], true);
+    }
+
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
     protected $table = 'tasks';
@@ -237,12 +271,22 @@ class Task extends Model
         return $this->belongsTo(Prompt::class, 'ai_quality_prompt_id');
     }
 
+    public function isDraftOnly(): bool
+    {
+        return self::isDraftOnlyScope($this->publish_scope);
+    }
+
+    public function disablesDistribution(): bool
+    {
+        return self::disablesDistributionScope($this->publish_scope);
+    }
+
     /** Effective publication policy for both article and topic tasks. */
     public function requiresPublicationScope(): bool
     {
         return $this->content_type === 'topic'
             ? ($this->topic_settings['after'] ?? 'auto_publish') === 'auto_publish'
-            : ! (bool) $this->need_review;
+            : (! $this->isDraftOnly() && ! (bool) $this->need_review);
     }
 
     public function qualityModel(): BelongsTo

@@ -687,6 +687,11 @@ class TaskLifecycleService
                 $normalized['ai_quality_config_version'] = $this->taskConfigurationVersion($current) + 1;
             }
 
+            if (array_key_exists('publish_scope', $normalized)
+                && Task::isDraftOnlyScope((string) $normalized['publish_scope'])) {
+                $normalized['next_publish_at'] = null;
+            }
+
             if (! empty($normalized)) {
                 Task::query()->whereKey($taskId)->update($normalized);
             }
@@ -1550,13 +1555,13 @@ class TaskLifecycleService
 
         if (array_key_exists('publish_scope', $data)) {
             $publishScope = trim((string) $data['publish_scope']);
-            if (! in_array($publishScope, ['local_and_distribution', 'distribution_only', 'local_only'], true)) {
+            if (! in_array($publishScope, Task::publishScopes(), true)) {
                 $fieldErrors['publish_scope'] = '发布范围无效';
             } else {
                 $output['publish_scope'] = $publishScope;
             }
         } elseif (! $isUpdate) {
-            $output['publish_scope'] = 'local_and_distribution';
+            $output['publish_scope'] = Task::PUBLISH_SCOPE_LOCAL_AND_DISTRIBUTION;
         }
 
         if (array_key_exists('distribution_strategy', $data)) {

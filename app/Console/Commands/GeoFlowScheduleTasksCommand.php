@@ -44,7 +44,7 @@ class GeoFlowScheduleTasksCommand extends Command
         $skippedCount = 0;
 
         Task::query()
-            ->select(['id', 'name', 'publish_interval', 'draft_limit', 'article_limit', 'content_type', 'target_site_key', 'topic_config_version', 'topic_limit', 'topic_settings', 'title_library_id', 'created_count', 'next_run_at', 'next_publish_at', 'schedule_enabled'])
+            ->select(['id', 'name', 'publish_scope', 'publish_interval', 'draft_limit', 'article_limit', 'content_type', 'target_site_key', 'topic_config_version', 'topic_limit', 'topic_settings', 'title_library_id', 'created_count', 'next_run_at', 'next_publish_at', 'schedule_enabled'])
             ->where('status', 'active')
             ->orderBy('id')
             ->chunkById(200, function (Collection $tasks) use ($now, &$queuedCount, &$skippedCount): void {
@@ -128,7 +128,7 @@ class GeoFlowScheduleTasksCommand extends Command
             $publishableDrafts = (int) ($stats['publishable_drafts'] ?? 0);
             $nextPublishAt = $task->next_publish_at instanceof Carbon ? $task->next_publish_at : null;
             $canGenerate = $createdCount < $articleLimit && $draftCount < $draftLimit;
-            $canPublishNow = $publishableDrafts > 0 && ($nextPublishAt === null || ! $nextPublishAt->greaterThan($now));
+            $canPublishNow = ! $task->isDraftOnly() && $publishableDrafts > 0 && ($nextPublishAt === null || ! $nextPublishAt->greaterThan($now));
 
             if (! $canGenerate && ! $canPublishNow) {
                 if ($publishableDrafts > 0 && $nextPublishAt instanceof Carbon) {

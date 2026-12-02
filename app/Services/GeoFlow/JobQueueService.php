@@ -1084,7 +1084,7 @@ class JobQueueService
     /** @return array{requested_model_required:bool,quality_model_id:?int} */
     private function taskRunAiRequirement(TaskRun $run): array
     {
-        $task = Task::query()->whereKey((int) $run->task_id)->first(['id', 'next_publish_at', 'need_review', 'content_type', 'topic_settings', 'target_site_key', 'topic_config_version']);
+        $task = Task::query()->whereKey((int) $run->task_id)->first(['id', 'publish_scope', 'next_publish_at', 'need_review', 'content_type', 'topic_settings', 'target_site_key', 'topic_config_version']);
         if ($task?->content_type === 'topic') {
             return ['requested_model_required' => app(TopicTaskService::class)->dueRun($task) === null, 'quality_model_id' => null];
         }

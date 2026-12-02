@@ -328,8 +328,8 @@ class DistributionOrchestrator
             if ($action !== 'delete' && ! $this->workflowFenceMatches($articleModel, $workflowFence)) {
                 throw new \RuntimeException('distribution_workflow_superseded');
             }
-            $publishScope = (string) ($articleModel->task?->publish_scope ?? 'local_and_distribution');
-            if ($publishScope === 'local_only') {
+            $publishScope = (string) ($articleModel->task?->publish_scope ?? Task::PUBLISH_SCOPE_LOCAL_AND_DISTRIBUTION);
+            if (Task::disablesDistributionScope($publishScope)) {
                 return [];
             }
             $canDistribute = $articleModel->status === 'published'
@@ -455,7 +455,7 @@ class DistributionOrchestrator
                         ->whereKey((int) $lockedArticle->task_id)
                         ->lockForUpdate()
                         ->first();
-                    if (! $lockedTask || (string) $lockedTask->publish_scope === 'local_only') {
+                    if (! $lockedTask || $lockedTask->disablesDistribution()) {
                         return null;
                     }
                     $lockedArticle->setRelation('task', $lockedTask);
@@ -1405,7 +1405,7 @@ class DistributionOrchestrator
                             return false;
                         }
                         $task = $article?->task;
-                        if ($article->task_id && (! $task || (string) $task->publish_scope === 'local_only')) {
+                        if ($article->task_id && (! $task || $task->disablesDistribution())) {
                             return false;
                         }
                         $distribution = ArticleDistribution::query()
@@ -1950,8 +1950,8 @@ class DistributionOrchestrator
             return in_array((string) $article->status, ['published', 'private'], true);
         }
 
-        $publishScope = (string) ($article->task->publish_scope ?? 'local_and_distribution');
-        if ($publishScope === 'local_only') {
+        $publishScope = (string) ($article->task->publish_scope ?? Task::PUBLISH_SCOPE_LOCAL_AND_DISTRIBUTION);
+        if (Task::disablesDistributionScope($publishScope)) {
             return false;
         }
 
