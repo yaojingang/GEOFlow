@@ -7,7 +7,7 @@
                 <h1 class="text-2xl font-bold text-gray-900">{{ __('admin.projects.page_title') }}</h1>
                 <p class="mt-1 text-sm text-gray-600">{{ __('admin.projects.page_subtitle') }}</p>
             </div>
-            @if ($canManageProjects)
+            @if ($canCreateProjects ?? $canManageProjects)
                 <div class="flex flex-wrap items-center gap-3">
                     <a href="{{ route('admin.projects.create') }}" class="inline-flex min-h-10 items-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700">
                         <i data-lucide="folder-plus" class="mr-2 h-4 w-4"></i>
@@ -77,11 +77,11 @@
                     name="search"
                     value="{{ $filters['search'] }}"
                     placeholder="{{ __('admin.projects.search_placeholder') }}"
-                    class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                    class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500"
                 >
             </div>
             <div class="w-full sm:w-44">
-                <select name="status" class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                <select name="status" class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                     <option value="all" @selected($filters['status'] === 'all')>{{ __('admin.projects.filter_status_all') }}</option>
                     <option value="active" @selected($filters['status'] === 'active')>{{ __('admin.projects.status_active') }}</option>
                     <option value="archived" @selected($filters['status'] === 'archived')>{{ __('admin.projects.status_archived') }}</option>
@@ -97,9 +97,9 @@
                 <i data-lucide="folder-open" class="mx-auto h-10 w-10 text-gray-400"></i>
                 <h2 class="mt-3 text-base font-semibold text-gray-900">{{ __('admin.projects.empty_title') }}</h2>
                 <p class="mt-1 text-sm text-gray-500">
-                    {{ $canManageProjects ? __('admin.projects.empty_manage_hint') : __('admin.projects.empty_assigned_hint') }}
+                    {{ ($canCreateProjects ?? $canManageProjects) ? __('admin.projects.empty_manage_hint') : __('admin.projects.empty_assigned_hint') }}
                 </p>
-                @if ($canManageProjects)
+                @if ($canCreateProjects ?? $canManageProjects)
                     <a href="{{ route('admin.projects.create') }}" class="mt-4 inline-flex min-h-10 items-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
                         <i data-lucide="folder-plus" class="mr-2 h-4 w-4"></i>
                         {{ __('admin.projects.create_action') }}

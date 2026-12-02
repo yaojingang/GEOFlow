@@ -105,10 +105,7 @@ class LeadController extends Controller
     {
         /** @var Admin $admin */
         $admin = $request->user('admin');
-        $projectScope = $this->projectContext->resolveScope($admin, $request);
-        if (! $projectScope->canExportLeads) {
-            abort(403, __('admin.projects.error.lead_export_forbidden'));
-        }
+        $projectScope = $this->projectContext->resolveExportableLeadsScope($admin, $request);
 
         $filename = 'geoflow-leads-'.now()->format('Ymd-His').'.csv';
         $query = $this->filteredQuery($request, $projectScope);

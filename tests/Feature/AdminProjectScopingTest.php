@@ -512,6 +512,151 @@ class AdminProjectScopingTest extends TestCase
         $this->assertSame(0, $legacyXpath->query('//*[@data-project-switcher]//a')?->length);
     }
 
+    public function test_review_security_regressions_api_bypass_client_content_analytics_multi_project_export_and_zero_site_topics(): void
+    {
+        $superAdmin = $this->createAdmin('sec_root', AdminRole::SuperAdmin->value);
+        $scopedAdmin = $this->createAdmin('sec_scoped_admin', AdminRole::Admin->value, ['project_scope_mode' => 'assigned']);
+        $zeroProjectStaff = $this->createAdmin('sec_zero_staff', AdminRole::Staff->value, ['project_scope_mode' => 'assigned']);
+        $multiClient = $this->createAdmin('sec_multi_client', AdminRole::Client->value, ['project_scope_mode' => 'assigned']);
+
+        $defaultProject = app(ProjectService::class)->ensureDefaultProject();
+        $hostedA = $this->createHostedChannel('sec-a.hosted.example.com', 'Sec A');
+        $hostedB = $this->createHostedChannel('sec-b.hosted.example.com', 'Sec B');
+
+        $projectA = app(ProjectService::class)->createProject($superAdmin, [
+            'name' => 'Sec Project A',
+            'channel_ids' => [$hostedA->id],
+            'member_ids' => [$scopedAdmin->id],
+        ]);
+        $projectB = app(ProjectService::class)->createProject($superAdmin, [
+            'name' => 'Sec Project B',
+            'channel_ids' => [$hostedB->id],
+        ]);
+
+        // Multi-project client: Project A allows export, Project B forbids export
+        app(ProjectService::class)->addMember($superAdmin, $projectA, $multiClient->id, true);
+        app(ProjectService::class)->addMember($superAdmin, $projectB, $multiClient->id, false);
+
+        // 1. Assigned-scope admin cannot obtain CLI API tokens via /api/v1/auth/login
+        $this->postJson('/api/v1/auth/login', [
+            'username' => $scopedAdmin->username,
+            'password' => 'Secret123!',
+        ])->assertForbidden();
+
+        // 2. Assigned-scope admin cannot create new global projects or enumerate global users via projects.create
+        $this->withSession([Admin::AUTH_VERSION_SESSION_KEY => 1])
+            ->actingAs($scopedAdmin, 'admin')
+            ->get(route('admin.projects.create'))
+            ->assertForbidden();
+
+        // 3. Multi-project ?project_id=all lead export excludes Project B (can_export_leads=false)
+        $form = LeadForm::query()->create([
+            'name' => 'Sec Lead Form',
+            'slug' => 'sec-lead-form',
+            'status' => 'active',
+            'fields' => [['name' => 'company', 'label' => 'Company', 'type' => 'text', 'required' => true]],
+        ]);
+        LeadSubmission::query()->create([
+            'lead_form_id' => $form->id,
+            'hosted_site_profile_id' => $hostedA->hostedSiteProfile->id,
+            'payload' => ['company' => 'Exportable Alpha Co'],
+            'status' => LeadSubmission::STATUS_NEW,
+            'ip_address' => '10.2.0.1',
+        ]);
+        LeadSubmission::query()->create([
+            'lead_form_id' => $form->id,
+            'hosted_site_profile_id' => $hostedB->hostedSiteProfile->id,
+            'payload' => ['company' => 'Forbidden Export Beta Co'],
+            'status' => LeadSubmission::STATUS_NEW,
+            'ip_address' => '10.2.0.2',
+        ]);
+
+        $csvResponse = $this->withSession([Admin::AUTH_VERSION_SESSION_KEY => 1])
+            ->actingAs($multiClient, 'admin')
+            ->get(route('admin.leads.export', ['project_id' => 'all']))
+            ->assertOk();
+        $csv = $csvResponse->streamedContent();
+        $this->assertStringContainsString('Exportable Alpha Co', $csv);
+        $this->assertStringNotContainsString('Forbidden Export Beta Co', $csv);
+
+        // 4. Client accessing /analytics/content renders 200 without crash and hides drafts
+        $category = Category::query()->create(['name' => 'Sec Cat', 'slug' => 'sec-cat']);
+        $author = Author::query()->create(['name' => 'Sec Author', 'slug' => 'sec-author']);
+        Article::query()->create([
+            'project_id' => $projectA->id,
+            'title' => 'Client Visible Published Content',
+            'slug' => 'client-visible-published-content',
+            'content' => '<p>Body</p>',
+            'category_id' => $category->id,
+            'author_id' => $author->id,
+            'status' => 'published',
+            'review_status' => 'approved',
+            'published_at' => now(),
+        ]);
+        Article::query()->create([
+            'project_id' => $projectA->id,
+            'title' => 'Client Hidden Secret Draft',
+            'slug' => 'client-hidden-secret-draft',
+            'content' => '<p>Draft</p>',
+            'category_id' => $category->id,
+            'author_id' => $author->id,
+            'status' => 'draft',
+            'review_status' => 'pending',
+        ]);
+
+        $this->withSession([Admin::AUTH_VERSION_SESSION_KEY => 1])
+            ->actingAs($multiClient, 'admin')
+            ->get(route('admin.analytics.content', ['project_id' => $projectA->id]))
+            ->assertOk()
+            ->assertSee('Client Visible Published Content')
+            ->assertDontSee('Client Hidden Secret Draft');
+
+        // 5. Cross-project ?ai_run= IDOR does not expose another project's run
+        $defaultRun = AiVisibilityRun::query()->create([
+            'project_id' => $defaultProject->id,
+            'keyword' => 'Confidential Default Run Probe',
+            'keyword_hash' => hash('sha256', 'Confidential Default Run Probe'),
+            'prompt' => 'Test',
+            'provider_type' => AiVisibilityRun::PROVIDER_DEEPSEEK_ANALYSIS,
+            'provider_key' => 'deepseek',
+            'status' => AiVisibilityRun::STATUS_COMPLETED,
+            'answer_text' => 'Confidential Default Run Answer Body',
+            'started_at' => now()->subHour(),
+            'completed_at' => now()->subMinutes(55),
+        ]);
+
+        $this->get(route('admin.analytics.ai-visibility', ['project_id' => $projectA->id, 'ai_run' => $defaultRun->id]))
+            ->assertOk()
+            ->assertDontSee('Confidential Default Run Answer Body');
+
+        // 6. Zero-project staff cannot leak primary-site articles via topics/articles endpoint
+        $this->withSession([Admin::AUTH_VERSION_SESSION_KEY => 1])
+            ->actingAs($zeroProjectStaff, 'admin')
+            ->get(route('admin.topics.index'))
+            ->assertOk();
+
+        $this->get(route('admin.topics.articles'))
+            ->assertForbidden();
+
+        // 7. Unchecking can_export_leads on quick-client creation persists false
+        $this->withSession([Admin::AUTH_VERSION_SESSION_KEY => 1])
+            ->actingAs($superAdmin, 'admin')
+            ->post(route('admin.projects.members.quick-client', ['project' => $projectA->id]), [
+                'username' => 'unchecked_client_01',
+                'display_name' => 'Unchecked Client',
+                'password' => 'Secret123!',
+                'confirm_password' => 'Secret123!',
+                'can_export_leads' => '0',
+            ])->assertRedirect();
+
+        $uncheckedClient = Admin::query()->where('username', 'unchecked_client_01')->firstOrFail();
+        $this->assertDatabaseHas('project_members', [
+            'project_id' => $projectA->id,
+            'admin_id' => $uncheckedClient->id,
+            'can_export_leads' => 0,
+        ]);
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      */

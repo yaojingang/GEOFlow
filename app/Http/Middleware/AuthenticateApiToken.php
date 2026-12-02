@@ -43,17 +43,27 @@ class AuthenticateApiToken
             throw new ApiException('unauthorized', 'Token 所属管理员无效', 401);
         }
 
-        $owner = Admin::query()->whereKey($auditAdminId)->first(['id', 'role', 'status']);
+        $owner = Admin::query()->whereKey($auditAdminId)->first(['id', 'role', 'project_scope_mode', 'status']);
         if (! $owner instanceof Admin || (string) $owner->status !== 'active') {
             throw new ApiException('unauthorized', 'Token 所属管理员无效或已停用', 401);
         }
 
-        $rawRole = strtolower(trim((string) $owner->role));
-        if ($rawRole === 'client') {
+        $rawRole = strtolower(trim((string) ($owner->role ?? 'admin')));
+        $isKnownRole = in_array($rawRole, ['super_admin', 'superadmin', 'admin', 'staff', 'client'], true);
+
+        if (! $isKnownRole) {
+            throw new ApiException(
+                AiModelAccessException::AI_EXECUTION_ADMIN_INACTIVE,
+                'Token 所属管理员当前不可用',
+                403,
+            );
+        }
+
+        if ($owner->isClient()) {
             throw new ApiException('forbidden', '当前角色无权访问 API', 403);
         }
 
-        if ($rawRole === 'staff') {
+        if (! $owner->canUseApiTokens()) {
             $scopes = array_values(array_filter(
                 is_array($token['scopes'] ?? null) ? $token['scopes'] : [],
                 static fn (mixed $scope): bool => is_string($scope) && $scope !== '',
@@ -66,12 +76,6 @@ class AuthenticateApiToken
             if (! $browserOnly) {
                 throw new ApiException('forbidden', '当前角色无权使用该 API Token', 403);
             }
-        } elseif (! in_array($rawRole, ['super_admin', 'superadmin', 'admin'], true)) {
-            throw new ApiException(
-                AiModelAccessException::AI_EXECUTION_ADMIN_INACTIVE,
-                'Token 所属管理员当前不可用',
-                403,
-            );
         }
 
         $this->tokenService->touchToken((int) $token['id']);

@@ -11,6 +11,7 @@ use App\Models\ProjectMember;
 use App\Models\ProjectSiteBinding;
 use App\Support\AdminWeb;
 use DomainException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -30,29 +31,36 @@ final class ProjectService
             return $existing->refresh()->load(['siteBindings.channel', 'siteBindings.hostedSiteProfile']);
         }
 
-        return DB::transaction(function (): Project {
-            $locked = Project::query()->where('is_default', true)->lockForUpdate()->first();
-            if ($locked instanceof Project) {
-                $this->ensurePrimaryBinding($locked);
+        try {
+            return DB::transaction(function (): Project {
+                $locked = Project::query()->where('is_default', true)->lockForUpdate()->first();
+                if ($locked instanceof Project) {
+                    $this->ensurePrimaryBinding($locked);
 
-                return $locked->load(['siteBindings.channel', 'siteBindings.hostedSiteProfile']);
-            }
+                    return $locked->load(['siteBindings.channel', 'siteBindings.hostedSiteProfile']);
+                }
 
-            $siteName = trim(AdminWeb::siteName()) ?: (trim((string) config('geoflow.site_name', 'GEOFlow')) ?: 'GEOFlow');
-            $project = Project::query()->create([
-                'name' => $siteName,
-                'slug' => Project::DEFAULT_SLUG,
-                'client_name' => null,
-                'description' => null,
-                'status' => Project::STATUS_ACTIVE,
-                'is_default' => true,
-                'created_by_admin_id' => null,
-            ]);
+                $siteName = trim(AdminWeb::siteName()) ?: (trim((string) config('geoflow.site_name', 'GEOFlow')) ?: 'GEOFlow');
+                $project = Project::query()->create([
+                    'name' => $siteName,
+                    'slug' => Project::DEFAULT_SLUG,
+                    'client_name' => null,
+                    'description' => null,
+                    'status' => Project::STATUS_ACTIVE,
+                    'is_default' => true,
+                    'created_by_admin_id' => null,
+                ]);
 
+                $this->ensurePrimaryBinding($project);
+
+                return $project->load(['siteBindings.channel', 'siteBindings.hostedSiteProfile']);
+            });
+        } catch (UniqueConstraintViolationException) {
+            $project = Project::query()->where('is_default', true)->firstOrFail();
             $this->ensurePrimaryBinding($project);
 
             return $project->load(['siteBindings.channel', 'siteBindings.hostedSiteProfile']);
-        });
+        }
     }
 
     /**
@@ -312,6 +320,7 @@ final class ProjectService
             $existingOwnerBinding = ProjectSiteBinding::query()
                 ->where('distribution_channel_id', $channelId)
                 ->where('project_id', '!=', (int) $project->id)
+                ->lockForUpdate()
                 ->first();
             if ($existingOwnerBinding instanceof ProjectSiteBinding) {
                 throw new DomainException(__('admin.projects.error.channel_already_bound', ['name' => $channel->name]));
@@ -346,18 +355,22 @@ final class ProjectService
                 ? ProjectSiteBinding::bindingKeyForHostedSite((int) $hostedProfile->id)
                 : ProjectSiteBinding::bindingKeyForChannel($channelId);
 
-            ProjectSiteBinding::query()->updateOrCreate(
-                [
-                    'project_id' => (int) $project->id,
-                    'distribution_channel_id' => $channelId,
-                ],
-                [
-                    'binding_type' => $bindingType,
-                    'binding_key' => $bindingKey,
-                    'hosted_site_profile_id' => $isHosted ? (int) $hostedProfile->id : null,
-                    'is_primary_binding' => $effectivePrimaryChannelId === $channelId,
-                ],
-            );
+            try {
+                ProjectSiteBinding::query()->updateOrCreate(
+                    [
+                        'project_id' => (int) $project->id,
+                        'distribution_channel_id' => $channelId,
+                    ],
+                    [
+                        'binding_type' => $bindingType,
+                        'binding_key' => $bindingKey,
+                        'hosted_site_profile_id' => $isHosted ? (int) $hostedProfile->id : null,
+                        'is_primary_binding' => $effectivePrimaryChannelId === $channelId,
+                    ],
+                );
+            } catch (UniqueConstraintViolationException) {
+                throw new DomainException(__('admin.projects.error.channel_already_bound', ['name' => $channel->name]));
+            }
         }
     }
 

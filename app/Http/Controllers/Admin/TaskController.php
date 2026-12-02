@@ -166,6 +166,8 @@ class TaskController extends Controller
 
     public function workers(Request $request): View
     {
+        $projectScope = app(ProjectContextResolver::class)->resolveScope($this->authenticatedAdmin(), $request);
+
         return view('admin.tasks.workers', [
             'pageTitle' => __('admin.tasks.worker.page_title'),
             'activeMenu' => 'tasks',
@@ -173,12 +175,14 @@ class TaskController extends Controller
             'workers' => $this->taskMonitoringQueryService->paginateWorkers(
                 $this->positiveIntegerQuery($request, 'page'),
                 10,
+                $projectScope,
             ),
         ]);
     }
 
     public function jobs(Request $request): View
     {
+        $projectScope = app(ProjectContextResolver::class)->resolveScope($this->authenticatedAdmin(), $request);
         $focusedRunId = $this->optionalPositiveIntegerQuery($request, 'run_id');
 
         return view('admin.tasks.jobs', [
@@ -189,6 +193,7 @@ class TaskController extends Controller
                 $this->positiveIntegerQuery($request, 'page'),
                 10,
                 $focusedRunId,
+                $projectScope,
             ),
             'focusedRunId' => $focusedRunId,
         ]);
@@ -399,6 +404,7 @@ class TaskController extends Controller
         $channelIds = $this->selectedDistributionChannelIds($request);
         $cityPolicyInput = $this->extractCitySubsitePolicyInput($request, (string) $taskData['publish_scope']);
         $this->validateHostedChannelContract($taskData, $channelIds);
+        $this->assertChannelsInProjectScope($channelIds);
         $targetProjectId = $this->resolveProjectIdForTaskCreation($request, $channelIds);
 
         try {
@@ -548,6 +554,7 @@ class TaskController extends Controller
         $channelIds = $this->selectedDistributionChannelIds($request);
         $cityPolicyInput = $this->extractCitySubsitePolicyInput($request, (string) $taskData['publish_scope']);
         $this->validateHostedChannelContract($taskData, $channelIds);
+        $this->assertChannelsInProjectScope($channelIds);
         $taskRevision = (string) $payload['task_revision'];
 
         try {
@@ -1123,13 +1130,22 @@ class TaskController extends Controller
             ->map(static fn (Category $row): array => ['id' => (int) $row->id, 'name' => (string) $row->name])
             ->all();
 
-        $distributionChannels = DistributionChannel::query()
+        $channelQuery = DistributionChannel::query()
             ->select(['id', 'name', 'domain'])
             ->where('status', 'active')
             ->when(
-                auth('admin')->user()?->isSuperAdmin() !== true,
+                $actor->isSuperAdmin() !== true,
                 fn ($query) => $query->where('channel_type', '!=', DistributionChannel::TYPE_HOSTED_SITE)
-            )
+            );
+        if ($actor->usesAssignedProjectScope()) {
+            $allowedChannelIds = app(ProjectContextResolver::class)->fullAuthorizedScope($actor)->distributionChannelIds;
+            if ($allowedChannelIds === []) {
+                $channelQuery->whereRaw('1 = 0');
+            } else {
+                $channelQuery->whereIn('id', $allowedChannelIds);
+            }
+        }
+        $distributionChannels = $channelQuery
             ->orderBy('name')
             ->get()
             ->map(static fn (DistributionChannel $row): array => [
@@ -1232,6 +1248,22 @@ class TaskController extends Controller
             ))->orWhere(fn ($topics) => $topics->where('content_type', 'topic')->where('target_site_key', '!=', 'primary')))
             ->pluck('id')
             ->mapWithKeys(static fn ($id): array => [(int) $id => true]);
+
+        $actor = auth('admin')->user();
+        if ($actor instanceof Admin && $actor->usesAssignedProjectScope()) {
+            $scopedQuery = Task::query()->whereIn('id', $taskIds);
+            app(ProjectScopedQueryService::class)->applyTasksScope(
+                $scopedQuery,
+                app(ProjectContextResolver::class)->fullAuthorizedScope($actor),
+                'tasks',
+            );
+            $allowedTaskIds = $scopedQuery->pluck('id')->mapWithKeys(static fn ($id): array => [(int) $id => true]);
+            foreach ($taskIds as $conflictTaskId) {
+                if (! $allowedTaskIds->has((int) $conflictTaskId)) {
+                    $protectedTaskIds->put((int) $conflictTaskId, true);
+                }
+            }
+        }
 
         $report['conflicts'] = collect($conflicts)
             ->reject(static fn (array $conflict): bool => $protectedTaskIds->has((int) ($conflict['id'] ?? 0)))
@@ -1450,6 +1482,26 @@ class TaskController extends Controller
             ))->orWhere(fn ($topics) => $topics->where('content_type', 'topic')->where('target_site_key', '!=', 'primary')))
             ->exists();
         abort_if($hasHostedChannel, 403);
+    }
+
+    /**
+     * @param  list<int>  $channelIds
+     */
+    private function assertChannelsInProjectScope(array $channelIds): void
+    {
+        if ($channelIds === []) {
+            return;
+        }
+
+        $admin = $this->authenticatedAdmin();
+        if (! $admin->usesAssignedProjectScope()) {
+            return;
+        }
+
+        $allowedChannelIds = app(ProjectContextResolver::class)->fullAuthorizedScope($admin)->distributionChannelIds;
+        if (array_diff($channelIds, $allowedChannelIds) !== []) {
+            abort(403, 'Forbidden');
+        }
     }
 
     private function assertTaskInProjectScope(int $taskId, bool $trashed = false): void

@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use App\Models\Article;
 use App\Models\ArticleImage;
 use App\Models\Image;
 use App\Models\ImageLibrary;
+use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\GeoFlow\ManagedImageFileService;
 use App\Support\Admin\WeChatArticleHtmlExporter;
 use Illuminate\Http\JsonResponse;
@@ -45,6 +47,10 @@ class ArticleEditorAssetController extends Controller
 
     public function uploadImage(Request $request, int $articleId): JsonResponse
     {
+        $admin = $request->user('admin');
+        if ($admin instanceof Admin) {
+            app(ProjectScopedQueryService::class)->assertArticlesAccessible($admin, [$articleId]);
+        }
         $article = Article::query()->whereKey($articleId)->firstOrFail();
 
         $payload = $request->validate([

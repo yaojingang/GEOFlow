@@ -161,14 +161,15 @@
                     @if ($candidateMembers->isNotEmpty())
                         <form method="POST" action="{{ route('admin.projects.members.store', ['project' => $project->id]) }}" class="mt-4 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4">
                             @csrf
-                            <select name="admin_id" required class="min-w-0 flex-1 rounded-lg border-gray-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                            <select name="admin_id" required class="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                                 <option value="">{{ __('admin.projects.select_member_placeholder') }}</option>
                                 @foreach ($candidateMembers as $candidate)
                                     <option value="{{ $candidate->id }}">{{ $candidate->name }} ({{ $candidate->username }} · {{ $candidate->roleLabel() }})</option>
                                 @endforeach
                             </select>
+                            <input type="hidden" name="can_export_leads" value="0">
                             <label class="inline-flex items-center gap-1.5 text-xs text-gray-600">
-                                <input type="checkbox" name="can_export_leads" value="1" checked class="h-4 w-4 rounded border-gray-300 text-blue-600">
+                                <input type="checkbox" name="can_export_leads" value="1" checked class="h-4 w-4 rounded border border-gray-300 text-blue-600">
                                 {{ __('admin.projects.allow_lead_export') }}
                             </label>
                             <button type="submit" class="inline-flex min-h-9 items-center rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
@@ -184,14 +185,15 @@
                         <p class="mt-1.5 text-xs text-gray-500">{{ __('admin.projects.quick_client_help') }}</p>
                         <form method="POST" action="{{ route('admin.projects.members.quick-client', ['project' => $project->id]) }}" class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                             @csrf
-                            <input type="text" name="username" required placeholder="{{ __('admin.admin_users.field_username') }}" class="rounded-lg border-gray-300 text-sm">
-                            <input type="text" name="display_name" placeholder="{{ __('admin.admin_users.field_display_name') }}" class="rounded-lg border-gray-300 text-sm">
-                            <input type="email" name="email" placeholder="{{ __('admin.admin_users.field_email') }}" class="rounded-lg border-gray-300 text-sm sm:col-span-2">
-                            <input type="password" name="password" required minlength="8" placeholder="{{ __('admin.admin_users.field_password') }}" class="rounded-lg border-gray-300 text-sm">
-                            <input type="password" name="confirm_password" required minlength="8" placeholder="{{ __('admin.admin_users.field_confirm_password') }}" class="rounded-lg border-gray-300 text-sm">
+                            <input type="text" name="username" required placeholder="{{ __('admin.admin_users.field_username') }}" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
+                            <input type="text" name="display_name" placeholder="{{ __('admin.admin_users.field_display_name') }}" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
+                            <input type="email" name="email" placeholder="{{ __('admin.admin_users.field_email') }}" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm sm:col-span-2">
+                            <input type="password" name="password" required minlength="8" placeholder="{{ __('admin.admin_users.field_password') }}" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
+                            <input type="password" name="confirm_password" required minlength="8" placeholder="{{ __('admin.admin_users.field_confirm_password') }}" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
                             <div class="flex items-center justify-between sm:col-span-2">
+                                <input type="hidden" name="can_export_leads" value="0">
                                 <label class="inline-flex items-center gap-1.5 text-xs text-gray-600">
-                                    <input type="checkbox" name="can_export_leads" value="1" checked class="h-4 w-4 rounded border-gray-300 text-blue-600">
+                                    <input type="checkbox" name="can_export_leads" value="1" checked class="h-4 w-4 rounded border border-gray-300 text-blue-600">
                                     {{ __('admin.projects.allow_lead_export') }}
                                 </label>
                                 <button type="submit" class="inline-flex min-h-9 items-center rounded-lg bg-gray-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-gray-800">
@@ -231,7 +233,7 @@
                     @forelse ($recentLeads as $lead)
                         <li class="flex items-center justify-between gap-3 py-2.5 text-sm">
                             <a href="{{ route('admin.leads.show', ['submissionId' => $lead->id]) }}" class="truncate text-gray-900 hover:text-blue-600">
-                                #{{ $lead->id }} · {{ $lead->form?->name ?? __('admin.leads.unknown_form') }}
+                                #{{ $lead->id }} · {{ $lead->form?->name ?? __('admin.leads.deleted_form') }}
                             </a>
                             <span class="shrink-0 text-xs text-gray-400">{{ $lead->created_at?->format('Y-m-d H:i') }}</span>
                         </li>

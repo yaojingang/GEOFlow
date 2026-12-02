@@ -3,6 +3,7 @@
 namespace App\Services\Admin;
 
 use App\Data\Admin\ProjectScope;
+use App\Models\Admin;
 use App\Models\Article;
 use App\Models\LeadSubmission;
 use App\Models\Project;
@@ -14,6 +15,52 @@ use Illuminate\Support\Facades\Schema;
 
 final class ProjectScopedQueryService
 {
+    /** @var array<string, bool> */
+    private array $tableExistsCache = [];
+
+    /** @var array<string, bool> */
+    private array $columnExistsCache = [];
+
+    private function hasTable(string $table): bool
+    {
+        return $this->tableExistsCache[$table] ??= Schema::hasTable($table);
+    }
+
+    private function hasColumn(string $table, string $column): bool
+    {
+        return $this->columnExistsCache[$table.'.'.$column] ??= Schema::hasColumn($table, $column);
+    }
+
+    /**
+     * Assert that every existing article ID in the list is accessible within the admin's authorized project scope.
+     *
+     * @param  list<int>  $articleIds
+     */
+    public function assertArticlesAccessible(Admin $admin, array $articleIds, bool $trashed = false): void
+    {
+        if (! $admin->usesAssignedProjectScope()) {
+            return;
+        }
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', $articleIds), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return;
+        }
+
+        $scope = app(ProjectContextResolver::class)->fullAuthorizedScope($admin);
+        $baseQuery = $trashed ? Article::onlyTrashed() : Article::query();
+        $existingIds = (clone $baseQuery)->whereIn('id', $ids)->pluck('id')->all();
+        if ($existingIds === []) {
+            return;
+        }
+
+        $scopedQuery = $trashed ? Article::onlyTrashed() : Article::query();
+        $this->applyArticlesScope($scopedQuery, $scope);
+        $allowedCount = $scopedQuery->whereIn('id', $existingIds)->count();
+
+        abort_if($allowedCount !== count($existingIds), 403, 'Forbidden');
+    }
+
     public function applyViewLogsScope(QueryBuilder $query, ProjectScope $scope, string $table = 'view_logs'): QueryBuilder
     {
         if (! $scope->shouldFilterQueries()) {
@@ -88,10 +135,12 @@ final class ProjectScopedQueryService
             return $query->whereRaw('1 = 0');
         }
 
-        $hasProjectIdColumn = Schema::hasColumn('tasks', 'project_id');
-        $hasPivotTable = Schema::hasTable('task_distribution_channels');
+        $hasProjectIdColumn = $this->hasColumn('tasks', 'project_id');
+        $hasPivotTable = $this->hasTable('task_distribution_channels');
+        $hasTargetSiteKey = $this->hasColumn('tasks', 'target_site_key');
+        $hasContentType = $this->hasColumn('tasks', 'content_type');
 
-        return $query->where(function ($scoped) use ($scope, $table, $hasProjectIdColumn, $hasPivotTable): void {
+        return $query->where(function ($scoped) use ($scope, $table, $hasProjectIdColumn, $hasPivotTable, $hasTargetSiteKey, $hasContentType): void {
             $hasCondition = false;
 
             if ($hasProjectIdColumn && $scope->projectIds !== []) {
@@ -101,7 +150,7 @@ final class ProjectScopedQueryService
 
             if ($scope->includesPrimarySite) {
                 $method = $hasCondition ? 'orWhere' : 'where';
-                $scoped->{$method}(function ($primary) use ($table, $hasProjectIdColumn): void {
+                $scoped->{$method}(function ($primary) use ($table, $hasProjectIdColumn, $hasTargetSiteKey, $hasContentType): void {
                     if ($hasProjectIdColumn) {
                         $primary->whereNull($table.'.project_id');
                     }
@@ -109,6 +158,14 @@ final class ProjectScopedQueryService
                         $publishScope->whereNull($table.'.publish_scope')
                             ->orWhere($table.'.publish_scope', '!=', 'distribution_only');
                     });
+                    if ($hasTargetSiteKey && $hasContentType) {
+                        $primary->where(function ($topicScope) use ($table): void {
+                            $topicScope->whereNull($table.'.content_type')
+                                ->orWhere($table.'.content_type', '!=', 'topic')
+                                ->orWhereNull($table.'.target_site_key')
+                                ->orWhere($table.'.target_site_key', 'primary');
+                        });
+                    }
                 });
                 $hasCondition = true;
             }

@@ -219,6 +219,48 @@ final class ProjectContextResolver
     }
 
     /**
+     * Resolve the project scope strictly permitted for CSV lead exports.
+     * For multi-project assigned users, excludes projects where `can_export_leads = false`.
+     */
+    public function resolveExportableLeadsScope(Admin $admin, Request $request): ProjectScope
+    {
+        $scope = $this->resolveScope($admin, $request);
+        if (! $admin->usesAssignedProjectScope()) {
+            return $scope;
+        }
+
+        if ($scope->isEmpty) {
+            abort(403, __('admin.projects.error.lead_export_forbidden'));
+        }
+
+        if ($scope->selectedProject instanceof Project) {
+            if (! $scope->canExportLeads) {
+                abort(403, __('admin.projects.error.lead_export_forbidden'));
+            }
+
+            return $scope;
+        }
+
+        $exportableIds = ProjectMember::query()
+            ->where('admin_id', (int) $admin->id)
+            ->whereIn('project_id', $scope->projectIds)
+            ->where('can_export_leads', true)
+            ->pluck('project_id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        if ($exportableIds === []) {
+            abort(403, __('admin.projects.error.lead_export_forbidden'));
+        }
+
+        $exportableProjects = $scope->availableProjects
+            ->filter(static fn (Project $project): bool => in_array((int) $project->id, $exportableIds, true))
+            ->values();
+
+        return $this->buildMultiProjectScope($admin, $exportableProjects, false);
+    }
+
+    /**
      * @param  Collection<int, Project>  $availableProjects
      */
     private function buildSingleProjectScope(

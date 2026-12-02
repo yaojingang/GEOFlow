@@ -53,7 +53,7 @@ class DashboardController extends Controller
             'projectScope' => $projectScope,
             'dashboardStats' => $this->buildStats($projectScope),
             'dashboardTodayStats' => $this->buildTodayStats($projectScope),
-            'taskHealth' => $this->buildTaskHealth(),
+            'taskHealth' => $this->buildTaskHealth($projectScope),
             'materialHealth' => $this->buildMaterialHealth(),
             'aiHealth' => $this->buildAiHealth(),
             'canManageProtectedWorkflows' => $canManageProtectedWorkflows,
@@ -214,7 +214,7 @@ class DashboardController extends Controller
      *   recent_failures: list<object>
      * }
      */
-    private function buildTaskHealth(): array
+    private function buildTaskHealth(?ProjectScope $projectScope = null): array
     {
         $out = [
             'active_tasks' => 0,
@@ -226,7 +226,14 @@ class DashboardController extends Controller
         ];
 
         try {
-            $taskStatusCounts = Task::query()
+            $scopedQuery = app(ProjectScopedQueryService::class);
+            $filterByProject = $projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries();
+
+            $taskQuery = Task::query();
+            if ($filterByProject) {
+                $scopedQuery->applyTasksScope($taskQuery, $projectScope, 'tasks');
+            }
+            $taskStatusCounts = (clone $taskQuery)
                 ->selectRaw('status, COUNT(*) as c')
                 ->groupBy('status')
                 ->pluck('c', 'status')
@@ -234,7 +241,13 @@ class DashboardController extends Controller
             $out['active_tasks'] = (int) ($taskStatusCounts['active'] ?? 0);
             $out['paused_tasks'] = (int) (($taskStatusCounts['paused'] ?? 0) + ($taskStatusCounts['inactive'] ?? 0));
 
-            $jobStatusCounts = TaskRun::query()
+            $jobRunQuery = TaskRun::query();
+            if ($filterByProject) {
+                $scopedTaskIds = Task::withTrashed();
+                $scopedQuery->applyTasksScope($scopedTaskIds, $projectScope, 'tasks');
+                $jobRunQuery->whereIn('task_id', $scopedTaskIds->select('tasks.id'));
+            }
+            $jobStatusCounts = $jobRunQuery
                 ->selectRaw('status, COUNT(*) as c')
                 ->groupBy('status')
                 ->pluck('c', 'status')
@@ -243,9 +256,15 @@ class DashboardController extends Controller
             $out['pending_jobs'] = (int) ($jobStatusCounts['pending'] ?? 0);
             $out['failed_jobs'] = (int) ($jobStatusCounts['failed'] ?? 0);
 
-            $out['recent_failures'] = DB::table('task_runs as tr')
+            $failuresQuery = DB::table('task_runs as tr')
                 ->leftJoin('tasks as t', 'tr.task_id', '=', 't.id')
-                ->where('tr.status', 'failed')
+                ->where('tr.status', 'failed');
+            if ($filterByProject) {
+                $scopedTaskIds = Task::withTrashed();
+                $scopedQuery->applyTasksScope($scopedTaskIds, $projectScope, 'tasks');
+                $failuresQuery->whereIn('tr.task_id', $scopedTaskIds->select('tasks.id'));
+            }
+            $out['recent_failures'] = $failuresQuery
                 ->orderByDesc('tr.created_at')
                 ->select('tr.id', 'tr.error_message', 'tr.created_at', 't.name as task_name')
                 ->limit(4)

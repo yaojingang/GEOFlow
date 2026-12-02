@@ -347,6 +347,9 @@ class AnalyticsOverviewService
         if ($filter->taskId !== null) {
             $taskQuery->where('id', $filter->taskId);
         }
+        if ($filter->projectScope !== null && $filter->projectScope->shouldFilterQueries()) {
+            app(ProjectScopedQueryService::class)->applyTasksScope($taskQuery, $filter->projectScope, 'tasks');
+        }
 
         $taskStatusCounts = (clone $taskQuery)
             ->selectRaw('status, COUNT(*) as c')
@@ -358,11 +361,17 @@ class AnalyticsOverviewService
             ->groupBy('status')
             ->pluck('c', 'status')
             ->all();
-        $recentFailures = DB::table('task_runs as tr')
+        $recentFailuresQuery = DB::table('task_runs as tr')
             ->leftJoin('tasks as t', 'tr.task_id', '=', 't.id')
             ->where('tr.status', 'failed')
             ->whereBetween('tr.created_at', [$filter->start(), $filter->end()])
-            ->when($filter->taskId !== null, fn ($query) => $query->where('tr.task_id', $filter->taskId))
+            ->when($filter->taskId !== null, fn ($query) => $query->where('tr.task_id', $filter->taskId));
+        if ($filter->projectScope !== null && $filter->projectScope->shouldFilterQueries()) {
+            $scopedTaskIds = Task::withTrashed();
+            app(ProjectScopedQueryService::class)->applyTasksScope($scopedTaskIds, $filter->projectScope, 'tasks');
+            $recentFailuresQuery->whereIn('tr.task_id', $scopedTaskIds->select('tasks.id'));
+        }
+        $recentFailures = $recentFailuresQuery
             ->orderByDesc('tr.created_at')
             ->select('tr.id', 'tr.error_message', 'tr.created_at', 't.name as task_name')
             ->limit(4)
@@ -500,6 +509,9 @@ class AnalyticsOverviewService
         }
         if ($filter->projectScope !== null) {
             app(ProjectScopedQueryService::class)->applyArticlesScope($query, $filter->projectScope, 'articles');
+        }
+        if ($filter->publishedOnly) {
+            $query->where('articles.status', 'published');
         }
 
         return $query;

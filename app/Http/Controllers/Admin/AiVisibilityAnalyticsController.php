@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Data\Admin\ProjectScope;
 use App\Data\Ai\SystemAiIdentity;
 use App\Http\Controllers\Controller;
 use App\Jobs\CollectAiVisibilityKeywordJob;
@@ -118,14 +119,20 @@ class AiVisibilityAnalyticsController extends Controller
         return redirect()->route('admin.analytics.ai-visibility', ['ai_run' => $run->id])->with('message', '已归类');
     }
 
-    private function selectedRun(Request $request): ?AiVisibilityRun
+    private function selectedRun(Request $request, ProjectScope $projectScope, ProjectScopedQueryService $scopedQuery): ?AiVisibilityRun
     {
         $id = (int) $request->query('ai_run', 0);
         if ($id <= 0) {
             return null;
         }
 
-        return AiVisibilityRun::query()->with('sources')->whereIn('provider_type', AiVisibilityRun::SAMPLE_PROVIDERS)->whereKey($id)->first();
+        $query = AiVisibilityRun::query()
+            ->with('sources')
+            ->whereIn('provider_type', AiVisibilityRun::SAMPLE_PROVIDERS)
+            ->whereKey($id);
+        $scopedQuery->applyAiVisibilityScope($query, $projectScope, 'ai_visibility_runs');
+
+        return $query->first();
     }
 
     public function __invoke(Request $request): View
@@ -166,17 +173,17 @@ class AiVisibilityAnalyticsController extends Controller
                     AiVisibilityRun::PROVIDER_DEEPSEEK_ANALYSIS,
                 ],
             ],
-            'selectedRun' => $this->selectedRun($request),
+            'selectedRun' => $this->selectedRun($request, $projectScope, $scopedQuery),
             'aiVisibilityOverview' => $this->analytics->overview($filter),
             'keywordLibraries' => $admin->isClient() ? collect() : $this->keywordLibraries(),
-            'competitorReport' => Schema::hasTable('ai_visibility_competitors') && $projectScope->includesPrimarySite
+            'competitorReport' => Schema::hasTable('ai_visibility_competitors') && $projectScope->isUnrestrictedAll
                 ? $this->competitorReport->stats(30)
                 : null,
             'competitors' => Schema::hasTable('ai_visibility_competitors')
                 ? $competitorsQuery->lazyById(200)->collect()
                 : collect(),
-            'topCitedUrls' => Schema::hasTable('ai_visibility_sources') && $projectScope->includesPrimarySite
-                ? $this->topCitedUrls(30, 10)
+            'topCitedUrls' => Schema::hasTable('ai_visibility_sources') && ! $projectScope->isEmpty
+                ? $this->topCitedUrls(30, 10, $projectScope, $scopedQuery)
                 : collect(),
         ]);
     }
@@ -264,13 +271,15 @@ class AiVisibilityAnalyticsController extends Controller
      *
      * @return Collection<int, array{url: string, title: string, domain: string, citations: int}>
      */
-    private function topCitedUrls(int $days, int $limit): Collection
+    private function topCitedUrls(int $days, int $limit, ProjectScope $projectScope, ProjectScopedQueryService $scopedQuery): Collection
     {
         return AiVisibilitySource::query()
-            ->whereHas('run', static fn ($query) => $query
-                ->whereIn('provider_type', AiVisibilityRun::SAMPLE_PROVIDERS)
-                ->where('status', 'completed')
-                ->where('completed_at', '>=', now()->subDays($days)))
+            ->whereHas('run', static function ($query) use ($days, $projectScope, $scopedQuery): void {
+                $query->whereIn('provider_type', AiVisibilityRun::SAMPLE_PROVIDERS)
+                    ->where('status', 'completed')
+                    ->where('completed_at', '>=', now()->subDays($days));
+                $scopedQuery->applyAiVisibilityScope($query, $projectScope, 'ai_visibility_runs');
+            })
             ->where(static fn ($query) => $query->where('url', 'like', 'https://%')->orWhere('url', 'like', 'http://%'))
             ->selectRaw('url, MIN(title) as title, COUNT(*) as citations')
             ->groupBy('url')->orderByDesc('citations')->orderBy('url')->limit($limit)

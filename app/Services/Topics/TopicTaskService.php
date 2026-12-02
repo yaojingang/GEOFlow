@@ -11,6 +11,7 @@ use App\Models\Title;
 use App\Models\Topic;
 use App\Models\TopicBuildRun;
 use App\Services\Admin\AdminAiModelAccessResolver;
+use App\Services\Admin\ProjectContextResolver;
 use App\Services\Api\IdempotencyService;
 use App\Services\GeoFlow\AiExecutionAccessGuard;
 use App\Services\GeoFlow\AiExecutionContextFactory;
@@ -89,6 +90,9 @@ final class TopicTaskService
         $this->topics->assertValidSite($input['target_site_key']);
         app(TopicTemplateCatalog::class)->assertAvailableForSite($input['target_site_key'], $input['topic_settings']['template_key'] ?? 'default', 'topic_settings.template_key');
         if ($input['target_site_key'] !== 'primary' && ! $actor->canManageProtectedWorkflows()) {
+            abort(403);
+        }
+        if (! app(ProjectContextResolver::class)->canAccessSiteKey($actor, (string) $input['target_site_key'])) {
             abort(403);
         }
         if (! empty($input['ai_model_id']) && ! $this->models->canView($actor, AiModel::query()->findOrFail($input['ai_model_id']))) {

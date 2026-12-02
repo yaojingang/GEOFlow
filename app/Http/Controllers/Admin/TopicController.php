@@ -45,13 +45,13 @@ final class TopicController extends Controller
     public function index(Request $request): View
     {
         $actor = TopicAdminContext::actor();
-        $site = TopicAdminContext::site($request);
         Gate::forUser($actor)->authorize('viewAny', Topic::class);
 
-        $accessibleSites = TopicAdminContext::sites();
-        $hasSiteAccess = $accessibleSites !== [] && array_key_exists($site, $accessibleSites);
+        $site = TopicAdminContext::optionalSite($request);
+        $hasSiteAccess = $site !== null;
+        $effectiveSite = $site ?? '';
 
-        $query = Topic::query()->where('site_key', $site)->with(['task', 'publicRevision.articles', 'pendingRevision']);
+        $query = Topic::query()->where('site_key', $effectiveSite)->with(['task', 'publicRevision.articles', 'pendingRevision']);
         if (! $hasSiteAccess) {
             $query->whereRaw('1 = 0');
         }
@@ -87,9 +87,10 @@ final class TopicController extends Controller
         foreach ($topics as $topic) {
             $states[$topic->id] = $this->state($topic);
             if (! $topic->trashed()) {
-                $draft = $this->topics->previewView($topic);
                 $public = $this->topics->publicView($topic);
-                $topicDetails[$topic->id] = ['count' => $draft['article_count'], 'scope' => trim((string) ($topic->draft_payload['summary']['scope'] ?? '')), 'intro' => mb_substr($draft['summary']['one_sentence'] ?: $draft['intro'], 0, 100), 'public_updated' => $public['modified_at'] ?? null, 'batch_id' => ($origins[$topic->id] ?? collect())->firstWhere('batch_id', '!=', null)?->batch_id, 'failed_run_id' => ($origins[$topic->id] ?? collect())->first(fn ($r) => in_array($r->status, ['failed', 'waiting_content', 'publication_failed'], true))?->id, 'origin' => $topic->task_id ? '任务' : (($origins[$topic->id] ?? collect())->contains(fn ($r) => $r->batch_id !== null) ? '批量创建' : '手工创建')];
+                $viewSource = $actor->isClient() ? ($public ?? ['article_count' => 0, 'summary' => ['one_sentence' => ''], 'intro' => '']) : $this->topics->previewView($topic);
+                $scopeText = $actor->isClient() ? '' : trim((string) ($topic->draft_payload['summary']['scope'] ?? ''));
+                $topicDetails[$topic->id] = ['count' => $viewSource['article_count'], 'scope' => $scopeText, 'intro' => mb_substr(($viewSource['summary']['one_sentence'] ?? '') ?: ($viewSource['intro'] ?? ''), 0, 100), 'public_updated' => $public['modified_at'] ?? null, 'batch_id' => ($origins[$topic->id] ?? collect())->firstWhere('batch_id', '!=', null)?->batch_id, 'failed_run_id' => ($origins[$topic->id] ?? collect())->first(fn ($r) => in_array($r->status, ['failed', 'waiting_content', 'publication_failed'], true))?->id, 'origin' => $topic->task_id ? '任务' : (($origins[$topic->id] ?? collect())->contains(fn ($r) => $r->batch_id !== null) ? '批量创建' : '手工创建')];
                 if ($topic->public_revision_id && ! $public) {
                     $states[$topic->id] = '来源待补充，公开页暂停';
                 }
@@ -97,14 +98,15 @@ final class TopicController extends Controller
 
         }
 
-        return view('admin.topics.index', TopicAdminContext::viewData($site) + compact('topics', 'states', 'status', 'topicDetails') + [
+        return view('admin.topics.index', TopicAdminContext::viewData($effectiveSite) + compact('topics', 'states', 'status', 'topicDetails') + [
             'isClientViewer' => $actor->isClient(),
+            'hasSiteAccess' => $hasSiteAccess,
             'models' => $actor->canUseAiExecution()
                 ? $this->models->usableQuery($actor)->get(['id', 'name'])
                 : collect(),
-            'topicTasks' => $actor->isClient()
+            'topicTasks' => ($actor->isClient() || ! $hasSiteAccess)
                 ? collect()
-                : Task::query()->where('content_type', 'topic')->where('target_site_key', $site)->orderBy('name')->get(['id', 'name']),
+                : Task::query()->where('content_type', 'topic')->where('target_site_key', $effectiveSite)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -357,6 +359,12 @@ final class TopicController extends Controller
     public function preview(Request $request, int $topic): Response
     {
         $model = $this->topic($topic);
+        if (TopicAdminContext::actor()->isClient()) {
+            $public = $this->topics->publicView($model);
+            abort_if($public === null, 404);
+
+            return $this->previewResponse($model, $public);
+        }
 
         return $this->previewResponse($model, $this->topics->previewView($model));
     }

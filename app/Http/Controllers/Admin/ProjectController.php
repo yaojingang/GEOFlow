@@ -33,7 +33,6 @@ class ProjectController extends Controller
     {
         /** @var Admin $admin */
         $admin = $request->user('admin');
-        $this->projectService->ensureDefaultProject();
 
         $search = trim((string) $request->query('search', ''));
         $statusFilter = trim((string) $request->query('status', 'all'));
@@ -86,6 +85,7 @@ class ProjectController extends Controller
                 'status' => $statusFilter,
             ],
             'canManageProjects' => $admin->hasPermission('projects.manage'),
+            'canCreateProjects' => $admin->hasPermission('projects.manage') && ! $admin->usesAssignedProjectScope(),
             'isClient' => $admin->isClient(),
         ]);
     }
@@ -94,6 +94,7 @@ class ProjectController extends Controller
     {
         /** @var Admin $admin */
         $admin = $request->user('admin');
+        abort_if($admin->usesAssignedProjectScope(), 403, 'Forbidden');
         $channels = $this->bindableChannels();
         $assignableAdmins = $this->assignableMembers();
 
@@ -115,6 +116,7 @@ class ProjectController extends Controller
     {
         /** @var Admin $admin */
         $admin = $request->user('admin');
+        abort_if($admin->usesAssignedProjectScope(), 403, 'Forbidden');
         $payload = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'slug' => ['nullable', 'string', 'max:80', 'regex:/^[a-zA-Z0-9_-]*$/'],
@@ -181,7 +183,7 @@ class ProjectController extends Controller
         $canManageMembers = $this->contextResolver->canManageProject($admin, $project)
             && $admin->hasPermission('projects.members.manage');
 
-        $candidateMembers = $canManageMembers
+        $candidateMembers = ($canManageMembers && ! $admin->usesAssignedProjectScope())
             ? $this->assignableMembers()->reject(static fn (Admin $candidate): bool => in_array((int) $candidate->id, $existingMemberIds, true))->values()
             : collect();
 
@@ -207,7 +209,7 @@ class ProjectController extends Controller
         abort_unless($this->contextResolver->canManageProject($admin, $project), 403);
 
         $project->load(['siteBindings.channel', 'siteBindings.hostedSiteProfile']);
-        $channels = $this->bindableChannels((int) $project->id);
+        $channels = $this->bindableChannels((int) $project->id, $admin->usesAssignedProjectScope());
         $selectedChannelIds = $project->distributionChannelIds();
         $primaryBinding = $project->siteBindings->firstWhere('is_primary_binding', true);
         $selectedPrimaryChannelId = $primaryBinding?->distribution_channel_id !== null
@@ -245,6 +247,13 @@ class ProjectController extends Controller
             'channel_ids.*' => ['integer', 'min:1'],
         ]);
         $payload['channel_ids'] = $payload['channel_ids'] ?? [];
+        if ($admin->usesAssignedProjectScope()) {
+            $currentChannelIds = $project->distributionChannelIds();
+            $submittedChannelIds = array_map('intval', $payload['channel_ids']);
+            if (array_diff($submittedChannelIds, $currentChannelIds) !== []) {
+                abort(403, 'Forbidden');
+            }
+        }
 
         try {
             $this->projectService->updateProject($admin, $project, $payload);
@@ -284,6 +293,7 @@ class ProjectController extends Controller
         /** @var Admin $admin */
         $admin = $request->user('admin');
         abort_unless($this->contextResolver->canManageProject($admin, $project), 403);
+        abort_if($admin->usesAssignedProjectScope(), 403, 'Forbidden');
 
         $payload = $request->validate([
             'admin_id' => ['required', 'integer', 'exists:admins,id'],
@@ -295,7 +305,7 @@ class ProjectController extends Controller
                 $admin,
                 $project,
                 (int) $payload['admin_id'],
-                (bool) ($payload['can_export_leads'] ?? true),
+                $request->boolean('can_export_leads'),
             );
 
             return redirect()
@@ -331,7 +341,7 @@ class ProjectController extends Controller
             'display_name' => (string) ($payload['display_name'] ?? ''),
             'email' => (string) ($payload['email'] ?? ''),
             'password' => (string) $payload['password'],
-            'can_export_leads' => (bool) ($payload['can_export_leads'] ?? true),
+            'can_export_leads' => $request->boolean('can_export_leads'),
         ]);
 
         return redirect()
@@ -380,7 +390,7 @@ class ProjectController extends Controller
     /**
      * @return array{hosted: Collection<int, DistributionChannel>, external: Collection<int, DistributionChannel>}
      */
-    private function bindableChannels(?int $editingProjectId = null): array
+    private function bindableChannels(?int $editingProjectId = null, bool $onlyCurrentProject = false): array
     {
         if (! Schema::hasTable('distribution_channels')) {
             return ['hosted' => collect(), 'external' => collect()];
@@ -391,8 +401,11 @@ class ProjectController extends Controller
             ->where('status', '!=', DistributionChannel::STATUS_DELETING)
             ->orderByDesc('id')
             ->get()
-            ->filter(static function (DistributionChannel $channel) use ($editingProjectId): bool {
+            ->filter(static function (DistributionChannel $channel) use ($editingProjectId, $onlyCurrentProject): bool {
                 $boundProjectId = $channel->projectBinding?->project_id;
+                if ($onlyCurrentProject) {
+                    return $editingProjectId !== null && (int) $boundProjectId === $editingProjectId;
+                }
 
                 return $boundProjectId === null || ($editingProjectId !== null && (int) $boundProjectId === $editingProjectId);
             })

@@ -22,15 +22,30 @@ final class TopicAdminContext
     {
         $actor = self::actor();
         $sites = self::sites();
-        $defaultKey = array_key_first($sites) ?? 'primary';
-        $key = $fixed ?? (string) $request->input('site', $defaultKey);
-        if (! $request->filled('site') && $fixed === null && $sites === []) {
-            return 'primary';
+        $defaultKey = array_key_first($sites);
+        $key = $fixed ?? ($request->filled('site') ? (string) $request->input('site') : $defaultKey);
+        if (! is_string($key) || $key === '') {
+            abort(403, 'Forbidden');
         }
         abort_unless(app(ProjectContextResolver::class)->canAccessSiteKey($actor, $key), 403);
         app(TopicService::class)->assertValidSite($key);
 
         return $key;
+    }
+
+    public static function optionalSite(Request $request): ?string
+    {
+        $actor = self::actor();
+        $sites = self::sites();
+        if ($sites === []) {
+            if ($request->filled('site')) {
+                abort(403, 'Forbidden');
+            }
+
+            return null;
+        }
+
+        return self::site($request);
     }
 
     public static function sites(): array

@@ -149,7 +149,7 @@ class Admin extends Authenticatable
 
     public function canUseApiTokens(): bool
     {
-        return $this->adminRole()->supportsApiTokens();
+        return $this->adminRole()->supportsApiTokens() && ! $this->usesAssignedProjectScope();
     }
 
     public function canUseBrowserOperations(): bool
