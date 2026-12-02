@@ -70,14 +70,16 @@
                     <i data-lucide="plus" class="w-4 h-4 mr-2"></i>
                     {{ __('admin.button.create_task') }}
                 </a>
+                <a href="{{ route('admin.tasks.create', ['content_type' => 'city_subsite_sync']) }}" class="inline-flex items-center px-4 py-2 border border-blue-200 text-sm font-medium rounded-md text-blue-700 bg-blue-50 hover:bg-blue-100">
+                    <i data-lucide="map-pinned" class="w-4 h-4 mr-2"></i>
+                    创建分站同步任务
+                </a>
                 <button type="button" data-run-all-tasks class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
                     <i data-lucide="play" class="w-4 h-4 mr-2"></i>
                     {{ __('admin.button.run_all_tasks') }}
                 </button>
             </div>
         </div>
-
-        <x-admin.project-switcher :project-scope="$projectScope ?? null" />
 
         @if (!empty($legacyError))
             <div class="admin-flash-alert mb-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative">
@@ -159,14 +161,24 @@
                         @foreach ($tasks as $task)
                             @php
                                 $isTopicTask = ($task['content_type'] ?? 'article') === 'topic';
+                                $isCitySyncTask = ($task['content_type'] ?? 'article') === 'city_subsite_sync';
                                 $failureInfo = $describeTaskFailure($task['batch_error_message'] ?? '');
                                 $failureClasses = $getFailureToneClasses($failureInfo['tone']);
                                 $hasVisibleFailure = !empty($task['batch_error_message']) && in_array($task['batch_status'], ['failed', 'cancelled'], true);
                             @endphp
                             <tr class="hover:bg-gray-50">
                                 <td class="px-5 py-4 align-top">
-                                    <div class="text-sm font-medium leading-6 text-gray-900 break-words">{{ $task['name'] ?? '' }}</div>@if($isTopicTask)<span class="text-xs text-blue-700">专题任务</span>@endif
-                                    <div class="mt-1 text-sm text-gray-500 break-words">{{ __('admin.tasks.label.title_library') }}: {{ $task['title_library_name'] ?? '' }}</div>
+                                    <div class="text-sm font-medium leading-6 text-gray-900 break-words">{{ $task['name'] ?? '' }}</div>
+                                    @if($isTopicTask)
+                                        <span class="text-xs text-blue-700">专题任务</span>
+                                    @elseif($isCitySyncTask)
+                                        <span class="mt-0.5 inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">分站内容同步</span>
+                                    @endif
+                                    @if($isCitySyncTask)
+                                        <div class="mt-1 text-sm text-gray-500 break-words">来源：主站已发布文章 → 城市分站</div>
+                                    @else
+                                        <div class="mt-1 text-sm text-gray-500 break-words">{{ __('admin.tasks.label.title_library') }}: {{ $task['title_library_name'] ?? '' }}</div>
+                                    @endif
                                     @if ($hasVisibleFailure)
                                         <div class="mt-2 rounded-md border px-3 py-2 text-xs {{ $failureClasses['card'] }}">
                                             <span class="inline-flex items-center rounded-full border px-2 py-0.5 font-medium {{ $failureClasses['chip'] }}">{{ $failureInfo['label'] }}</span>
@@ -178,12 +190,16 @@
                                 </td>
                                 <td class="px-5 py-4 align-top whitespace-nowrap text-sm text-gray-500">{{ !empty($task['created_at']) ? \Illuminate\Support\Carbon::parse($task['created_at'])->format('Y-m-d H:i') : '' }}</td>
                                 <td class="px-5 py-4 align-top text-sm text-gray-500">
-                                    <div class="break-words leading-6">{{ $task['ai_model_name'] ?? '' }}</div>
-                                    <div class="mt-1">
-                                        <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium {{ (($task['model_selection_mode'] ?? 'fixed') === 'smart_failover') ? 'bg-violet-100 text-violet-800' : 'bg-slate-100 text-slate-700' }}">
-                                            {{ (($task['model_selection_mode'] ?? 'fixed') === 'smart_failover') ? __('admin.tasks.mode.smart_failover') : __('admin.tasks.mode.fixed') }}
-                                        </span>
-                                    </div>
+                                    @if($isCitySyncTask)
+                                        <span class="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">无需 AI 模型</span>
+                                    @else
+                                        <div class="break-words leading-6">{{ $task['ai_model_name'] ?? '' }}</div>
+                                        <div class="mt-1">
+                                            <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium {{ (($task['model_selection_mode'] ?? 'fixed') === 'smart_failover') ? 'bg-violet-100 text-violet-800' : 'bg-slate-100 text-slate-700' }}">
+                                                {{ (($task['model_selection_mode'] ?? 'fixed') === 'smart_failover') ? __('admin.tasks.mode.smart_failover') : __('admin.tasks.mode.fixed') }}
+                                            </span>
+                                        </div>
+                                    @endif
                                     @if($task['ai_quality_enabled'] ?? false)
                                         <div class="mt-2 rounded-md border border-blue-100 bg-blue-50 px-2.5 py-2 text-xs text-blue-800">
                                             <div class="font-semibold">{{ __('admin.tasks.ai_quality.enabled') }}</div>
@@ -265,7 +281,11 @@
                                 <td class="px-5 py-4 align-top whitespace-nowrap text-sm text-gray-500">
                                     <span id="task-loop-{{ (int) $task['id'] }}">{{ $isTopicTask?'专题发布间隔':__('admin.tasks.label.loop_times', ['count' => (int) ($task['loop_count'] ?? 0)]) }}</span>
                                     <div id="task-publish-interval-{{ (int) $task['id'] }}" class="mt-1 text-xs text-gray-400">
-                                        {{ __('admin.tasks.label.publish_interval_minutes', ['count' => max(1, (int) ceil(((int) ($task['publish_interval'] ?? 3600)) / 60))]) }}
+                                        @if (($task['publish_scope'] ?? '') === \App\Models\Task::PUBLISH_SCOPE_DRAFT_ONLY)
+                                            {{ __('admin.tasks.label.publish_scope_draft_only') }}
+                                        @else
+                                            {{ __('admin.tasks.label.publish_interval_minutes', ['count' => max(1, (int) ceil(((int) ($task['publish_interval'] ?? 3600)) / 60))]) }}
+                                        @endif
                                     </div>
                                 </td>
                                 <td class="px-4 py-4 align-top">
@@ -655,7 +675,8 @@ function updateBatchStatus(task) {
     const stateLabel = task.batch_status === 'pending' ? TASK_I18N.queued : TASK_I18N.running;
     const remainingArticles = Math.max(0, articleLimit - createdCount);
     const estimatedTime = formatEstimatedTime(remainingArticles * Number(task.publish_interval || 3600));
-    statusDiv.innerHTML = `<div class="flex flex-col gap-1 text-xs"><div class="flex items-center gap-2"><span class="inline-flex items-center rounded-full border px-2 py-0.5 bg-blue-50 text-blue-700 border-blue-200"><i data-lucide="activity" class="h-3 w-3 mr-1"></i>${stateLabel}</span><span class="text-gray-600">${createdCount}/${articleLimit}</span></div><div class="text-gray-500">${TASK_I18N.pendingRunning.replace('__PENDING__', pendingJobs).replace('__RUNNING__', runningJobs)}${remainingArticles > 0 ? ` · ${TASK_I18N.estimated.replace('__TIME__', estimatedTime)}` : ''}</div></div>`;
+    const showEstimated = remainingArticles > 0 && task.publish_scope !== 'draft_only';
+    statusDiv.innerHTML = `<div class="flex flex-col gap-1 text-xs"><div class="flex items-center gap-2"><span class="inline-flex items-center rounded-full border px-2 py-0.5 bg-blue-50 text-blue-700 border-blue-200"><i data-lucide="activity" class="h-3 w-3 mr-1"></i>${stateLabel}</span><span class="text-gray-600">${createdCount}/${articleLimit}</span></div><div class="text-gray-500">${TASK_I18N.pendingRunning.replace('__PENDING__', pendingJobs).replace('__RUNNING__', runningJobs)}${showEstimated ? ` · ${TASK_I18N.estimated.replace('__TIME__', estimatedTime)}` : ''}</div></div>`;
     renderIcons(statusDiv);
 }
 
@@ -708,8 +729,12 @@ function updateTaskCounters(task) {
         loopEl.textContent = isTopic ? '专题发布间隔' : TASK_I18N.loopTimesLabel.replace('__COUNT__', String(Number(task.loop_count || 0)));
     }
     if (publishIntervalEl) {
-        const minutes = Math.max(1, Math.ceil(Number(task.publish_interval || 3600) / 60));
-        publishIntervalEl.textContent = TASK_I18N.publishIntervalMinutes.replace('__COUNT__', String(minutes));
+        if (task.publish_scope === 'draft_only') {
+            publishIntervalEl.textContent = TASK_I18N.publishScopeDraftOnly;
+        } else {
+            const minutes = Math.max(1, Math.ceil(Number(task.publish_interval || 3600) / 60));
+            publishIntervalEl.textContent = TASK_I18N.publishIntervalMinutes.replace('__COUNT__', String(minutes));
+        }
     }
 }
 

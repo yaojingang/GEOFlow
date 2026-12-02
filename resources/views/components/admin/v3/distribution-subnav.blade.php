@@ -5,6 +5,13 @@
 @php
     $items = [
         [
+            'key' => 'city-subsites',
+            'label' => __('admin_pages.city_subsites'),
+            'route' => 'admin.distribution.city-subsites.index',
+            'icon' => 'map-pinned',
+            'active' => $active === 'city-subsites',
+        ],
+        [
             'key' => 'hosted-sites',
             'label' => __('admin_pages.hosted_sites'),
             'route' => 'admin.distribution.hosted-sites.index',

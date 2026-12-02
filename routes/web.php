@@ -31,6 +31,7 @@ use App\Http\Controllers\Admin\AuthorController;
 use App\Http\Controllers\Admin\BrowserClientController;
 use App\Http\Controllers\Admin\BrowserConnectionApprovalController;
 use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Controllers\Admin\CitySubsiteController;
 use App\Http\Controllers\Admin\ContentAnalyticsController;
 use App\Http\Controllers\Admin\CoordinatedUpdaterController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -62,6 +63,7 @@ use App\Http\Controllers\Admin\SiteSettingsController;
 use App\Http\Controllers\Admin\SiteThemePackageController;
 use App\Http\Controllers\Admin\SiteThemePreviewController;
 use App\Http\Controllers\Admin\SiteThemeReplicationController;
+use App\Http\Controllers\Admin\SubsiteContentController;
 use App\Http\Controllers\Admin\SystemUpdateController;
 use App\Http\Controllers\Admin\SystemUpdaterOperationController;
 use App\Http\Controllers\Admin\TaskController;
@@ -73,6 +75,7 @@ use App\Http\Controllers\Site\AboutController;
 use App\Http\Controllers\Site\ArchiveController;
 use App\Http\Controllers\Site\ArticleController as SiteArticleController;
 use App\Http\Controllers\Site\CategoryController as SiteCategoryController;
+use App\Http\Controllers\Site\CityDirectoryController;
 use App\Http\Controllers\Site\HomeController;
 use App\Http\Controllers\Site\HostedAssetController;
 use App\Http\Controllers\Site\LeadFormController as SiteLeadFormController;
@@ -105,6 +108,7 @@ Route::get('/app', function () {
 Route::middleware(['site.locale', 'site.view_log'])->group(function (): void {
     Route::get('/', [HomeController::class, 'index'])->name('site.home');
     Route::get('/about', [AboutController::class, 'index'])->name('site.about');
+    Route::get('/cities', [CityDirectoryController::class, 'index'])->name('site.cities');
     Route::get('/robots.txt', [SiteDiscoveryController::class, 'robots'])->name('site.robots');
     Route::get('/llms.txt', [SiteDiscoveryController::class, 'llms'])->name('site.llms');
     Route::get('/sitemap.txt', [SiteDiscoveryController::class, 'sitemapText'])->name('site.sitemap.text');
@@ -349,12 +353,31 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
         });
 
         // 公共行政区划懒加载 API（所有已登录管理员可用，用于任务管理与分站内容城市选择）
+        Route::get('city-regions', [CitySubsiteController::class, 'regions'])
+            ->name('city-regions.index');
 
         // 分发管理：集中管理外部站点 Agent、城市分站与文章分发队列
         Route::prefix('distribution')->name('distribution.')->middleware('admin.super')->group(function () {
             Route::get('/', [DistributionController::class, 'index'])->name('index');
             Route::get('create', [DistributionController::class, 'create'])->name('create');
             Route::post('create', [DistributionController::class, 'store'])->name('store');
+            Route::prefix('city-subsites')->name('city-subsites.')->group(function (): void {
+                Route::get('/', [CitySubsiteController::class, 'index'])->name('index');
+                Route::get('settings', [CitySubsiteController::class, 'settings'])->name('settings');
+                Route::put('settings', [CitySubsiteController::class, 'updateSettings'])->name('settings.update');
+                Route::post('wildcard/check', [CitySubsiteController::class, 'checkWildcard'])
+                    ->middleware('throttle:admin-sensitive')
+                    ->name('wildcard.check');
+                Route::post('bind', [CitySubsiteController::class, 'bind'])->name('bind');
+                Route::post('rollout/run', [CitySubsiteController::class, 'rolloutNow'])->name('rollout.run');
+                Route::post('batch', [CitySubsiteController::class, 'batchAction'])->name('batch');
+                Route::get('{citySubsite}', [CitySubsiteController::class, 'show'])->whereNumber('citySubsite')->name('show');
+                Route::put('{citySubsite}', [CitySubsiteController::class, 'update'])->whereNumber('citySubsite')->name('update');
+                Route::post('{citySubsite}/{action}', [CitySubsiteController::class, 'action'])
+                    ->whereNumber('citySubsite')
+                    ->whereIn('action', ['launch', 'pause', 'offline', 'index', 'noindex', 'remove'])
+                    ->name('action');
+            });
             Route::prefix('hosted-sites')->name('hosted-sites.')->middleware('hosted-sites.enabled')->scopeBindings()->group(function (): void {
                 Route::get('/', [HostedSiteController::class, 'index'])->name('index');
                 Route::get('create', [HostedSiteController::class, 'create'])->name('create');
@@ -406,6 +429,20 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
         });
 
         // 内容管理：分站内容（分站文章覆写 / 分站专题 / 城市介绍）
+        Route::prefix('subsite-contents')->name('subsite-contents.')->group(function (): void {
+            Route::get('/', [SubsiteContentController::class, 'index'])
+                ->middleware('admin.permission:articles.view')
+                ->name('index');
+            Route::middleware('admin.permission:articles.manage')->group(function (): void {
+                Route::get('articles/{item}/edit', [SubsiteContentController::class, 'editArticle'])->whereNumber('item')->name('articles.edit');
+                Route::put('articles/{item}', [SubsiteContentController::class, 'updateArticle'])->whereNumber('item')->name('articles.update');
+                Route::post('articles/batch', [SubsiteContentController::class, 'batchArticles'])->name('articles.batch');
+                Route::post('articles/manual-assign', [SubsiteContentController::class, 'manualAssignArticle'])->name('articles.manual-assign');
+                Route::post('topics/copy', [SubsiteContentController::class, 'copyTopicToCities'])->name('topics.copy');
+                Route::get('intros/{subsite}/edit', [SubsiteContentController::class, 'editIntro'])->whereNumber('subsite')->name('intros.edit');
+                Route::put('intros/{subsite}', [SubsiteContentController::class, 'updateIntro'])->whereNumber('subsite')->name('intros.update');
+            });
+        });
 
         // 文章管理（Blade 新路径）
         Route::prefix('articles')->name('articles.')->group(function () {

@@ -531,8 +531,11 @@ final readonly class AiCapabilityExecutor implements AiWorkspaceCapabilityDriver
                 && ! ($publishScope === 'distribution_only' && $article->status === 'private')) {
                 throw new RuntimeException('文章 '.$article->id.' 当前状态不允许分发。');
             }
-            if ($publishScope === 'local_only') {
+            if ($publishScope === Task::PUBLISH_SCOPE_LOCAL_ONLY) {
                 throw new RuntimeException('文章 '.$article->id.' 所属任务仅允许本地发布。');
+            }
+            if ($publishScope === Task::PUBLISH_SCOPE_DRAFT_ONLY) {
+                throw new RuntimeException('文章 '.$article->id.' 所属任务设置为不发布，仅保存到本地草稿箱。');
             }
             $articleSnapshot = collect((array) data_get($step->target_summary, 'article_snapshots', []))
                 ->firstWhere('id', (int) $article->id);

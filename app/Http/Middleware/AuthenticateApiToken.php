@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Exceptions\AiModelAccessException;
 use App\Exceptions\ApiException;
 use App\Http\ApiAuthContext;
 use App\Models\Admin;
@@ -50,11 +51,19 @@ class AuthenticateApiToken
         $rawRole = strtolower(trim((string) ($owner->role ?? 'admin')));
         $isKnownRole = in_array($rawRole, ['super_admin', 'superadmin', 'admin', 'staff', 'client'], true);
 
-        if ($isKnownRole && $owner->isClient()) {
+        if (! $isKnownRole) {
+            throw new ApiException(
+                AiModelAccessException::AI_EXECUTION_ADMIN_INACTIVE,
+                'Token 所属管理员当前不可用',
+                403,
+            );
+        }
+
+        if ($owner->isClient()) {
             throw new ApiException('forbidden', '当前角色无权访问 API', 403);
         }
 
-        if ($isKnownRole && ! $owner->canUseApiTokens()) {
+        if (! $owner->canUseApiTokens()) {
             $scopes = array_values(array_filter(
                 is_array($token['scopes'] ?? null) ? $token['scopes'] : [],
                 static fn (mixed $scope): bool => is_string($scope) && $scope !== '',

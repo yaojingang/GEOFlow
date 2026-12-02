@@ -18,12 +18,6 @@
         : [];
 @endphp
 
-@if (isset($projectScope) && $projectScope instanceof \App\Data\Admin\ProjectScope)
-    <div class="mt-4">
-        <x-admin.project-switcher :project-scope="$projectScope" />
-    </div>
-@endif
-
 <nav data-analytics-navigation class="{{ $analyticsNavigationClass ?? 'mt-6' }} overflow-x-auto" aria-label="{{ __('admin.analytics.navigation.label') }}">
     <div class="flex min-w-max gap-6">
         @foreach ($analyticsNavigation as $item)

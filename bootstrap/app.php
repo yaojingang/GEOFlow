@@ -32,6 +32,7 @@ use App\Http\Middleware\TrackAdminRecentPage;
 use App\Models\Admin;
 use App\Services\Api\ThemeReleaseService;
 use App\Support\ApiResponse;
+use App\Support\Site\CitySubsiteHostPolicy;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -73,6 +74,11 @@ return Application::configure(basePath: dirname(__DIR__))
             }
             foreach (config('geoflow.hosted_sites.root_domains', []) as $rootDomain) {
                 $patterns[] = '^[^.]+\\.'.preg_quote($rootDomain, '/').'$';
+            }
+            foreach (CitySubsiteHostPolicy::trustedHostPatterns() as $pattern) {
+                if (! in_array($pattern, $patterns, true)) {
+                    $patterns[] = $pattern;
+                }
             }
 
             return $patterns;

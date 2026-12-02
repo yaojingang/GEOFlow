@@ -30,6 +30,7 @@ class Admin extends Authenticatable
 
     protected $attributes = [
         'role' => 'admin',
+        'project_scope_mode' => 'all',
         'status' => 'active',
         'auth_version' => 1,
         'ai_config_access_version' => 1,

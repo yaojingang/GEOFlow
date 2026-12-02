@@ -161,6 +161,7 @@
                 </div>
             </nav>
             <div class="flex shrink-0 items-center gap-2 sm:gap-3 ml-auto">
+                <x-admin.project-switcher :project-scope="$projectScope ?? null" variant="legacy" />
                 <button type="button" data-pwa-install hidden aria-label="{{ __('admin.ui_v3.install_workbench_label') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 transition-[background-color,color,transform] duration-150 hover:bg-gray-50 active:scale-96 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
                     <i data-lucide="app-window" class="h-4 w-4"></i><span class="hidden lg:inline">{{ __('admin.ui_v3.install_workbench') }}</span>
                 </button>

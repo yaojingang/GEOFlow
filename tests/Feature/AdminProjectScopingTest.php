@@ -244,13 +244,13 @@ class AdminProjectScopingTest extends TestCase
             'project_id' => $projectA->id,
             'name' => 'Project A Task',
             'status' => 'paused',
-            'publish_scope' => 'local_only',
+            'publish_scope' => Task::PUBLISH_SCOPE_LOCAL_ONLY,
         ]);
         $taskB = Task::query()->create([
             'project_id' => $projectB->id,
             'name' => 'Project B Task',
             'status' => 'paused',
-            'publish_scope' => 'local_only',
+            'publish_scope' => Task::PUBLISH_SCOPE_LOCAL_ONLY,
         ]);
 
         // Staff A sees Project A's published + draft articles, NOT Project B's
@@ -443,6 +443,73 @@ class AdminProjectScopingTest extends TestCase
                 ->assertOk()
                 ->assertSee('Pre-Project Hosted Article');
         }
+    }
+
+    public function test_project_switcher_renders_only_in_top_right_header_without_detail_link_across_scoped_pages(): void
+    {
+        $superAdmin = $this->createAdmin('topbar_switcher_root', AdminRole::SuperAdmin->value);
+        $defaultProject = app(ProjectService::class)->ensureDefaultProject();
+
+        $scopedRoutes = [
+            route('admin.analytics', ['project_id' => $defaultProject->id]),
+            route('admin.dashboard', ['project_id' => $defaultProject->id]),
+            route('admin.analytics.content', ['project_id' => $defaultProject->id]),
+            route('admin.analytics.traffic', ['project_id' => $defaultProject->id]),
+            route('admin.analytics.ai-visibility', ['project_id' => $defaultProject->id]),
+            route('admin.analytics.leads', ['project_id' => $defaultProject->id]),
+            route('admin.analytics.distribution', ['project_id' => $defaultProject->id]),
+            route('admin.tasks.index', ['project_id' => $defaultProject->id]),
+            route('admin.articles.index', ['project_id' => $defaultProject->id]),
+            route('admin.leads.index', ['project_id' => $defaultProject->id]),
+        ];
+
+        config()->set('geoflow.admin_ui_v3_enabled', true);
+
+        foreach ($scopedRoutes as $url) {
+            $html = $this->withSession([Admin::AUTH_VERSION_SESSION_KEY => 1])
+                ->actingAs($superAdmin, 'admin')
+                ->get($url)
+                ->assertOk()
+                ->getContent();
+
+            $document = new \DOMDocument;
+            $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
+            $xpath = new \DOMXPath($document);
+
+            $allSwitchers = $xpath->query('//*[@data-project-switcher]');
+            $topbarSwitchers = $xpath->query('//header[contains(@class, "gf-topbar")]//*[contains(@class, "gf-topbar__actions")]//*[@data-project-switcher]');
+            $mainSwitchers = $xpath->query('//main[@id="main-content"]//*[@data-project-switcher]');
+            $detailLinks = $xpath->query('//*[@data-project-switcher]//a');
+
+            $this->assertSame(1, $allSwitchers?->length, "Expected exactly 1 project switcher on {$url}");
+            $this->assertSame(1, $topbarSwitchers?->length, "Expected project switcher inside topbar actions on {$url}");
+            $this->assertSame(0, $mainSwitchers?->length, "Expected no inline project switcher inside main content on {$url}");
+            $this->assertSame(0, $detailLinks?->length, "Expected no project detail link inside project switcher on {$url}");
+        }
+
+        // Unscoped page should not render a project switcher in topbar
+        $projectsHtml = $this->withSession([Admin::AUTH_VERSION_SESSION_KEY => 1])
+            ->actingAs($superAdmin, 'admin')
+            ->get(route('admin.projects.index'))
+            ->assertOk()
+            ->getContent();
+        $projectsDom = new \DOMDocument;
+        $projectsDom->loadHTML($projectsHtml, LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
+        $this->assertSame(0, (new \DOMXPath($projectsDom))->query('//*[@data-project-switcher]')?->length);
+
+        // Legacy shell also mounts the switcher in the top nav without any detail link
+        config()->set('geoflow.admin_ui_v3_enabled', false);
+        $legacyHtml = $this->withSession([Admin::AUTH_VERSION_SESSION_KEY => 1])
+            ->actingAs($superAdmin, 'admin')
+            ->get(route('admin.analytics', ['project_id' => $defaultProject->id]))
+            ->assertOk()
+            ->getContent();
+        $legacyDom = new \DOMDocument;
+        $legacyDom->loadHTML($legacyHtml, LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
+        $legacyXpath = new \DOMXPath($legacyDom);
+        $this->assertSame(1, $legacyXpath->query('//nav//*[@data-project-switcher]')?->length);
+        $this->assertSame(0, $legacyXpath->query('//main//*[@data-project-switcher]')?->length);
+        $this->assertSame(0, $legacyXpath->query('//*[@data-project-switcher]//a')?->length);
     }
 
     public function test_review_security_regressions_api_bypass_client_content_analytics_multi_project_export_and_zero_site_topics(): void

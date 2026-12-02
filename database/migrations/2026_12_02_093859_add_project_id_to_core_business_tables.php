@@ -39,18 +39,20 @@ return new class extends Migration
             });
         }
 
-        if (DB::getDriverName() !== 'sqlite') {
-            if (Schema::hasTable('view_logs') && Schema::hasColumn('view_logs', 'hosted_site_profile_id') && ! Schema::hasIndex('view_logs', 'view_logs_hosted_created_idx')) {
-                Schema::table('view_logs', function (Blueprint $table): void {
-                    $table->index(['hosted_site_profile_id', 'created_at'], 'view_logs_hosted_created_idx');
-                });
-            }
+        if (Schema::hasTable('view_logs')
+            && Schema::hasColumn('view_logs', 'hosted_site_profile_id')
+            && ! Schema::hasIndex('view_logs', 'view_logs_hosted_created_idx')) {
+            Schema::table('view_logs', function (Blueprint $table): void {
+                $table->index(['hosted_site_profile_id', 'created_at'], 'view_logs_hosted_created_idx');
+            });
+        }
 
-            if (Schema::hasTable('lead_submissions') && Schema::hasColumn('lead_submissions', 'hosted_site_profile_id') && ! Schema::hasIndex('lead_submissions', 'lead_submissions_hosted_created_idx')) {
-                Schema::table('lead_submissions', function (Blueprint $table): void {
-                    $table->index(['hosted_site_profile_id', 'created_at'], 'lead_submissions_hosted_created_idx');
-                });
-            }
+        if (Schema::hasTable('lead_submissions')
+            && Schema::hasColumn('lead_submissions', 'hosted_site_profile_id')
+            && ! Schema::hasIndex('lead_submissions', 'lead_submissions_hosted_created_idx')) {
+            Schema::table('lead_submissions', function (Blueprint $table): void {
+                $table->index(['hosted_site_profile_id', 'created_at'], 'lead_submissions_hosted_created_idx');
+            });
         }
 
         $this->backfillDefaultProjectOwnership();
@@ -82,11 +84,13 @@ return new class extends Migration
             if (! Schema::hasTable($tableName)) {
                 continue;
             }
+
             if (Schema::hasIndex($tableName, $indexName)) {
                 Schema::table($tableName, function (Blueprint $table) use ($indexName): void {
                     $table->dropIndex($indexName);
                 });
             }
+
             if (Schema::hasColumn($tableName, 'project_id')) {
                 Schema::table($tableName, function (Blueprint $table): void {
                     $table->dropColumn('project_id');
@@ -106,26 +110,16 @@ return new class extends Migration
             return;
         }
 
-        // Only backfill non-distribution-only and primary-site tasks to the default project;
-        // hosted-site/channel-only tasks (including hosted-site topic tasks) remain NULL.
+        // Only backfill non-distribution-only tasks to the default primary project;
+        // hosted-site/channel-only tasks remain NULL so binding their channel later attributes cleanly.
         if (Schema::hasTable('tasks') && Schema::hasColumn('tasks', 'project_id')) {
-            $hasTargetSiteKey = Schema::hasColumn('tasks', 'target_site_key');
-            $hasContentType = Schema::hasColumn('tasks', 'content_type');
-            $taskBackfill = DB::table('tasks')
+            DB::table('tasks')
                 ->whereNull('project_id')
                 ->where(function ($query): void {
                     $query->whereNull('publish_scope')
                         ->orWhere('publish_scope', '!=', 'distribution_only');
-                });
-            if ($hasTargetSiteKey && $hasContentType) {
-                $taskBackfill->where(function ($query): void {
-                    $query->whereNull('content_type')
-                        ->orWhere('content_type', '!=', 'topic')
-                        ->orWhereNull('target_site_key')
-                        ->orWhere('target_site_key', 'primary');
-                });
-            }
-            $taskBackfill->update(['project_id' => $defaultProjectId]);
+                })
+                ->update(['project_id' => $defaultProjectId]);
         }
 
         if (Schema::hasTable('articles') && Schema::hasColumn('articles', 'project_id')) {

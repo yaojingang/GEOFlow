@@ -19,6 +19,7 @@ use App\Models\KnowledgeChunk;
 use App\Models\Prompt;
 use App\Models\Task;
 use App\Models\Title;
+use App\Services\CitySubsites\CitySubsiteSyncTaskService;
 use App\Services\Site\UrlChangeInspector;
 use App\Services\Topics\TopicTaskRunner;
 use App\Support\GeoFlow\AiExecutionErrorSanitizer;
@@ -67,6 +68,7 @@ class WorkerExecutionService
         private readonly ArticlePublicationEligibilityService $publicationEligibility,
         private readonly TopicTaskRunner $topicTaskRunner,
         private readonly MarkdownImagePolicy $markdownImagePolicy,
+        private readonly CitySubsiteSyncTaskService $citySubsiteSyncTaskService,
     ) {}
 
     /**
@@ -87,6 +89,10 @@ class WorkerExecutionService
 
         if ($task->content_type === 'topic') {
             return $this->topicTaskRunner->execute($task, $executionContext);
+        }
+
+        if ($task->content_type === CitySubsiteSyncTaskService::CONTENT_TYPE) {
+            return $this->citySubsiteSyncTaskService->run($task);
         }
 
         $publishResult = $this->publishDueDraftArticle($task, $executionContext, $executionStartedAt);
@@ -196,7 +202,7 @@ class WorkerExecutionService
                         'is_ai_generated' => 1,
                         'published_at' => $pendingWorkflow['published_at'],
                         'view_count' => 0,
-                        'publication_intent' => 'scheduled',
+                        'publication_intent' => $freshTask->isDraftOnly() ? 'none' : 'scheduled',
                         'ai_quality_required_at_creation' => (bool) ($qualityPolicy['required'] ?? false),
                         'ai_quality_policy_snapshot' => $qualityPolicySnapshot,
                         'generation_evidence_snapshot' => $generationEvidenceSnapshot,
@@ -243,7 +249,7 @@ class WorkerExecutionService
                         'loop_count' => DB::raw('COALESCE(loop_count,0)+1'),
                         'updated_at' => now(),
                     ];
-                    if ($freshTask->next_publish_at === null) {
+                    if ($freshTask->next_publish_at === null && ! $freshTask->isDraftOnly()) {
                         $taskUpdate['next_publish_at'] = now()->addSeconds($this->normalizePublishInterval($freshTask));
                     }
                     Task::query()->whereKey($task->id)->update($taskUpdate);
@@ -299,6 +305,10 @@ class WorkerExecutionService
         ?AiExecutionContext $executionContext = null,
         ?float $executionStartedAt = null,
     ): ?array {
+        if ($task->isDraftOnly()) {
+            return null;
+        }
+
         if ($task->next_publish_at !== null && $task->next_publish_at->greaterThan(now())) {
             return null;
         }
@@ -313,6 +323,10 @@ class WorkerExecutionService
                     ->first();
                 if (! $freshTask || ($freshTask->status ?? 'paused') !== 'active' || (int) ($freshTask->schedule_enabled ?? 1) !== 1) {
                     throw new RuntimeException('任务未激活');
+                }
+
+                if ($freshTask->isDraftOnly()) {
+                    return null;
                 }
 
                 if ($freshTask->next_publish_at !== null && $freshTask->next_publish_at->greaterThan(now())) {
@@ -456,7 +470,9 @@ class WorkerExecutionService
         // 这里的并发保护由任务行锁和 task_runs 的单任务串行队列保证，草稿计数不需要再单独加锁。
 
         if ($draftQuery->count() >= $draftLimit) {
-            return '草稿池已满，等待审核或按间隔发布';
+            return $task->isDraftOnly()
+                ? '草稿池已满，请先处理本地草稿'
+                : '草稿池已满，等待审核或按间隔发布';
         }
 
         return null;

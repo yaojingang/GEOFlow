@@ -103,6 +103,9 @@ class ArticleWorkflowTransitionService
             if ($action === 'schedule' && (! $task || $task->trashed())) {
                 throw new RuntimeException('task_unavailable');
             }
+            if ($action === 'schedule' && $task->isDraftOnly()) {
+                throw new RuntimeException('task_draft_only');
+            }
             if ($action === 'publish' && ($locked->review_status === 'rejected'
                 || ($eligibility->manualReviewRequired($locked) && ! $eligibility->hasCurrentApproval($locked)))) {
                 throw new RuntimeException('article_not_publishable');
@@ -248,7 +251,7 @@ class ArticleWorkflowTransitionService
             $eligibility = $this->publicationEligibility;
             if ($trigger === 'worker_publish' && (
                 $lockedArticle->publication_intent !== 'scheduled'
-                || ! $lockedTask || $lockedTask->status !== 'active' || ! $lockedTask->schedule_enabled
+                || ! $lockedTask || $lockedTask->isDraftOnly() || $lockedTask->status !== 'active' || ! $lockedTask->schedule_enabled
                 || ($lockedTask->next_publish_at && $lockedTask->next_publish_at->isFuture())
             )) {
                 throw new RuntimeException('article_not_publishable');

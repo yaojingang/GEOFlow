@@ -3,6 +3,7 @@
 namespace App\Services\Topics;
 
 use App\Models\Article;
+use App\Models\CitySubsite;
 use App\Models\HostedSiteProfile;
 use App\Models\SiteSetting;
 use App\Models\Topic;
@@ -26,6 +27,8 @@ final class TopicViewBuilder
 
     private ?HostedSiteProfile $readProfile = null;
 
+    private ?CitySubsite $readCitySubsite = null;
+
     public function isReading(Topic $topic): bool
     {
         return $this->readArticles !== null && $this->readSiteKey === $topic->site_key;
@@ -42,9 +45,10 @@ final class TopicViewBuilder
     public function withReadBatch(string $siteKey, Enumerable $topics, callable $read): mixed
     {
         $ids = $topics->flatMap(fn ($t) => collect(array_column($t->draft_payload['articles'] ?? [], 'article_id'))->merge($t->publicRevision?->articles->pluck('article_id') ?? collect()))->unique()->all();
-        $previous = [$this->readArticles, $this->readInvalidations, $this->readSiteKey, $this->readPolicy, $this->readProfile, $this->readInvalidatedAt];
+        $previous = [$this->readArticles, $this->readInvalidations, $this->readSiteKey, $this->readPolicy, $this->readProfile, $this->readCitySubsite, $this->readInvalidatedAt];
         $this->readPolicy = ArticlePermalinkPolicy::fromRaw(SiteSetting::query()->where('setting_key', ArticlePermalinkPolicy::SETTING_KEY)->value('setting_value'));
-        $this->readProfile = $siteKey === 'primary' ? null : HostedSiteProfile::query()->with('channel')->find((int) substr($siteKey, 7));
+        $this->readProfile = str_starts_with($siteKey, 'hosted:') ? HostedSiteProfile::query()->with('channel')->find((int) substr($siteKey, 7)) : null;
+        $this->readCitySubsite = str_starts_with($siteKey, 'city:') ? CitySubsite::query()->with('config')->find((int) substr($siteKey, 5)) : null;
         $this->readArticles = $this->siteArticles->queryForSiteKey($siteKey)->useWritePdo()->whereIn('articles.id', $ids)->with(['category', 'task' => fn ($q) => $q->useWritePdo(), 'latestRiskScan' => fn ($q) => $q->useWritePdo(), 'latestTopicReview' => fn ($q) => $q->useWritePdo()])->get()->filter(fn ($a) => $this->hasEligibleApproval($a));
         $bases = $topics->flatMap(fn ($t) => ['revision:'.$t->public_revision_id, ...array_map(fn ($hash) => 'draft:'.$t->id.':'.$hash, array_values($t->draft_source_hashes ?? []))])->unique()->all();
         $invalidations = TopicSourceInvalidation::query()->useWritePdo()->whereIn('basis_key', $bases)->get()->groupBy('basis_key');
@@ -54,7 +58,7 @@ final class TopicViewBuilder
         try {
             return $read();
         } finally {
-            [$this->readArticles,$this->readInvalidations,$this->readSiteKey,$this->readPolicy,$this->readProfile,$this->readInvalidatedAt] = $previous;
+            [$this->readArticles,$this->readInvalidations,$this->readSiteKey,$this->readPolicy,$this->readProfile,$this->readCitySubsite,$this->readInvalidatedAt] = $previous;
         }
     }
 
@@ -95,12 +99,19 @@ final class TopicViewBuilder
             }
             unset($entry);
         }
-        $profile = $this->isReading($topic) ? $this->readProfile : ($topic->site_key === 'primary' ? null : HostedSiteProfile::query()->with('channel')->find((int) substr($topic->site_key, 7)));
+        $profile = $this->isReading($topic)
+            ? $this->readProfile
+            : (str_starts_with($topic->site_key, 'hosted:') ? HostedSiteProfile::query()->with('channel')->find((int) substr($topic->site_key, 7)) : null);
+        $citySubsite = $this->isReading($topic)
+            ? $this->readCitySubsite
+            : (str_starts_with($topic->site_key, 'city:') ? CitySubsite::query()->with('config')->find((int) substr($topic->site_key, 5)) : null);
         $primaryPolicy = $this->readPolicy ?? ArticlePermalinkPolicy::fromRaw(SiteSetting::query()
             ->where('setting_key', ArticlePermalinkPolicy::SETTING_KEY)->value('setting_value'));
-        $baseUrl = $profile === null
-            ? rtrim((string) config('geoflow.site_url', config('app.url')), '/')
-            : 'https://'.$profile->hostname;
+        $baseUrl = match (true) {
+            $profile !== null => 'https://'.$profile->hostname,
+            $citySubsite !== null => $citySubsite->baseUrl(),
+            default => rtrim((string) config('geoflow.site_url', config('app.url')), '/'),
+        };
         $articleViews = [];
         foreach ($effective['articles'] as $entry) {
             $article = $articles->find($entry['article_id']);

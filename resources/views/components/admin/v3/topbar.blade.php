@@ -3,6 +3,7 @@
     'updateNotification' => [],
     'pageTitle' => null,
     'pageIcon' => null,
+    'projectScope' => null,
 ])
 @php
     $updateState = is_array($updateNotification['state'] ?? null) ? $updateNotification['state'] : [];
@@ -35,6 +36,7 @@
         </div>
     @endif
     <div class="gf-topbar__actions">
+        <x-admin.project-switcher :project-scope="$projectScope" variant="topbar" />
         <button class="gf-button gf-button--small gf-pwa-install" type="button" data-pwa-install hidden aria-label="{{ __('admin.ui_v3.install_workbench_label') }}"><i data-lucide="app-window"></i><span>{{ __('admin.ui_v3.install_workbench') }}</span></button>
         <div class="gf-popover-wrap">
             @if ($isSuperAdmin && config('geoflow.update_center_enabled', true))

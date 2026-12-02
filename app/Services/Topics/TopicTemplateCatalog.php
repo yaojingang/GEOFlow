@@ -2,6 +2,8 @@
 
 namespace App\Services\Topics;
 
+use App\Models\CitySubsite;
+use App\Models\CitySubsiteConfig;
 use App\Models\HostedSiteProfile;
 use App\Models\SiteSetting;
 use App\Models\SiteThemeBinding;
@@ -115,9 +117,23 @@ final class TopicTemplateCatalog
             $theme = $snapshot['theme_id'];
             $revisionId = $snapshot['revision_id'];
         } else {
-            $profile = $siteKey === 'primary' ? null : HostedSiteProfile::query()->with('channel')->findOrFail((int) substr($siteKey, 7));
-            $theme = $siteKey === 'primary' ? (string) (SiteSetting::query()->where('setting_key', 'active_theme')->value('setting_value') ?? config('geoflow.default_theme', '')) : (string) ($profile->channel?->site_settings['theme_id'] ?? $profile->channel?->template_key ?? '');
-            $binding = SiteThemeBinding::query()->find($siteKey);
+            if (str_starts_with($siteKey, 'city:')) {
+                $subsite = CitySubsite::query()->with('config')->find((int) substr($siteKey, 5));
+                $primaryTheme = (string) (SiteSetting::query()->where('setting_key', 'active_theme')->value('setting_value') ?? config('geoflow.default_theme', ''));
+                $theme = $primaryTheme;
+                if ($subsite instanceof CitySubsite) {
+                    if (is_string($subsite->custom_theme_key) && trim($subsite->custom_theme_key) !== '') {
+                        $theme = trim($subsite->custom_theme_key);
+                    } elseif ($subsite->config?->theme_mode === CitySubsiteConfig::THEME_CUSTOM && is_string($subsite->config->template_key) && trim($subsite->config->template_key) !== '') {
+                        $theme = trim($subsite->config->template_key);
+                    }
+                }
+                $binding = SiteThemeBinding::query()->find($siteKey) ?? SiteThemeBinding::query()->find('primary');
+            } else {
+                $profile = $siteKey === 'primary' ? null : HostedSiteProfile::query()->with('channel')->findOrFail((int) substr($siteKey, 7));
+                $theme = $siteKey === 'primary' ? (string) (SiteSetting::query()->where('setting_key', 'active_theme')->value('setting_value') ?? config('geoflow.default_theme', '')) : (string) ($profile->channel?->site_settings['theme_id'] ?? $profile->channel?->template_key ?? '');
+                $binding = SiteThemeBinding::query()->find($siteKey);
+            }
             $revisionId = $binding?->theme_id === $theme ? $binding?->revision_id : null;
             $preview = $runtime ? app(SiteThemePreviewContext::class)->themeId() : null;
             if ($preview !== null) {

@@ -7,6 +7,7 @@
             ? route('admin.projects.update', ['project' => $project->id])
             : route('admin.projects.store');
         $checkedChannels = array_map('intval', (array) old('channel_ids', $selectedChannelIds));
+        $checkedPrimary = (int) old('primary_channel_id', $selectedPrimaryChannelId ?? 0);
         $checkedMembers = array_map('intval', (array) old('member_ids', []));
     @endphp
     <div class="mx-auto max-w-5xl px-4 sm:px-0">
@@ -32,20 +33,20 @@
                     <div class="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2">
                         <div>
                             <label for="name" class="block text-sm font-medium text-gray-700">{{ __('admin.projects.field_name') }}</label>
-                            <input id="name" name="name" type="text" required value="{{ old('name', $project?->name ?? '') }}" class="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500" placeholder="{{ __('admin.projects.placeholder_name') }}">
+                            <input id="name" name="name" type="text" required value="{{ old('name', $project?->name ?? '') }}" class="mt-1 block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500" placeholder="{{ __('admin.projects.placeholder_name') }}">
                         </div>
                         <div>
                             <label for="client_name" class="block text-sm font-medium text-gray-700">{{ __('admin.projects.field_client_name') }}</label>
-                            <input id="client_name" name="client_name" type="text" value="{{ old('client_name', $project?->client_name ?? '') }}" class="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500" placeholder="{{ __('admin.projects.placeholder_client_name') }}">
+                            <input id="client_name" name="client_name" type="text" value="{{ old('client_name', $project?->client_name ?? '') }}" class="mt-1 block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500" placeholder="{{ __('admin.projects.placeholder_client_name') }}">
                         </div>
                         <div>
                             <label for="slug" class="block text-sm font-medium text-gray-700">{{ __('admin.projects.field_slug') }}</label>
-                            <input id="slug" name="slug" type="text" value="{{ old('slug', $project?->slug ?? '') }}" @disabled($isEdit && $project->is_default) class="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500 disabled:bg-gray-100" placeholder="{{ __('admin.projects.placeholder_slug') }}">
+                            <input id="slug" name="slug" type="text" value="{{ old('slug', $project?->slug ?? '') }}" @disabled($isEdit && $project->is_default) class="mt-1 block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500 disabled:bg-gray-100" placeholder="{{ __('admin.projects.placeholder_slug') }}">
                         </div>
                         @if ($isEdit && ! $project->is_default)
                             <div>
                                 <label for="status" class="block text-sm font-medium text-gray-700">{{ __('admin.projects.field_status') }}</label>
-                                <select id="status" name="status" class="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                                <select id="status" name="status" class="mt-1 block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                                     <option value="active" @selected(old('status', $project->status) === 'active')>{{ __('admin.projects.status_active') }}</option>
                                     <option value="archived" @selected(old('status', $project->status) === 'archived')>{{ __('admin.projects.status_archived') }}</option>
                                 </select>
@@ -53,7 +54,7 @@
                         @endif
                         <div class="md:col-span-2">
                             <label for="description" class="block text-sm font-medium text-gray-700">{{ __('admin.projects.field_description') }}</label>
-                            <textarea id="description" name="description" rows="3" class="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500" placeholder="{{ __('admin.projects.placeholder_description') }}">{{ old('description', $project?->description ?? '') }}</textarea>
+                            <textarea id="description" name="description" rows="3" class="mt-1 block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500" placeholder="{{ __('admin.projects.placeholder_description') }}">{{ old('description', $project?->description ?? '') }}</textarea>
                         </div>
                     </div>
                 </fieldset>

@@ -4,6 +4,8 @@ namespace App\Services\Site;
 
 use App\Models\Article;
 use App\Models\ArticleSlugHistory;
+use App\Models\CitySubsite;
+use App\Models\CitySubsiteConfig;
 use App\Models\DistributionChannel;
 use App\Models\HostedSiteProfile;
 use App\Models\SiteSetting;
@@ -28,9 +30,7 @@ final class LinkPoolSiteService
 
     public function currentKey(): string
     {
-        return $this->currentSite->isHosted()
-            ? 'hosted:'.$this->currentSite->profileId()
-            : 'primary';
+        return $this->currentSite->isResolved() ? $this->currentSite->siteKey() : 'primary';
     }
 
     public function query(string $siteKey): Builder
@@ -71,6 +71,14 @@ final class LinkPoolSiteService
             return true;
         }
 
+        if (preg_match('/^city:([1-9][0-9]*)$/D', $siteKey, $matches) === 1) {
+            $subsite = CitySubsite::query()->with('config')->find((int) $matches[1]);
+
+            return $subsite instanceof CitySubsite
+                && $subsite->config?->enabled === true
+                && $subsite->isPubliclyAccessible();
+        }
+
         $profile = $this->profile($siteKey);
 
         return $profile !== null
@@ -95,10 +103,23 @@ final class LinkPoolSiteService
     /** @return array{ready:bool,reason:string,theme_id:string,revision_id:?string} */
     public function recommendationCapability(string $siteKey): array
     {
-        $themeId = $siteKey === 'primary'
-            ? (string) (SiteSetting::query()->where('setting_key', 'active_theme')->value('setting_value') ?? config('geoflow.default_theme', ''))
-            : (string) ($this->profile($siteKey)?->channel?->site_settings['theme_id']
-                ?? $this->profile($siteKey)?->channel?->template_key ?? '');
+        if (preg_match('/^city:([1-9][0-9]*)$/D', $siteKey, $cityMatch) === 1) {
+            $subsite = CitySubsite::query()->with('config')->find((int) $cityMatch[1]);
+            $primaryTheme = (string) (SiteSetting::query()->where('setting_key', 'active_theme')->value('setting_value') ?? config('geoflow.default_theme', ''));
+            $themeId = $primaryTheme;
+            if ($subsite instanceof CitySubsite) {
+                if (is_string($subsite->custom_theme_key) && trim($subsite->custom_theme_key) !== '') {
+                    $themeId = trim($subsite->custom_theme_key);
+                } elseif ($subsite->config?->theme_mode === CitySubsiteConfig::THEME_CUSTOM && is_string($subsite->config->template_key) && trim($subsite->config->template_key) !== '') {
+                    $themeId = trim($subsite->config->template_key);
+                }
+            }
+        } else {
+            $themeId = $siteKey === 'primary'
+                ? (string) (SiteSetting::query()->where('setting_key', 'active_theme')->value('setting_value') ?? config('geoflow.default_theme', ''))
+                : (string) ($this->profile($siteKey)?->channel?->site_settings['theme_id']
+                    ?? $this->profile($siteKey)?->channel?->template_key ?? '');
+        }
         $themeId = trim($themeId);
         $result = ['ready' => false, 'reason' => 'recommendation_template_missing', 'theme_id' => $themeId, 'revision_id' => null];
         if ($themeId !== '' && preg_match('/^[a-zA-Z0-9_-]+$/D', $themeId) !== 1) {

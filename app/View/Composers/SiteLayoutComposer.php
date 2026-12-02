@@ -3,7 +3,10 @@
 namespace App\View\Composers;
 
 use App\Models\Category;
+use App\Models\CitySubsite;
+use App\Models\CitySubsiteConfig;
 use App\Models\HostedSiteProfile;
+use App\Services\CitySubsites\CitySubsiteInterlinkService;
 use App\Services\Site\SiteScopedArticleQuery;
 use App\Services\Site\SiteUrlGenerator;
 use App\Support\Site\CurrentSite;
@@ -21,6 +24,7 @@ final class SiteLayoutComposer
         private readonly SiteScopedArticleQuery $siteArticles,
         private readonly CurrentSite $currentSite,
         private readonly SiteUrlGenerator $siteUrls,
+        private readonly CitySubsiteInterlinkService $cityInterlinks,
     ) {}
 
     public function compose(View $view): void
@@ -50,6 +54,21 @@ final class SiteLayoutComposer
                 ->get();
         }
 
+        $citySubsite = $this->currentSite->isResolved() && $this->currentSite->isCitySubsite()
+            ? $this->currentSite->citySubsite()
+            : null;
+        $cityInterlinkData = $citySubsite instanceof CitySubsite
+            ? $this->cityInterlinks->forSubsite($citySubsite)
+            : null;
+        $primaryCityDirectoryUrl = $this->resolvePrimaryCityDirectoryUrl();
+
+        $siteIndexingAllowed = true;
+        if ($this->currentSite->isResolved() && $this->currentSite->isHosted()) {
+            $siteIndexingAllowed = $this->currentSite->profile()?->indexing_status === HostedSiteProfile::INDEXING_INDEX;
+        } elseif ($citySubsite instanceof CitySubsite) {
+            $siteIndexingAllowed = $citySubsite->isIndexable();
+        }
+
         $view->with([
             'siteName' => $siteName,
             'siteLogo' => $siteLogo,
@@ -59,9 +78,34 @@ final class SiteLayoutComposer
             'footerFilingUrl' => $filingUrl,
             'headAnalyticsCode' => $analyticsCode,
             'navCategories' => $categories,
-            'siteIndexingAllowed' => ! $this->currentSite->isHosted()
-                || $this->currentSite->profile()?->indexing_status === HostedSiteProfile::INDEXING_INDEX,
+            'siteIndexingAllowed' => $siteIndexingAllowed,
             'siteUrls' => $this->siteUrls,
+            'citySubsite' => $citySubsite,
+            'cityInterlinks' => $cityInterlinkData,
+            'primaryCityDirectoryUrl' => $primaryCityDirectoryUrl,
         ]);
+    }
+
+    private function resolvePrimaryCityDirectoryUrl(): ?string
+    {
+        if (! $this->currentSite->isResolved() || ! $this->currentSite->isPrimary() || ! Schema::hasTable('city_subsite_configs')) {
+            return null;
+        }
+
+        $config = CitySubsiteConfig::query()
+            ->where('target_type', CitySubsiteConfig::TARGET_PRIMARY)
+            ->where('enabled', true)
+            ->first();
+
+        if (! $config instanceof CitySubsiteConfig) {
+            return null;
+        }
+
+        $rules = $config->resolvedInterlinkRules();
+        if (empty($rules['primary_city_directory_enabled'])) {
+            return null;
+        }
+
+        return $this->siteUrls->url('/cities');
     }
 }

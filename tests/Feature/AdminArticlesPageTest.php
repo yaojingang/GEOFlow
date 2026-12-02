@@ -102,16 +102,16 @@ class AdminArticlesPageTest extends TestCase
             $activeItems = $xpath->query('.//*[@aria-current="page"]', $navigation);
 
             self::assertNotNull($navigation, $url);
-            self::assertSame(5, $items?->length, $url);
+            self::assertSame(6, $items?->length, $url);
             self::assertSame(
-                ['article-list', 'topics', 'categories', 'review', 'trash'],
+                ['article-list', 'topics', 'subsite-contents', 'categories', 'review', 'trash'],
                 array_map(
                     static fn (\DOMNode $item): string => (string) $item->attributes?->getNamedItem('data-articles-navigation-item')?->nodeValue,
                     iterator_to_array($items),
                 ),
                 $url,
             );
-            self::assertSame(5, $xpath->query('.//*[@data-articles-navigation-dot]', $navigation)?->length, $url);
+            self::assertSame(6, $xpath->query('.//*[@data-articles-navigation-dot]', $navigation)?->length, $url);
             self::assertSame(1, $activeItems?->length, $url);
             self::assertSame(
                 $activeKey,

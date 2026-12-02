@@ -69,7 +69,7 @@ final class TopicPathService
     private function lockSiteContext(string $siteKey): void
     {
         $scope = 'primary';
-        if ($siteKey !== 'primary') {
+        if (str_starts_with($siteKey, 'hosted:')) {
             $profile = HostedSiteProfile::query()->findOrFail((int) substr($siteKey, 7));
             $channel = DistributionChannel::query()->whereKey($profile->distribution_channel_id)->lockForUpdate()->firstOrFail();
             abort_if($channel->status === DistributionChannel::STATUS_DELETING, 409);
@@ -81,7 +81,9 @@ final class TopicPathService
 
     private function siteFingerprint(string $siteKey): string
     {
-        $profile = $siteKey === 'primary' ? null : HostedSiteProfile::query()->useWritePdo()->with('channel')->findOrFail((int) substr($siteKey, 7));
+        $profile = str_starts_with($siteKey, 'hosted:')
+            ? HostedSiteProfile::query()->useWritePdo()->with('channel')->findOrFail((int) substr($siteKey, 7))
+            : null;
         $policy = $profile ? ($profile->channel?->site_settings['article_permalink_policy'] ?? null) : SiteSetting::query()->useWritePdo()->where('setting_key', 'article_permalink_policy')->value('setting_value');
         $scope = $profile ? 'hosted:'.$profile->distribution_channel_id : 'primary';
         $versions = app(UrlChangeVersions::class)->snapshot([$scope]);

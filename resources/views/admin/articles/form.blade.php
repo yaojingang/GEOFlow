@@ -1455,7 +1455,7 @@
                                     @if($isEdit)<option value="keep" @selected($formData['status'] === 'keep')>{{ __('article_workflow.keep_publication') }} · {{ __('admin.articles.status.'.($articleForm['status'] ?? 'draft')) }}</option>@endif
                                     <option value="draft" @selected($formData['status'] === 'draft')>{{ __('article_workflow.hold') }}</option>
                                     <option value="published" @selected($formData['status'] === 'published')>{{ __('article_workflow.publish') }}</option>
-                                    @if(!empty($articleForm['task_name']))<option value="scheduled" @selected($formData['status'] === 'scheduled')>{{ __('article_workflow.schedule') }}</option>@endif
+                                    @if(!empty($articleForm['task_name']) && ($articleForm['task_allows_schedule'] ?? true))<option value="scheduled" @selected($formData['status'] === 'scheduled')>{{ __('article_workflow.schedule') }}</option>@endif
                                     <option value="private" @selected($formData['status'] === 'private')>{{ __('article_workflow.private') }}</option>
                                 </select>
                             </div>

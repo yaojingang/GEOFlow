@@ -637,6 +637,7 @@ class ArticleController extends Controller
                 'slug' => (string) $article->slug,
                 'published_at' => $article->published_at?->format('Y-m-d H:i:s'),
                 'task_name' => (string) ($article->task->name ?? ''),
+                'task_allows_schedule' => $article->task instanceof Task && ! $article->task->isDraftOnly(),
                 'ai_quality_enabled' => (bool) $article->ai_quality_required_at_creation
                     || (bool) ($article->task->ai_quality_enabled ?? false),
                 'ai_quality_retrieval_mode_override' => (string) ($article->ai_quality_retrieval_mode_override ?? ''),
@@ -995,6 +996,13 @@ class ArticleController extends Controller
                 ->route('admin.articles.edit', ['articleId' => $articleId])
                 ->withInput()
                 ->withErrors($e->getMessage());
+        } catch (\RuntimeException $e) {
+            $reasonKey = 'article_workflow.reason.'.$e->getMessage();
+            $message = Lang::has($reasonKey)
+                ? __($reasonKey)
+                : __('admin.article_edit.error.update_exception', ['message' => $e->getMessage()]);
+
+            return back()->withInput()->withErrors($message);
         } catch (Throwable $e) {
             return back()->withInput()->withErrors(__('admin.article_edit.error.update_exception', ['message' => $e->getMessage()]));
         }
@@ -1759,7 +1767,7 @@ class ArticleController extends Controller
                     $reason = $exception->getMessage();
                     if ($reason === 'workflow_version_conflict') {
                         $result['status'] = 'conflict';
-                    } elseif (in_array($reason, ['article_not_publishable', 'task_unavailable'], true)) {
+                    } elseif (in_array($reason, ['article_not_publishable', 'task_unavailable', 'task_draft_only'], true)) {
                         $result['status'] = 'blocked';
                     } else {
                         report($exception);

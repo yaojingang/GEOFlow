@@ -76,8 +76,6 @@
             </div>
         </header>
 
-        <x-admin.project-switcher :project-scope="$projectScope ?? null" />
-
         @if($isTrashView)
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
             <div class="bg-white overflow-hidden shadow rounded-lg md:col-span-1">

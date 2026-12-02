@@ -123,16 +123,16 @@ class AdminDistributionPageTest extends TestCase
             $activeItems = $xpath->query('.//*[@aria-current="page"]', $navigation);
 
             self::assertNotNull($navigation, $url);
-            self::assertSame(4, $items?->length, $url);
+            self::assertSame(5, $items?->length, $url);
             self::assertSame(
-                ['hosted-sites', 'distribution-jobs', 'sync-all', 'link-pool'],
+                ['city-subsites', 'hosted-sites', 'distribution-jobs', 'sync-all', 'link-pool'],
                 array_map(
                     static fn (\DOMNode $item): string => (string) $item->attributes?->getNamedItem('data-distribution-navigation-item')?->nodeValue,
                     iterator_to_array($items),
                 ),
                 $url,
             );
-            self::assertSame(4, $xpath->query('.//*[@data-distribution-navigation-icon]', $navigation)?->length, $url);
+            self::assertSame(5, $xpath->query('.//*[@data-distribution-navigation-icon]', $navigation)?->length, $url);
             self::assertSame($activeKey === null ? 0 : 1, $activeItems?->length, $url);
 
             if ($activeKey !== null) {

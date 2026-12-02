@@ -26,8 +26,6 @@
             </div>
         </div>
 
-        <x-admin.project-switcher :project-scope="$projectScope ?? null" />
-
         <div class="mb-6 grid grid-cols-1 gap-4 md:grid-cols-4">
             @foreach ([
                 ['icon' => 'inbox', 'label' => __('admin.leads.stats.total'), 'value' => (int) ($stats['total'] ?? 0), 'class' => 'text-blue-600'],
