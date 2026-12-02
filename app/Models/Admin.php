@@ -8,8 +8,11 @@
 
 namespace App\Models;
 
+use App\Enums\AdminRole;
+use App\Services\Admin\AdminAuthorizationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -26,6 +29,8 @@ class Admin extends Authenticatable
     protected $table = 'admins';
 
     protected $attributes = [
+        'role' => 'admin',
+        'status' => 'active',
         'auth_version' => 1,
         'ai_config_access_version' => 1,
     ];
@@ -41,6 +46,7 @@ class Admin extends Authenticatable
         'email',
         'display_name',
         'role',
+        'project_scope_mode',
         'status',
         'created_by',
         'last_login',
@@ -77,14 +83,87 @@ class Admin extends Authenticatable
         return $display !== '' ? $display : (string) $this->username;
     }
 
+    public function adminRole(): AdminRole
+    {
+        return AdminRole::fromRaw($this->role);
+    }
+
+    public function roleLabel(): string
+    {
+        return $this->adminRole()->label();
+    }
+
     /**
      * 统一判断超级管理员角色，兼容历史脏值 superadmin。
      */
     public function isSuperAdmin(): bool
     {
-        $role = trim(strtolower((string) ($this->role ?? '')));
+        return $this->adminRole() === AdminRole::SuperAdmin;
+    }
 
-        return in_array($role, ['super_admin', 'superadmin'], true);
+    public function isAdmin(): bool
+    {
+        return $this->adminRole() === AdminRole::Admin;
+    }
+
+    public function isStaff(): bool
+    {
+        return $this->adminRole() === AdminRole::Staff;
+    }
+
+    public function isClient(): bool
+    {
+        return $this->adminRole() === AdminRole::Client;
+    }
+
+    public function isInternalOperator(): bool
+    {
+        return ! $this->isClient();
+    }
+
+    public function effectiveProjectScopeMode(): string
+    {
+        if ($this->isSuperAdmin()) {
+            return 'all';
+        }
+
+        if ($this->adminRole()->enforcesAssignedProjectScope()) {
+            return 'assigned';
+        }
+
+        return strtolower(trim((string) ($this->project_scope_mode ?? 'all'))) === 'assigned'
+            ? 'assigned'
+            : 'all';
+    }
+
+    public function usesAssignedProjectScope(): bool
+    {
+        return $this->effectiveProjectScopeMode() === 'assigned';
+    }
+
+    public function canUseAiExecution(): bool
+    {
+        return $this->adminRole()->supportsAiExecution();
+    }
+
+    public function canUseApiTokens(): bool
+    {
+        return $this->adminRole()->supportsApiTokens() && ! $this->usesAssignedProjectScope();
+    }
+
+    public function canUseBrowserOperations(): bool
+    {
+        return $this->adminRole()->supportsBrowserOperations();
+    }
+
+    public function homeRoute(): string
+    {
+        return $this->adminRole()->homeRoute();
+    }
+
+    public function hasPermission(string $permission): bool
+    {
+        return app(AdminAuthorizationService::class)->allows($this, $permission);
     }
 
     public function scopeActive(Builder $query): Builder
@@ -188,5 +267,17 @@ class Admin extends Authenticatable
     public function aiWorkspaceRuns(): HasMany
     {
         return $this->hasMany(AiWorkspaceRun::class, 'admin_id');
+    }
+
+    public function projectMemberships(): HasMany
+    {
+        return $this->hasMany(ProjectMember::class, 'admin_id');
+    }
+
+    public function projects(): BelongsToMany
+    {
+        return $this->belongsToMany(Project::class, 'project_members', 'admin_id', 'project_id')
+            ->withPivot(['can_export_leads', 'assigned_by_admin_id'])
+            ->withTimestamps();
     }
 }

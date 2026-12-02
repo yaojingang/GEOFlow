@@ -3,12 +3,17 @@
 namespace App\Support;
 
 use App\Models\Admin;
+use App\Services\Admin\AdminAuthorizationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 final class AdminUiRegistry
 {
     public const RECENT_SESSION_KEY = 'geoflow.admin_ui_v3.recent';
+
+    public function __construct(
+        private readonly AdminAuthorizationService $authorization,
+    ) {}
 
     /**
      * Canonical descriptors for navigation, active state, shell classification
@@ -23,6 +28,11 @@ final class AdminUiRegistry
                 'key' => 'ai-workspace', 'group' => 'workspace', 'label_key' => 'admin.nav.ai_workspace',
                 'icon' => 'sparkles', 'route' => 'admin.ai-workspace', 'protected' => false,
                 'patterns' => ['admin.ai-workspace', 'admin.ai-workspace.*'], 'recent_tone' => 'blue',
+            ],
+            [
+                'key' => 'projects', 'group' => 'data', 'label_key' => 'admin.nav.projects',
+                'icon' => 'folder-kanban', 'route' => 'admin.projects.index', 'protected' => false,
+                'patterns' => ['admin.projects.*'], 'recent_tone' => 'blue',
             ],
             [
                 'key' => 'dashboard', 'group' => 'data', 'label_key' => 'admin.nav.data_center',
@@ -130,6 +140,10 @@ final class AdminUiRegistry
     {
         return [
             'admin.ai-workspace' => ['key' => 'ai_workspace', 'icon' => 'sparkles', 'body_heading' => 'content'],
+            'admin.projects.index' => ['key' => 'projects', 'icon' => 'folder-kanban', 'body_heading' => 'hidden'],
+            'admin.projects.create' => ['key' => 'project_create', 'icon' => 'folder-plus', 'body_heading' => 'hidden'],
+            'admin.projects.show' => ['key' => 'project_detail', 'icon' => 'folder-kanban', 'body_heading' => 'content'],
+            'admin.projects.edit' => ['key' => 'project_edit', 'icon' => 'folder-cog', 'body_heading' => 'hidden'],
             'admin.dashboard' => ['key' => 'operations_dashboard', 'icon' => 'layout-dashboard', 'body_heading' => 'hidden'],
             'admin.analytics' => ['key' => 'analytics', 'icon' => 'chart-no-axes-combined', 'body_heading' => 'hidden'],
             'admin.analytics.content' => ['key' => 'content_analytics', 'icon' => 'file-text', 'body_heading' => 'hidden'],
@@ -293,8 +307,7 @@ final class AdminUiRegistry
     public function navigation(Admin $admin): array
     {
         $modules = collect($this->modules())
-            ->filter(fn (array $module): bool => ! $module['protected'] || $admin->canManageProtectedWorkflows())
-            ->filter(fn (array $module): bool => $module['key'] !== 'link_pool' || ! $admin->canManageProtectedWorkflows());
+            ->filter(fn (array $module): bool => $this->authorization->canAccessModule($admin, $module['key']));
 
         return collect($this->groups())
             ->map(function (?string $labelKey, string $group) use ($modules): array {
@@ -342,7 +355,7 @@ final class AdminUiRegistry
         $routeName = (string) $routeName;
 
         return collect($this->settingsSections())
-            ->filter(fn (array $item): bool => ! $item['protected'] || $admin->canManageProtectedWorkflows())
+            ->filter(fn (array $item): bool => $this->authorization->canAccessSettingsSection($admin, $item['key']))
             ->map(static fn (array $item): array => [
                 'key' => $item['key'],
                 'label' => __($item['label_key']),
@@ -359,7 +372,7 @@ final class AdminUiRegistry
         $routeName = (string) $routeName;
 
         return collect($this->aiConfiguratorSections())
-            ->filter(fn (array $item): bool => ! $item['protected'] || $admin->canManageProtectedWorkflows())
+            ->filter(fn (array $item): bool => $this->authorization->canAccessAiConfiguratorSection($admin, $item['key']))
             ->map(static fn (array $item): array => [
                 'key' => $item['key'],
                 'label' => __($item['label_key']),
@@ -522,7 +535,7 @@ final class AdminUiRegistry
 
         $module = collect($this->modules())->firstWhere('route', $routeName);
 
-        return $module !== null && (! $module['protected'] || $admin->canManageProtectedWorkflows());
+        return $module !== null && $this->authorization->canAccessModule($admin, $module['key']);
     }
 
     private function recentSessionKey(Admin $admin): string

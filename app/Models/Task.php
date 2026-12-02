@@ -99,7 +99,7 @@ class Task extends Model
     }
 
     protected $fillable = [
-        'content_type', 'target_site_key', 'topic_limit', 'topic_settings', 'topic_config_version',
+        'content_type', 'target_site_key', 'project_id', 'topic_limit', 'topic_settings', 'topic_config_version',
         'name',
         'title_library_id',
         'image_library_id',
@@ -164,6 +164,7 @@ class Task extends Model
     protected function casts(): array
     {
         return [
+            'project_id' => 'integer',
             'topic_limit' => 'integer', 'topic_settings' => 'array', 'topic_config_version' => 'integer',
             'title_library_id' => 'integer',
             'image_library_id' => 'integer',
@@ -205,6 +206,11 @@ class Task extends Model
             'model_access_admin_id' => 'integer',
             'model_access_policy_version' => 'integer',
         ];
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class, 'project_id');
     }
 
     public function titleLibrary(): BelongsTo

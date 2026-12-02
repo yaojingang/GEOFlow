@@ -57,11 +57,13 @@
                         <i data-lucide="arrow-left" class="h-4 w-4"></i>
                         {{ __('admin.articles.trash.back') }}
                     </a>
-                    <button type="button" onclick="submitEmptyTrash()" class="inline-flex min-h-10 items-center gap-2 rounded-md border border-red-200 bg-white px-4 text-sm font-semibold text-red-700 transition-[background-color,border-color,transform] duration-150 [@media(hover:hover)]:hover:border-red-300 [@media(hover:hover)]:hover:bg-red-50 active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600">
-                        <i data-lucide="trash-2" class="h-4 w-4"></i>
-                        {{ __('admin.articles.trash.empty') }}
-                    </button>
-                @else
+                    @if($canManageArticles ?? true)
+                        <button type="button" onclick="submitEmptyTrash()" class="inline-flex min-h-10 items-center gap-2 rounded-md border border-red-200 bg-white px-4 text-sm font-semibold text-red-700 transition-[background-color,border-color,transform] duration-150 [@media(hover:hover)]:hover:border-red-300 [@media(hover:hover)]:hover:bg-red-50 active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600">
+                            <i data-lucide="trash-2" class="h-4 w-4"></i>
+                            {{ __('admin.articles.trash.empty') }}
+                        </button>
+                    @endif
+                @elseif($canManageArticles ?? true)
                     <a href="{{ route('admin.articles.create') }}" class="inline-flex min-h-10 items-center gap-2 rounded-md border border-blue-600 bg-blue-600 px-4 text-sm font-semibold text-white transition-[background-color,border-color,transform] duration-150 [@media(hover:hover)]:hover:border-blue-700 [@media(hover:hover)]:hover:bg-blue-700 active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
                         <i data-lucide="plus" class="h-4 w-4"></i>
                         {{ __('admin.button.create_article') }}
@@ -73,6 +75,8 @@
                 @endif
             </div>
         </header>
+
+        <x-admin.project-switcher :project-scope="$projectScope ?? null" />
 
         @if($isTrashView)
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
@@ -300,6 +304,7 @@
                         {{ $isTrashView ? __('admin.articles.trash.list_title') : __('admin.articles.list_title') }}
                         <span class="text-sm text-gray-500">{{ __('admin.articles.list_total', ['count' => $articles->total()]) }}</span>
                     </h3>
+                    @if($canManageArticles ?? true)
                     <div class="flex flex-wrap gap-2">
                         @if(!$isTrashView)
                         <a href="{{ route('admin.articles.create') }}" class="inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded text-white bg-blue-600 hover:bg-blue-700">
@@ -320,6 +325,7 @@
                             {{ __('admin.button.bulk_actions') }}
                         </button>
                     </div>
+                    @endif
                 </div>
             </div>
 

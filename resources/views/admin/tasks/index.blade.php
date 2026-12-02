@@ -77,6 +77,8 @@
             </div>
         </div>
 
+        <x-admin.project-switcher :project-scope="$projectScope ?? null" />
+
         @if (!empty($legacyError))
             <div class="admin-flash-alert mb-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative">
                 <span class="block sm:inline">{{ $legacyError }}</span>

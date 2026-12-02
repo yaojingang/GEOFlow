@@ -121,23 +121,25 @@ final class DeviceAuthorizationService
             }
 
             $adminId = (int) ($record['admin_id'] ?? 0);
+            $admin = Admin::query()->find($adminId);
+            if (! $admin instanceof Admin || (string) $admin->status !== 'active' || ! $admin->canUseBrowserOperations()) {
+                $this->forget($record);
+                throw new ApiException('access_denied', '管理员账号无效或无权使用浏览器连接', 403);
+            }
             $created = $this->tokenService->createToken(
                 'GEOFlow Chrome '.mb_substr($clientVersion, 0, 32).' · '.($record['client_name'] ?? 'Browser'),
                 $this->tokenService->getBrowserClientScopes(),
                 $adminId,
             );
-            $admin = Admin::query()->find($adminId);
-            if ($admin instanceof Admin) {
-                AdminActivityLogger::log($admin, 'browser_client.paired', [
-                    'target_type' => 'personal_access_token',
-                    'target_id' => (int) ($created['record']['id'] ?? 0),
-                    'details' => [
-                        'client_name' => (string) ($record['client_name'] ?? 'Browser'),
-                        'extension_version' => mb_substr($clientVersion, 0, 32),
-                        'scopes' => $this->tokenService->getBrowserClientScopes(),
-                    ],
-                ]);
-            }
+            AdminActivityLogger::log($admin, 'browser_client.paired', [
+                'target_type' => 'personal_access_token',
+                'target_id' => (int) ($created['record']['id'] ?? 0),
+                'details' => [
+                    'client_name' => (string) ($record['client_name'] ?? 'Browser'),
+                    'extension_version' => mb_substr($clientVersion, 0, 32),
+                    'scopes' => $this->tokenService->getBrowserClientScopes(),
+                ],
+            ]);
             $this->forget($record);
 
             return [

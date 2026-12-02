@@ -56,6 +56,7 @@ use App\Http\Controllers\Admin\LinkPoolThemeAdaptationController;
 use App\Http\Controllers\Admin\ManualPublicationController;
 use App\Http\Controllers\Admin\ManualPublicationSettingsController;
 use App\Http\Controllers\Admin\MaterialsController;
+use App\Http\Controllers\Admin\ProjectController;
 use App\Http\Controllers\Admin\SecuritySettingsController;
 use App\Http\Controllers\Admin\SiteSettingsController;
 use App\Http\Controllers\Admin\SiteThemePackageController;
@@ -80,6 +81,7 @@ use App\Http\Controllers\Site\SiteDiscoveryController;
 use App\Http\Controllers\Site\ThemeRevisionAssetController;
 use App\Http\Controllers\Site\TopicController;
 use App\Http\Middleware\RecordLinkPoolResponse;
+use App\Models\Admin;
 use App\Support\AdminUiRegistry;
 use App\Support\Site\ArticlePermalinkPattern;
 use Illuminate\Support\Facades\Auth;
@@ -93,8 +95,10 @@ Route::get('/{assetPath}', HostedAssetController::class)
     ->name('site.asset');
 
 Route::get('/app', function () {
-    return Auth::guard('admin')->check()
-        ? redirect()->route('admin.dashboard')
+    $admin = Auth::guard('admin')->user();
+
+    return $admin instanceof Admin
+        ? redirect()->route($admin->homeRoute())
         : redirect()->route('admin.login');
 })->name('pwa.launch');
 
@@ -133,8 +137,10 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
     Route::get('locale/{locale}', [AdminAuthController::class, 'switchLocale'])->name('locale.switch');
 
     Route::get('/', function () {
-        return Auth::guard('admin')->check()
-            ? redirect()->route('admin.dashboard')
+        $admin = Auth::guard('admin')->user();
+
+        return $admin instanceof Admin
+            ? redirect()->route($admin->homeRoute())
             : redirect()->route('admin.login');
     })->name('entry');
 
@@ -156,19 +162,21 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
             Route::get('recent', AdminRecentActivityController::class)
                 ->middleware('throttle:admin-recent-read')
                 ->name('recent.index');
-            Route::get('ai-workspace', AiWorkspaceController::class)->name('ai-workspace');
-            Route::prefix('ai-workspace')->name('ai-workspace.')->group(function (): void {
-                Route::middleware('throttle:ai-workspace-read')->group(function (): void {
-                    Route::get('conversations', [AiWorkspaceApiController::class, 'conversations'])->name('conversations.index');
-                    Route::get('conversations/{conversation}', [AiWorkspaceApiController::class, 'showConversation'])->name('conversations.show');
-                    Route::get('media/{mediaAsset}', AiWorkspaceKnowledgeMediaController::class)
-                        ->whereNumber('mediaAsset')
-                        ->name('media.show');
+            Route::middleware('admin.permission:ai_workspace.access')->group(function (): void {
+                Route::get('ai-workspace', AiWorkspaceController::class)->name('ai-workspace');
+                Route::prefix('ai-workspace')->name('ai-workspace.')->group(function (): void {
+                    Route::middleware('throttle:ai-workspace-read')->group(function (): void {
+                        Route::get('conversations', [AiWorkspaceApiController::class, 'conversations'])->name('conversations.index');
+                        Route::get('conversations/{conversation}', [AiWorkspaceApiController::class, 'showConversation'])->name('conversations.show');
+                        Route::get('media/{mediaAsset}', AiWorkspaceKnowledgeMediaController::class)
+                            ->whereNumber('mediaAsset')
+                            ->name('media.show');
+                    });
+                    Route::post('conversations/{conversation}/archive', [AiWorkspaceApiController::class, 'archiveConversation'])->middleware('throttle:ai-workspace')->name('conversations.archive');
+                    Route::patch('conversations/{conversation}', [AiWorkspaceApiController::class, 'renameConversation'])->middleware('throttle:ai-workspace')->name('conversations.update');
+                    Route::post('conversations', [AiWorkspaceApiController::class, 'storeConversation'])->middleware('throttle:ai-workspace')->name('conversations.store');
+                    Route::post('conversations/{conversation}/messages', [AiWorkspaceApiController::class, 'sendMessage'])->middleware('throttle:ai-workspace-messages')->name('messages.store');
                 });
-                Route::post('conversations/{conversation}/archive', [AiWorkspaceApiController::class, 'archiveConversation'])->middleware('throttle:ai-workspace')->name('conversations.archive');
-                Route::patch('conversations/{conversation}', [AiWorkspaceApiController::class, 'renameConversation'])->middleware('throttle:ai-workspace')->name('conversations.update');
-                Route::post('conversations', [AiWorkspaceApiController::class, 'storeConversation'])->middleware('throttle:ai-workspace')->name('conversations.store');
-                Route::post('conversations/{conversation}/messages', [AiWorkspaceApiController::class, 'sendMessage'])->middleware('throttle:ai-workspace-messages')->name('messages.store');
             });
             Route::prefix('account')->name('account.')->group(function (): void {
                 Route::get('/', [AdminAccountController::class, 'show'])->name('show');
@@ -178,8 +186,10 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
                     ->name('password.update');
             });
         });
-        Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
-        Route::prefix('link-pool')->name('link-pool.')->group(function (): void {
+        Route::get('dashboard', [DashboardController::class, 'index'])
+            ->middleware('admin.permission:dashboard.view')
+            ->name('dashboard');
+        Route::prefix('link-pool')->name('link-pool.')->middleware('admin.permission:link_pool.view')->group(function (): void {
             Route::get('/', [LinkPoolController::class, 'overview'])->name('overview');
             Route::get('targets', [LinkPoolController::class, 'targets'])->name('targets');
             Route::get('import', [LinkPoolController::class, 'importForm'])->name('import.form');
@@ -206,15 +216,39 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
             Route::post('settings', [LinkPoolController::class, 'updateSettings'])->middleware('admin.super')->name('settings.update');
             Route::post('emergency', [LinkPoolController::class, 'emergency'])->middleware('admin.super')->name('emergency');
         });
-        Route::prefix('account/browser-clients')->name('account.browser-clients.')->group(function (): void {
+        Route::prefix('account/browser-clients')->name('account.browser-clients.')->middleware('admin.permission:browser_clients.manage')->group(function (): void {
             Route::get('/', [BrowserClientController::class, 'index'])->name('index');
             Route::delete('{tokenId}', [BrowserClientController::class, 'destroy'])
                 ->middleware('throttle:admin-sensitive')
                 ->whereNumber('tokenId')
                 ->name('destroy');
         });
-        Route::get('analytics', [AnalyticsController::class, 'index'])->name('analytics');
-        Route::prefix('analytics')->name('analytics.')->group(function (): void {
+        Route::prefix('projects')->name('projects.')->group(function (): void {
+            Route::get('/', [ProjectController::class, 'index'])
+                ->middleware('admin.permission:projects.view')
+                ->name('index');
+            Route::middleware('admin.permission:projects.manage')->group(function (): void {
+                Route::get('create', [ProjectController::class, 'create'])->name('create');
+                Route::post('/', [ProjectController::class, 'store'])->name('store');
+                Route::get('{project}/edit', [ProjectController::class, 'edit'])->whereNumber('project')->name('edit');
+                Route::put('{project}', [ProjectController::class, 'update'])->whereNumber('project')->name('update');
+                Route::post('{project}/toggle-status', [ProjectController::class, 'toggleStatus'])->whereNumber('project')->name('toggle-status');
+            });
+            Route::middleware('admin.permission:projects.members.manage')->group(function (): void {
+                Route::post('{project}/members', [ProjectController::class, 'storeMember'])->whereNumber('project')->name('members.store');
+                Route::post('{project}/members/quick-client', [ProjectController::class, 'storeQuickClient'])->whereNumber('project')->name('members.quick-client');
+                Route::patch('{project}/members/{member}', [ProjectController::class, 'updateMember'])->whereNumber(['project', 'member'])->name('members.update');
+                Route::delete('{project}/members/{member}', [ProjectController::class, 'destroyMember'])->whereNumber(['project', 'member'])->name('members.destroy');
+            });
+            Route::get('{project}', [ProjectController::class, 'show'])
+                ->middleware('admin.permission:projects.view')
+                ->whereNumber('project')
+                ->name('show');
+        });
+        Route::get('analytics', [AnalyticsController::class, 'index'])
+            ->middleware('admin.permission:analytics.view')
+            ->name('analytics');
+        Route::prefix('analytics')->name('analytics.')->middleware('admin.permission:analytics.view')->group(function (): void {
             Route::get('content', ContentAnalyticsController::class)->name('content');
             Route::get('traffic', TrafficAnalyticsController::class)->name('traffic');
             Route::post('ai-visibility/refresh-terms', [AiVisibilityAnalyticsController::class, 'refreshTerms'])->middleware(['admin.super', 'throttle:admin-sensitive'])->name('ai-visibility.refresh-terms');
@@ -278,7 +312,7 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
             Route::get('backups/{backupUuid}', [LegacySystemUpdateHistoryController::class, 'backup'])->name('backups.show');
         });
 
-        Route::prefix('lead-forms')->name('lead-forms.')->group(function () {
+        Route::prefix('lead-forms')->name('lead-forms.')->middleware('admin.permission:lead_forms.manage')->group(function () {
             Route::get('/', [LeadFormController::class, 'index'])->name('index');
             Route::get('create', [LeadFormController::class, 'create'])->name('create');
             Route::post('/', [LeadFormController::class, 'store'])->name('store');
@@ -287,15 +321,18 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
             Route::post('{formId}/toggle-status', [LeadFormController::class, 'toggleStatus'])->name('toggle-status')->whereNumber('formId');
             Route::post('{formId}/delete', [LeadFormController::class, 'destroy'])->name('delete')->whereNumber('formId');
         });
-        Route::prefix('leads')->name('leads.')->group(function () {
+        Route::prefix('leads')->name('leads.')->middleware('admin.permission:leads.view')->group(function () {
             Route::get('/', [LeadController::class, 'index'])->name('index');
             Route::get('export', [LeadController::class, 'export'])->name('export');
             Route::get('{submissionId}', [LeadController::class, 'show'])->name('show')->whereNumber('submissionId');
-            Route::put('{submissionId}', [LeadController::class, 'update'])->name('update')->whereNumber('submissionId');
+            Route::put('{submissionId}', [LeadController::class, 'update'])
+                ->middleware('admin.permission:leads.manage')
+                ->name('update')
+                ->whereNumber('submissionId');
         });
 
         // 任务管理（Blade 新路径）
-        Route::prefix('tasks')->name('tasks.')->group(function () {
+        Route::prefix('tasks')->name('tasks.')->middleware('admin.permission:tasks.manage')->group(function () {
             Route::get('/', [TaskController::class, 'index'])->name('index');
             Route::get('workers', [TaskController::class, 'workers'])->name('workers');
             Route::get('jobs', [TaskController::class, 'jobs'])->name('jobs');
@@ -311,7 +348,9 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
             Route::post('batch/start', [TaskController::class, 'batchAction'])->name('batch');
         });
 
-        // 分发管理：集中管理外部站点 Agent 与文章分发队列
+        // 公共行政区划懒加载 API（所有已登录管理员可用，用于任务管理与分站内容城市选择）
+
+        // 分发管理：集中管理外部站点 Agent、城市分站与文章分发队列
         Route::prefix('distribution')->name('distribution.')->middleware('admin.super')->group(function () {
             Route::get('/', [DistributionController::class, 'index'])->name('index');
             Route::get('create', [DistributionController::class, 'create'])->name('create');
@@ -366,76 +405,82 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
             Route::post('{channelId}/health', [DistributionController::class, 'health'])->name('health')->whereNumber('channelId');
         });
 
+        // 内容管理：分站内容（分站文章覆写 / 分站专题 / 城市介绍）
+
         // 文章管理（Blade 新路径）
         Route::prefix('articles')->name('articles.')->group(function () {
-            Route::get('/', [ArticleController::class, 'index'])->name('index');
-            Route::post('batch/update-status', [ArticleController::class, 'batchUpdateStatus'])->name('batch.update-status');
-            Route::post('batch/update-review', [ArticleController::class, 'batchUpdateReview'])->name('batch.update-review');
-            Route::post('batch/delete', [ArticleController::class, 'batchDelete'])->name('batch.delete');
-            Route::post('batch/export-markdown/prepare', [ArticleController::class, 'prepareMarkdownExport'])
-                ->middleware('throttle:article-markdown-export-prepare')
-                ->name('batch.export-markdown.prepare');
-            Route::get('batch/export-markdown/download/{exportToken}', [ArticleController::class, 'downloadMarkdownExport'])
-                ->middleware(['signed:relative', 'throttle:article-markdown-export-download'])
-                ->where('exportToken', '[A-Za-z0-9]{40}')
-                ->name('batch.export-markdown.download');
-            Route::post('batch/restore', [ArticleController::class, 'batchRestore'])->name('batch.restore');
-            Route::post('batch/force-delete', [ArticleController::class, 'batchForceDelete'])
-                ->middleware('throttle:admin-sensitive')
-                ->name('batch.force-delete');
-            Route::post('trash/empty', [ArticleController::class, 'emptyTrash'])
-                ->middleware('throttle:admin-sensitive')
-                ->name('trash.empty');
-            Route::post('editor/wechat-html', [ArticleEditorAssetController::class, 'exportWeChatHtml'])->name('editor.wechat-html');
-            Route::get('editor/titles', [ArticleEditorAssistantController::class, 'titles'])->name('editor.titles');
-            Route::post('editor/generate', [ArticleEditorAssistantController::class, 'generate'])->middleware('throttle:10,1')->name('editor.generate');
-            Route::get('create', [ArticleController::class, 'create'])->name('create');
-            Route::post('create', [ArticleController::class, 'store'])->name('store');
-            Route::post('{articleId}/restore', [ArticleController::class, 'restore'])->name('restore')->whereNumber('articleId');
-            Route::post('{articleId}/force-delete', [ArticleController::class, 'forceDelete'])
-                ->middleware('throttle:admin-sensitive')
-                ->name('force-delete')
-                ->whereNumber('articleId');
-            Route::get('{articleId}/edit', [ArticleController::class, 'edit'])->name('edit');
-            Route::post('{articleId}/risk-scan', [ArticleController::class, 'recheckRisk'])->name('risk-scan')->whereNumber('articleId');
-            Route::post('{articleId}/ai-quality/recheck', [ArticleController::class, 'recheckAiQuality'])
-                ->middleware('throttle:admin-sensitive')
-                ->name('ai-quality.recheck')
-                ->whereNumber('articleId');
-            Route::get('{articleId}/ai-quality/status', [ArticleController::class, 'aiQualityStatus'])
-                ->middleware('throttle:120,1')
-                ->name('ai-quality.status')
-                ->whereNumber('articleId');
-            Route::post('{articleId}/ai-quality/optimization', [ArticleAiOptimizationController::class, 'store'])
-                ->middleware('throttle:admin-sensitive')
-                ->name('ai-quality.optimization.store')
-                ->whereNumber('articleId');
-            Route::get('{articleId}/ai-quality/optimization/{runId}/candidate', [ArticleAiOptimizationController::class, 'candidate'])
-                ->middleware('throttle:120,1')
-                ->name('ai-quality.optimization.candidate')
-                ->whereNumber(['articleId', 'runId']);
-            Route::post('{articleId}/ai-quality/optimization/{runId}/apply', [ArticleAiOptimizationController::class, 'apply'])
-                ->middleware('throttle:admin-sensitive')
-                ->name('ai-quality.optimization.apply')
-                ->whereNumber(['articleId', 'runId']);
-            Route::post('{articleId}/ai-quality/optimization/{runId}/cancel', [ArticleAiOptimizationController::class, 'cancel'])
-                ->middleware('throttle:admin-sensitive')
-                ->name('ai-quality.optimization.cancel')
-                ->whereNumber(['articleId', 'runId']);
-            Route::post('{articleId}/ai-quality/optimization/{runId}/rollback', [ArticleAiOptimizationController::class, 'rollback'])
-                ->middleware('throttle:admin-sensitive')
-                ->name('ai-quality.optimization.rollback')
-                ->whereNumber(['articleId', 'runId']);
-            Route::post('{articleId}/ai-quality/workflow-retry', [ArticleController::class, 'retryAiQualityWorkflow'])
-                ->middleware('throttle:admin-sensitive')
-                ->name('ai-quality.workflow-retry')
-                ->whereNumber('articleId');
-            Route::post('{articleId}/ai-quality/override', [ArticleController::class, 'overrideAiQuality'])->name('ai-quality.override')->whereNumber('articleId');
-            Route::post('{articleId}/editor/images/upload', [ArticleEditorAssetController::class, 'uploadImage'])->name('editor.images.upload')->whereNumber('articleId');
-            Route::put('{articleId}', [ArticleController::class, 'update'])->name('update');
+            Route::get('/', [ArticleController::class, 'index'])
+                ->middleware('admin.permission:articles.view')
+                ->name('index');
+            Route::middleware('admin.permission:articles.manage')->group(function () {
+                Route::post('batch/update-status', [ArticleController::class, 'batchUpdateStatus'])->name('batch.update-status');
+                Route::post('batch/update-review', [ArticleController::class, 'batchUpdateReview'])->name('batch.update-review');
+                Route::post('batch/delete', [ArticleController::class, 'batchDelete'])->name('batch.delete');
+                Route::post('batch/export-markdown/prepare', [ArticleController::class, 'prepareMarkdownExport'])
+                    ->middleware('throttle:article-markdown-export-prepare')
+                    ->name('batch.export-markdown.prepare');
+                Route::get('batch/export-markdown/download/{exportToken}', [ArticleController::class, 'downloadMarkdownExport'])
+                    ->middleware(['signed:relative', 'throttle:article-markdown-export-download'])
+                    ->where('exportToken', '[A-Za-z0-9]{40}')
+                    ->name('batch.export-markdown.download');
+                Route::post('batch/restore', [ArticleController::class, 'batchRestore'])->name('batch.restore');
+                Route::post('batch/force-delete', [ArticleController::class, 'batchForceDelete'])
+                    ->middleware('throttle:admin-sensitive')
+                    ->name('batch.force-delete');
+                Route::post('trash/empty', [ArticleController::class, 'emptyTrash'])
+                    ->middleware('throttle:admin-sensitive')
+                    ->name('trash.empty');
+                Route::post('editor/wechat-html', [ArticleEditorAssetController::class, 'exportWeChatHtml'])->name('editor.wechat-html');
+                Route::get('editor/titles', [ArticleEditorAssistantController::class, 'titles'])->name('editor.titles');
+                Route::post('editor/generate', [ArticleEditorAssistantController::class, 'generate'])->middleware('throttle:10,1')->name('editor.generate');
+                Route::get('create', [ArticleController::class, 'create'])->name('create');
+                Route::post('create', [ArticleController::class, 'store'])->name('store');
+                Route::post('{articleId}/restore', [ArticleController::class, 'restore'])->name('restore')->whereNumber('articleId');
+                Route::post('{articleId}/force-delete', [ArticleController::class, 'forceDelete'])
+                    ->middleware('throttle:admin-sensitive')
+                    ->name('force-delete')
+                    ->whereNumber('articleId');
+                Route::get('{articleId}/edit', [ArticleController::class, 'edit'])->name('edit');
+                Route::post('{articleId}/risk-scan', [ArticleController::class, 'recheckRisk'])->name('risk-scan')->whereNumber('articleId');
+                Route::post('{articleId}/ai-quality/recheck', [ArticleController::class, 'recheckAiQuality'])
+                    ->middleware('throttle:admin-sensitive')
+                    ->name('ai-quality.recheck')
+                    ->whereNumber('articleId');
+                Route::get('{articleId}/ai-quality/status', [ArticleController::class, 'aiQualityStatus'])
+                    ->middleware('throttle:120,1')
+                    ->name('ai-quality.status')
+                    ->whereNumber('articleId');
+                Route::post('{articleId}/ai-quality/optimization', [ArticleAiOptimizationController::class, 'store'])
+                    ->middleware('throttle:admin-sensitive')
+                    ->name('ai-quality.optimization.store')
+                    ->whereNumber('articleId');
+                Route::get('{articleId}/ai-quality/optimization/{runId}/candidate', [ArticleAiOptimizationController::class, 'candidate'])
+                    ->middleware('throttle:120,1')
+                    ->name('ai-quality.optimization.candidate')
+                    ->whereNumber(['articleId', 'runId']);
+                Route::post('{articleId}/ai-quality/optimization/{runId}/apply', [ArticleAiOptimizationController::class, 'apply'])
+                    ->middleware('throttle:admin-sensitive')
+                    ->name('ai-quality.optimization.apply')
+                    ->whereNumber(['articleId', 'runId']);
+                Route::post('{articleId}/ai-quality/optimization/{runId}/cancel', [ArticleAiOptimizationController::class, 'cancel'])
+                    ->middleware('throttle:admin-sensitive')
+                    ->name('ai-quality.optimization.cancel')
+                    ->whereNumber(['articleId', 'runId']);
+                Route::post('{articleId}/ai-quality/optimization/{runId}/rollback', [ArticleAiOptimizationController::class, 'rollback'])
+                    ->middleware('throttle:admin-sensitive')
+                    ->name('ai-quality.optimization.rollback')
+                    ->whereNumber(['articleId', 'runId']);
+                Route::post('{articleId}/ai-quality/workflow-retry', [ArticleController::class, 'retryAiQualityWorkflow'])
+                    ->middleware('throttle:admin-sensitive')
+                    ->name('ai-quality.workflow-retry')
+                    ->whereNumber('articleId');
+                Route::post('{articleId}/ai-quality/override', [ArticleController::class, 'overrideAiQuality'])->name('ai-quality.override')->whereNumber('articleId');
+                Route::post('{articleId}/editor/images/upload', [ArticleEditorAssetController::class, 'uploadImage'])->name('editor.images.upload')->whereNumber('articleId');
+                Route::put('{articleId}', [ArticleController::class, 'update'])->name('update');
+            });
         });
 
-        Route::prefix('manual-publications')->name('manual-publications.')->group(function () {
+        Route::prefix('manual-publications')->name('manual-publications.')->middleware('admin.permission:manual_publications.access')->group(function () {
             Route::get('browser-connect', [BrowserConnectionApprovalController::class, 'show'])->name('browser-connect.show');
             Route::post('browser-connect/decision', [BrowserConnectionApprovalController::class, 'decision'])
                 ->middleware('throttle:admin-sensitive')
@@ -458,170 +503,187 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
         });
 
         // 栏目管理（保持 geo_admin/categories 路径语义）
-        Route::prefix('categories')->name('categories.')->group(function () {
-            Route::get('/', [CategoryController::class, 'index'])->name('index');
-            Route::get('create', [CategoryController::class, 'create'])->name('create');
-            Route::post('create', [CategoryController::class, 'store'])->name('store');
-            Route::get('{categoryId}/edit', [CategoryController::class, 'edit'])->name('edit');
-            Route::put('{categoryId}', [CategoryController::class, 'update'])->name('update');
-            Route::post('{categoryId}/delete', [CategoryController::class, 'destroy'])->name('delete');
+        Route::middleware('admin.permission:materials.manage')->group(function () {
+            Route::prefix('categories')->name('categories.')->group(function () {
+                Route::get('/', [CategoryController::class, 'index'])->name('index');
+                Route::get('create', [CategoryController::class, 'create'])->name('create');
+                Route::post('create', [CategoryController::class, 'store'])->name('store');
+                Route::get('{categoryId}/edit', [CategoryController::class, 'edit'])->name('edit');
+                Route::put('{categoryId}', [CategoryController::class, 'update'])->name('update');
+                Route::post('{categoryId}/delete', [CategoryController::class, 'destroy'])
+                    ->middleware('admin.permission:materials.delete_library')
+                    ->name('delete');
+            });
+
+            // 素材管理：作者管理
+            Route::prefix('authors')
+                ->name('authors.')
+                ->where(['authorId' => '[1-9][0-9]{0,17}'])
+                ->group(function () {
+                    Route::get('/', [AuthorController::class, 'index'])->name('index');
+                    Route::get('create', [AuthorController::class, 'create'])->name('create');
+                    Route::post('create', [AuthorController::class, 'store'])->name('store');
+                    Route::get('{authorId}/edit', [AuthorController::class, 'edit'])->name('edit');
+                    Route::get('{authorId}/detail', [AuthorController::class, 'detail'])->name('detail');
+                    Route::put('{authorId}', [AuthorController::class, 'update'])->name('update');
+                    Route::post('{authorId}/delete', [AuthorController::class, 'destroy'])
+                        ->middleware('admin.permission:materials.delete_library')
+                        ->name('delete');
+                });
+
+            // 素材管理：关键词库管理
+            Route::prefix('keyword-libraries')
+                ->name('keyword-libraries.')
+                ->where(['libraryId' => '[1-9][0-9]{0,17}'])
+                ->group(function () {
+                    Route::get('/', [KeywordLibraryController::class, 'index'])->name('index');
+                    Route::get('create', [KeywordLibraryController::class, 'create'])->name('create');
+                    Route::post('create', [KeywordLibraryController::class, 'store'])->name('store');
+                    Route::get('{libraryId}/edit', [KeywordLibraryController::class, 'edit'])->name('edit');
+                    Route::get('{libraryId}/detail', [KeywordLibraryController::class, 'detail'])->name('detail');
+                    Route::get('{libraryId}/keywords/create', [KeywordLibraryController::class, 'createKeyword'])->name('keywords.create');
+                    Route::post('{libraryId}/keywords', [KeywordLibraryController::class, 'storeKeyword'])->name('keywords.store');
+                    Route::post('{libraryId}/keywords/delete', [KeywordLibraryController::class, 'destroyKeywords'])->name('keywords.delete');
+                    Route::get('{libraryId}/import', [KeywordLibraryController::class, 'createImport'])->name('import.create');
+                    Route::post('{libraryId}/import', [KeywordLibraryController::class, 'importKeywords'])->name('import');
+                    Route::put('{libraryId}/detail', [KeywordLibraryController::class, 'updateFromDetail'])->name('detail.update');
+                    Route::put('{libraryId}', [KeywordLibraryController::class, 'update'])->name('update');
+                    Route::post('{libraryId}/delete', [KeywordLibraryController::class, 'destroy'])
+                        ->middleware('admin.permission:materials.delete_library')
+                        ->name('delete');
+                });
+
+            // 素材管理：标题库管理
+            Route::prefix('title-libraries')
+                ->name('title-libraries.')
+                ->where([
+                    'libraryId' => '[1-9][0-9]{0,17}',
+                    'runId' => '[1-9][0-9]{0,17}',
+                ])
+                ->group(function () {
+                    Route::get('/', [TitleLibraryController::class, 'index'])->name('index');
+                    Route::get('create', [TitleLibraryController::class, 'create'])->name('create');
+                    Route::post('create', [TitleLibraryController::class, 'store'])->name('store');
+                    Route::get('{libraryId}/edit', [TitleLibraryController::class, 'edit'])->name('edit');
+                    Route::get('{libraryId}/detail', [TitleLibraryController::class, 'detail'])->name('detail');
+                    Route::get('{libraryId}/titles/create', [TitleLibraryController::class, 'createTitle'])->name('titles.create');
+                    Route::post('{libraryId}/titles', [TitleLibraryController::class, 'storeTitle'])->name('titles.store');
+                    Route::post('{libraryId}/titles/delete', [TitleLibraryController::class, 'destroyTitles'])->name('titles.delete');
+                    Route::get('{libraryId}/import', [TitleLibraryController::class, 'createImport'])->name('import.create');
+                    Route::post('{libraryId}/import', [TitleLibraryController::class, 'importTitles'])->name('import');
+                    Route::get('{libraryId}/ai-generate', [TitleLibraryController::class, 'aiGenerate'])->name('ai-generate');
+                    Route::post('{libraryId}/ai-generate', [TitleLibraryController::class, 'generateWithAi'])
+                        ->middleware('throttle:title-generation-submissions')
+                        ->name('ai-generate.submit');
+                    Route::get('{libraryId}/ai-generation-runs/{runId}/status', [TitleLibraryController::class, 'generationStatus'])
+                        ->name('ai-generate.status');
+                    Route::post('{libraryId}/ai-generation-runs/{runId}/retry', [TitleLibraryController::class, 'retryGeneration'])
+                        ->middleware('throttle:title-generation-submissions')
+                        ->name('ai-generate.retry');
+                    Route::post('{libraryId}/ai-generation-runs/{runId}/cancel', [TitleLibraryController::class, 'cancelGeneration'])
+                        ->name('ai-generate.cancel');
+                    Route::put('{libraryId}', [TitleLibraryController::class, 'update'])->name('update');
+                    Route::post('{libraryId}/delete', [TitleLibraryController::class, 'destroy'])
+                        ->middleware('admin.permission:materials.delete_library')
+                        ->name('delete');
+                });
+
+            // 素材管理：图片库管理
+            Route::prefix('image-libraries')
+                ->name('image-libraries.')
+                ->where(['libraryId' => '[1-9][0-9]{0,17}'])
+                ->group(function () {
+                    Route::get('/', [ImageLibraryController::class, 'index'])->name('index');
+                    Route::get('create', [ImageLibraryController::class, 'create'])->name('create');
+                    Route::post('create', [ImageLibraryController::class, 'store'])->name('store');
+                    Route::get('{libraryId}/edit', [ImageLibraryController::class, 'edit'])->name('edit');
+                    Route::get('{libraryId}/detail', [ImageLibraryController::class, 'detail'])->name('detail');
+                    Route::get('{libraryId}/images/upload', [ImageLibraryController::class, 'createImageUpload'])->name('images.create');
+                    Route::post('{libraryId}/images/upload', [ImageLibraryController::class, 'uploadImages'])->name('images.upload');
+                    Route::post('{libraryId}/images/delete', [ImageLibraryController::class, 'destroyImages'])->name('images.delete');
+                    Route::put('{libraryId}/images/{imageId}/tags', [ImageLibraryController::class, 'updateImageTags'])
+                        ->name('images.tags')
+                        ->whereNumber('imageId');
+                    Route::put('{libraryId}/detail', [ImageLibraryController::class, 'updateFromDetail'])->name('detail.update');
+                    Route::put('{libraryId}', [ImageLibraryController::class, 'update'])->name('update');
+                    Route::post('{libraryId}/delete', [ImageLibraryController::class, 'destroy'])
+                        ->middleware('admin.permission:materials.delete_library')
+                        ->name('delete');
+                });
+
+            // 素材管理：知识库管理
+            Route::prefix('knowledge-bases')->name('knowledge-bases.')->group(function () {
+                Route::get('/', [KnowledgeBaseController::class, 'index'])->name('index');
+                Route::get('create', [KnowledgeBaseController::class, 'create'])->name('create');
+                Route::post('create', [KnowledgeBaseController::class, 'store'])->name('store');
+                Route::get('{knowledgeBaseId}/edit', [KnowledgeBaseController::class, 'edit'])->name('edit');
+                Route::get('{knowledgeBaseId}/detail', [KnowledgeBaseController::class, 'detail'])->name('detail');
+                Route::get('{knowledgeBaseId}/chunks', [KnowledgeBaseController::class, 'chunks'])
+                    ->name('chunks.index')->whereNumber('knowledgeBaseId');
+                Route::post('upload', [KnowledgeBaseController::class, 'uploadFile'])->name('upload');
+                Route::post('{knowledgeBaseId}/chunks/refresh', [KnowledgeBaseController::class, 'refreshChunks'])->name('chunks.refresh');
+                Route::post('{knowledgeBaseId}/revisions/{revisionId}/restore', [KnowledgeBaseController::class, 'restoreRevision'])
+                    ->name('revisions.restore')
+                    ->whereNumber(['knowledgeBaseId', 'revisionId']);
+                Route::post('{knowledgeBaseId}/official/adopt', [KnowledgeBaseController::class, 'adoptOfficial'])
+                    ->name('official.adopt')
+                    ->whereNumber('knowledgeBaseId');
+                Route::post('{knowledgeBaseId}/media', [KnowledgeBaseMediaController::class, 'store'])
+                    ->name('media.store')->whereNumber('knowledgeBaseId');
+                Route::put('{knowledgeBaseId}/media/{mediaAsset}', [KnowledgeBaseMediaController::class, 'update'])
+                    ->name('media.update')->whereNumber(['knowledgeBaseId', 'mediaAsset']);
+                Route::post('{knowledgeBaseId}/media/{mediaAsset}/replace', [KnowledgeBaseMediaController::class, 'replace'])
+                    ->name('media.replace')->whereNumber(['knowledgeBaseId', 'mediaAsset']);
+                Route::post('{knowledgeBaseId}/media/{mediaAsset}/toggle', [KnowledgeBaseMediaController::class, 'toggle'])
+                    ->name('media.toggle')->whereNumber(['knowledgeBaseId', 'mediaAsset']);
+                Route::get('{knowledgeBaseId}/facts', [KnowledgeFactController::class, 'index'])->name('facts.index')->whereNumber('knowledgeBaseId');
+                Route::post('{knowledgeBaseId}/facts', [KnowledgeFactController::class, 'store'])->name('facts.store')->whereNumber('knowledgeBaseId');
+                Route::put('{knowledgeBaseId}/facts/{factId}', [KnowledgeFactController::class, 'update'])->name('facts.update')->whereNumber(['knowledgeBaseId', 'factId']);
+                Route::post('{knowledgeBaseId}/facts/{factId}/review', [KnowledgeFactController::class, 'review'])->name('facts.review')->whereNumber(['knowledgeBaseId', 'factId']);
+                Route::post('{knowledgeBaseId}/facts/{factId}/archive', [KnowledgeFactController::class, 'archive'])->name('facts.archive')->whereNumber(['knowledgeBaseId', 'factId']);
+                Route::post('{knowledgeBaseId}/facts/{factId}/values', [KnowledgeFactController::class, 'storeValue'])->name('fact-values.store')->whereNumber(['knowledgeBaseId', 'factId']);
+                Route::put('{knowledgeBaseId}/fact-values/{valueId}', [KnowledgeFactController::class, 'updateValue'])->name('fact-values.update')->whereNumber(['knowledgeBaseId', 'valueId']);
+                Route::post('{knowledgeBaseId}/fact-values/{valueId}/archive', [KnowledgeFactController::class, 'archiveValue'])->name('fact-values.archive')->whereNumber(['knowledgeBaseId', 'valueId']);
+                Route::post('{knowledgeBaseId}/fact-values/{valueId}/evidences', [KnowledgeFactController::class, 'storeEvidence'])->name('fact-evidences.store')->whereNumber(['knowledgeBaseId', 'valueId']);
+                Route::post('{knowledgeBaseId}/facts/{factId}/merge', [KnowledgeFactController::class, 'merge'])->name('facts.merge')->whereNumber(['knowledgeBaseId', 'factId']);
+                Route::post('{knowledgeBaseId}/facts/{factId}/split', [KnowledgeFactController::class, 'split'])->name('facts.split')->whereNumber(['knowledgeBaseId', 'factId']);
+                Route::post('{knowledgeBaseId}/facts/publish', [KnowledgeFactController::class, 'publish'])->name('facts.publish')->whereNumber('knowledgeBaseId');
+                Route::post('{knowledgeBaseId}/fact-revisions/{revisionId}/restore', [KnowledgeFactController::class, 'restore'])->name('fact-revisions.restore')->whereNumber(['knowledgeBaseId', 'revisionId']);
+                Route::post('{knowledgeBaseId}/fact-generation', [KnowledgeFactGenerationController::class, 'store'])->name('fact-generation.store')->whereNumber('knowledgeBaseId')->middleware('throttle:admin-sensitive');
+                Route::get('{knowledgeBaseId}/fact-generation/{runId}', [KnowledgeFactGenerationController::class, 'show'])->name('fact-generation.show')->whereNumber(['knowledgeBaseId', 'runId']);
+                Route::post('{knowledgeBaseId}/fact-generation/{runId}/cancel', [KnowledgeFactGenerationController::class, 'cancel'])->name('fact-generation.cancel')->whereNumber(['knowledgeBaseId', 'runId'])->middleware('throttle:admin-sensitive');
+                Route::post('{knowledgeBaseId}/fact-generation/{runId}/resolve', [KnowledgeFactGenerationController::class, 'resolve'])->name('fact-generation.resolve')->whereNumber(['knowledgeBaseId', 'runId'])->middleware('throttle:admin-sensitive');
+                Route::put('{knowledgeBaseId}/detail', [KnowledgeBaseController::class, 'updateFromDetail'])->name('detail.update');
+                Route::put('{knowledgeBaseId}', [KnowledgeBaseController::class, 'update'])->name('update');
+                Route::post('{knowledgeBaseId}/delete', [KnowledgeBaseController::class, 'destroy'])
+                    ->middleware('admin.permission:materials.delete_library')
+                    ->name('delete');
+            });
+
+            Route::prefix('enterprise-knowledge')->name('enterprise-knowledge.')->group(function () {
+                Route::get('/', [EnterpriseKnowledgeController::class, 'index'])->name('index');
+                Route::get('create', [EnterpriseKnowledgeController::class, 'create'])->name('create');
+                Route::post('create', [EnterpriseKnowledgeController::class, 'store'])->name('store');
+                Route::get('{projectId}/status', [EnterpriseKnowledgeController::class, 'status'])->name('status')->whereNumber('projectId');
+                Route::post('{projectId}/editor/images/upload', [EnterpriseKnowledgeController::class, 'uploadImage'])
+                    ->name('editor.images.upload')
+                    ->whereNumber('projectId');
+                Route::get('{projectId}', [EnterpriseKnowledgeController::class, 'show'])->name('show')->whereNumber('projectId');
+                Route::post('{projectId}/autosave', [EnterpriseKnowledgeController::class, 'autosave'])->name('autosave')->whereNumber('projectId');
+                Route::post('{projectId}/validate', [EnterpriseKnowledgeController::class, 'validateDraft'])->name('validate')->whereNumber('projectId');
+                Route::post('{projectId}/revisions/{revisionId}/restore', [EnterpriseKnowledgeController::class, 'restoreRevision'])
+                    ->name('revisions.restore')
+                    ->whereNumber(['projectId', 'revisionId']);
+                Route::post('{projectId}/publish', [EnterpriseKnowledgeController::class, 'publish'])->name('publish')->whereNumber('projectId');
+                Route::post('{projectId}/delete', [EnterpriseKnowledgeController::class, 'destroy'])
+                    ->middleware('admin.permission:materials.delete_library')
+                    ->name('delete')
+                    ->whereNumber('projectId');
+            });
+
+            // 业务页面
+            Route::get('materials', [MaterialsController::class, 'index'])->name('materials.index');
         });
-
-        // 素材管理：作者管理
-        Route::prefix('authors')
-            ->name('authors.')
-            ->where(['authorId' => '[1-9][0-9]{0,17}'])
-            ->group(function () {
-                Route::get('/', [AuthorController::class, 'index'])->name('index');
-                Route::get('create', [AuthorController::class, 'create'])->name('create');
-                Route::post('create', [AuthorController::class, 'store'])->name('store');
-                Route::get('{authorId}/edit', [AuthorController::class, 'edit'])->name('edit');
-                Route::get('{authorId}/detail', [AuthorController::class, 'detail'])->name('detail');
-                Route::put('{authorId}', [AuthorController::class, 'update'])->name('update');
-                Route::post('{authorId}/delete', [AuthorController::class, 'destroy'])->name('delete');
-            });
-
-        // 素材管理：关键词库管理
-        Route::prefix('keyword-libraries')
-            ->name('keyword-libraries.')
-            ->where(['libraryId' => '[1-9][0-9]{0,17}'])
-            ->group(function () {
-                Route::get('/', [KeywordLibraryController::class, 'index'])->name('index');
-                Route::get('create', [KeywordLibraryController::class, 'create'])->name('create');
-                Route::post('create', [KeywordLibraryController::class, 'store'])->name('store');
-                Route::get('{libraryId}/edit', [KeywordLibraryController::class, 'edit'])->name('edit');
-                Route::get('{libraryId}/detail', [KeywordLibraryController::class, 'detail'])->name('detail');
-                Route::get('{libraryId}/keywords/create', [KeywordLibraryController::class, 'createKeyword'])->name('keywords.create');
-                Route::post('{libraryId}/keywords', [KeywordLibraryController::class, 'storeKeyword'])->name('keywords.store');
-                Route::post('{libraryId}/keywords/delete', [KeywordLibraryController::class, 'destroyKeywords'])->name('keywords.delete');
-                Route::get('{libraryId}/import', [KeywordLibraryController::class, 'createImport'])->name('import.create');
-                Route::post('{libraryId}/import', [KeywordLibraryController::class, 'importKeywords'])->name('import');
-                Route::put('{libraryId}/detail', [KeywordLibraryController::class, 'updateFromDetail'])->name('detail.update');
-                Route::put('{libraryId}', [KeywordLibraryController::class, 'update'])->name('update');
-                Route::post('{libraryId}/delete', [KeywordLibraryController::class, 'destroy'])->name('delete');
-            });
-
-        // 素材管理：标题库管理
-        Route::prefix('title-libraries')
-            ->name('title-libraries.')
-            ->where([
-                'libraryId' => '[1-9][0-9]{0,17}',
-                'runId' => '[1-9][0-9]{0,17}',
-            ])
-            ->group(function () {
-                Route::get('/', [TitleLibraryController::class, 'index'])->name('index');
-                Route::get('create', [TitleLibraryController::class, 'create'])->name('create');
-                Route::post('create', [TitleLibraryController::class, 'store'])->name('store');
-                Route::get('{libraryId}/edit', [TitleLibraryController::class, 'edit'])->name('edit');
-                Route::get('{libraryId}/detail', [TitleLibraryController::class, 'detail'])->name('detail');
-                Route::get('{libraryId}/titles/create', [TitleLibraryController::class, 'createTitle'])->name('titles.create');
-                Route::post('{libraryId}/titles', [TitleLibraryController::class, 'storeTitle'])->name('titles.store');
-                Route::post('{libraryId}/titles/delete', [TitleLibraryController::class, 'destroyTitles'])->name('titles.delete');
-                Route::get('{libraryId}/import', [TitleLibraryController::class, 'createImport'])->name('import.create');
-                Route::post('{libraryId}/import', [TitleLibraryController::class, 'importTitles'])->name('import');
-                Route::get('{libraryId}/ai-generate', [TitleLibraryController::class, 'aiGenerate'])->name('ai-generate');
-                Route::post('{libraryId}/ai-generate', [TitleLibraryController::class, 'generateWithAi'])
-                    ->middleware('throttle:title-generation-submissions')
-                    ->name('ai-generate.submit');
-                Route::get('{libraryId}/ai-generation-runs/{runId}/status', [TitleLibraryController::class, 'generationStatus'])
-                    ->name('ai-generate.status');
-                Route::post('{libraryId}/ai-generation-runs/{runId}/retry', [TitleLibraryController::class, 'retryGeneration'])
-                    ->middleware('throttle:title-generation-submissions')
-                    ->name('ai-generate.retry');
-                Route::post('{libraryId}/ai-generation-runs/{runId}/cancel', [TitleLibraryController::class, 'cancelGeneration'])
-                    ->name('ai-generate.cancel');
-                Route::put('{libraryId}', [TitleLibraryController::class, 'update'])->name('update');
-                Route::post('{libraryId}/delete', [TitleLibraryController::class, 'destroy'])->name('delete');
-            });
-
-        // 素材管理：图片库管理
-        Route::prefix('image-libraries')
-            ->name('image-libraries.')
-            ->where(['libraryId' => '[1-9][0-9]{0,17}'])
-            ->group(function () {
-                Route::get('/', [ImageLibraryController::class, 'index'])->name('index');
-                Route::get('create', [ImageLibraryController::class, 'create'])->name('create');
-                Route::post('create', [ImageLibraryController::class, 'store'])->name('store');
-                Route::get('{libraryId}/edit', [ImageLibraryController::class, 'edit'])->name('edit');
-                Route::get('{libraryId}/detail', [ImageLibraryController::class, 'detail'])->name('detail');
-                Route::get('{libraryId}/images/upload', [ImageLibraryController::class, 'createImageUpload'])->name('images.create');
-                Route::post('{libraryId}/images/upload', [ImageLibraryController::class, 'uploadImages'])->name('images.upload');
-                Route::post('{libraryId}/images/delete', [ImageLibraryController::class, 'destroyImages'])->name('images.delete');
-                Route::put('{libraryId}/images/{imageId}/tags', [ImageLibraryController::class, 'updateImageTags'])
-                    ->name('images.tags')
-                    ->whereNumber('imageId');
-                Route::put('{libraryId}/detail', [ImageLibraryController::class, 'updateFromDetail'])->name('detail.update');
-                Route::put('{libraryId}', [ImageLibraryController::class, 'update'])->name('update');
-                Route::post('{libraryId}/delete', [ImageLibraryController::class, 'destroy'])->name('delete');
-            });
-
-        // 素材管理：知识库管理
-        Route::prefix('knowledge-bases')->name('knowledge-bases.')->group(function () {
-            Route::get('/', [KnowledgeBaseController::class, 'index'])->name('index');
-            Route::get('create', [KnowledgeBaseController::class, 'create'])->name('create');
-            Route::post('create', [KnowledgeBaseController::class, 'store'])->name('store');
-            Route::get('{knowledgeBaseId}/edit', [KnowledgeBaseController::class, 'edit'])->name('edit');
-            Route::get('{knowledgeBaseId}/detail', [KnowledgeBaseController::class, 'detail'])->name('detail');
-            Route::get('{knowledgeBaseId}/chunks', [KnowledgeBaseController::class, 'chunks'])
-                ->name('chunks.index')->whereNumber('knowledgeBaseId');
-            Route::post('upload', [KnowledgeBaseController::class, 'uploadFile'])->name('upload');
-            Route::post('{knowledgeBaseId}/chunks/refresh', [KnowledgeBaseController::class, 'refreshChunks'])->name('chunks.refresh');
-            Route::post('{knowledgeBaseId}/revisions/{revisionId}/restore', [KnowledgeBaseController::class, 'restoreRevision'])
-                ->name('revisions.restore')
-                ->whereNumber(['knowledgeBaseId', 'revisionId']);
-            Route::post('{knowledgeBaseId}/official/adopt', [KnowledgeBaseController::class, 'adoptOfficial'])
-                ->name('official.adopt')
-                ->whereNumber('knowledgeBaseId');
-            Route::post('{knowledgeBaseId}/media', [KnowledgeBaseMediaController::class, 'store'])
-                ->name('media.store')->whereNumber('knowledgeBaseId');
-            Route::put('{knowledgeBaseId}/media/{mediaAsset}', [KnowledgeBaseMediaController::class, 'update'])
-                ->name('media.update')->whereNumber(['knowledgeBaseId', 'mediaAsset']);
-            Route::post('{knowledgeBaseId}/media/{mediaAsset}/replace', [KnowledgeBaseMediaController::class, 'replace'])
-                ->name('media.replace')->whereNumber(['knowledgeBaseId', 'mediaAsset']);
-            Route::post('{knowledgeBaseId}/media/{mediaAsset}/toggle', [KnowledgeBaseMediaController::class, 'toggle'])
-                ->name('media.toggle')->whereNumber(['knowledgeBaseId', 'mediaAsset']);
-            Route::get('{knowledgeBaseId}/facts', [KnowledgeFactController::class, 'index'])->name('facts.index')->whereNumber('knowledgeBaseId');
-            Route::post('{knowledgeBaseId}/facts', [KnowledgeFactController::class, 'store'])->name('facts.store')->whereNumber('knowledgeBaseId');
-            Route::put('{knowledgeBaseId}/facts/{factId}', [KnowledgeFactController::class, 'update'])->name('facts.update')->whereNumber(['knowledgeBaseId', 'factId']);
-            Route::post('{knowledgeBaseId}/facts/{factId}/review', [KnowledgeFactController::class, 'review'])->name('facts.review')->whereNumber(['knowledgeBaseId', 'factId']);
-            Route::post('{knowledgeBaseId}/facts/{factId}/archive', [KnowledgeFactController::class, 'archive'])->name('facts.archive')->whereNumber(['knowledgeBaseId', 'factId']);
-            Route::post('{knowledgeBaseId}/facts/{factId}/values', [KnowledgeFactController::class, 'storeValue'])->name('fact-values.store')->whereNumber(['knowledgeBaseId', 'factId']);
-            Route::put('{knowledgeBaseId}/fact-values/{valueId}', [KnowledgeFactController::class, 'updateValue'])->name('fact-values.update')->whereNumber(['knowledgeBaseId', 'valueId']);
-            Route::post('{knowledgeBaseId}/fact-values/{valueId}/archive', [KnowledgeFactController::class, 'archiveValue'])->name('fact-values.archive')->whereNumber(['knowledgeBaseId', 'valueId']);
-            Route::post('{knowledgeBaseId}/fact-values/{valueId}/evidences', [KnowledgeFactController::class, 'storeEvidence'])->name('fact-evidences.store')->whereNumber(['knowledgeBaseId', 'valueId']);
-            Route::post('{knowledgeBaseId}/facts/{factId}/merge', [KnowledgeFactController::class, 'merge'])->name('facts.merge')->whereNumber(['knowledgeBaseId', 'factId']);
-            Route::post('{knowledgeBaseId}/facts/{factId}/split', [KnowledgeFactController::class, 'split'])->name('facts.split')->whereNumber(['knowledgeBaseId', 'factId']);
-            Route::post('{knowledgeBaseId}/facts/publish', [KnowledgeFactController::class, 'publish'])->name('facts.publish')->whereNumber('knowledgeBaseId');
-            Route::post('{knowledgeBaseId}/fact-revisions/{revisionId}/restore', [KnowledgeFactController::class, 'restore'])->name('fact-revisions.restore')->whereNumber(['knowledgeBaseId', 'revisionId']);
-            Route::post('{knowledgeBaseId}/fact-generation', [KnowledgeFactGenerationController::class, 'store'])->name('fact-generation.store')->whereNumber('knowledgeBaseId')->middleware('throttle:admin-sensitive');
-            Route::get('{knowledgeBaseId}/fact-generation/{runId}', [KnowledgeFactGenerationController::class, 'show'])->name('fact-generation.show')->whereNumber(['knowledgeBaseId', 'runId']);
-            Route::post('{knowledgeBaseId}/fact-generation/{runId}/cancel', [KnowledgeFactGenerationController::class, 'cancel'])->name('fact-generation.cancel')->whereNumber(['knowledgeBaseId', 'runId'])->middleware('throttle:admin-sensitive');
-            Route::post('{knowledgeBaseId}/fact-generation/{runId}/resolve', [KnowledgeFactGenerationController::class, 'resolve'])->name('fact-generation.resolve')->whereNumber(['knowledgeBaseId', 'runId'])->middleware('throttle:admin-sensitive');
-            Route::put('{knowledgeBaseId}/detail', [KnowledgeBaseController::class, 'updateFromDetail'])->name('detail.update');
-            Route::put('{knowledgeBaseId}', [KnowledgeBaseController::class, 'update'])->name('update');
-            Route::post('{knowledgeBaseId}/delete', [KnowledgeBaseController::class, 'destroy'])->name('delete');
-        });
-
-        Route::prefix('enterprise-knowledge')->name('enterprise-knowledge.')->group(function () {
-            Route::get('/', [EnterpriseKnowledgeController::class, 'index'])->name('index');
-            Route::get('create', [EnterpriseKnowledgeController::class, 'create'])->name('create');
-            Route::post('create', [EnterpriseKnowledgeController::class, 'store'])->name('store');
-            Route::get('{projectId}/status', [EnterpriseKnowledgeController::class, 'status'])->name('status')->whereNumber('projectId');
-            Route::post('{projectId}/editor/images/upload', [EnterpriseKnowledgeController::class, 'uploadImage'])
-                ->name('editor.images.upload')
-                ->whereNumber('projectId');
-            Route::get('{projectId}', [EnterpriseKnowledgeController::class, 'show'])->name('show')->whereNumber('projectId');
-            Route::post('{projectId}/autosave', [EnterpriseKnowledgeController::class, 'autosave'])->name('autosave')->whereNumber('projectId');
-            Route::post('{projectId}/validate', [EnterpriseKnowledgeController::class, 'validateDraft'])->name('validate')->whereNumber('projectId');
-            Route::post('{projectId}/revisions/{revisionId}/restore', [EnterpriseKnowledgeController::class, 'restoreRevision'])
-                ->name('revisions.restore')
-                ->whereNumber(['projectId', 'revisionId']);
-            Route::post('{projectId}/publish', [EnterpriseKnowledgeController::class, 'publish'])->name('publish')->whereNumber('projectId');
-            Route::post('{projectId}/delete', [EnterpriseKnowledgeController::class, 'destroy'])->name('delete')->whereNumber('projectId');
-        });
-
-        // 业务页面
-        Route::get('materials', [MaterialsController::class, 'index'])->name('materials.index');
         Route::middleware('admin.super')->group(function () {
             Route::get('url-import', [UrlImportController::class, 'index'])->name('url-import');
             Route::post('url-import', [UrlImportController::class, 'store'])->name('url-import.store');
@@ -641,7 +703,7 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
         });
 
         // AI 配置模块（配置器 / 模型 / 提示词）
-        Route::group([], function () {
+        Route::middleware('admin.permission:ai_config.manage')->group(function () {
             Route::get('ai-configurator', [LegacyController::class, 'aiConfigurator'])->name('ai.configurator');
             Route::prefix('ai-models')->name('ai-models.')->group(function () {
                 Route::get('/', [AiModelController::class, 'index'])->name('index');
@@ -709,7 +771,7 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
             Route::post('{urlChange}/cancel', [UrlChangeController::class, 'cancel'])->whereUuid('urlChange')->name('cancel');
         });
 
-        Route::prefix('site-settings')->name('site-settings.')->group(function () {
+        Route::prefix('site-settings')->name('site-settings.')->middleware('admin.permission:site_settings.manage')->group(function () {
             Route::get('/', [SiteSettingsController::class, 'index'])->name('index');
             Route::post('/', [SiteSettingsController::class, 'update'])->name('update');
             Route::get('friend-links', [FriendLinkSettingsController::class, 'edit'])->name('friend-links.edit');
@@ -795,7 +857,9 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
                 ->whereNumber('wordId');
         });
         Route::prefix('security-settings')->name('security-settings.')->group(function () {
-            Route::get('/', fn () => redirect()->route('admin.site-settings.sensitive-words'))->name('index');
+            Route::get('/', fn () => redirect()->route('admin.site-settings.sensitive-words'))
+                ->middleware('admin.permission:site_settings.manage')
+                ->name('index');
             Route::post('sensitive-words', [SecuritySettingsController::class, 'storeSensitiveWords'])
                 ->middleware('admin.super')
                 ->name('words.store');

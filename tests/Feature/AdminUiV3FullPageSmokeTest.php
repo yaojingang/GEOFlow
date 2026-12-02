@@ -23,6 +23,7 @@ use App\Models\LeadForm;
 use App\Models\LeadSubmission;
 use App\Models\LinkPoolThemeAdaptation;
 use App\Models\ManualPublication;
+use App\Models\Project;
 use App\Models\Prompt;
 use App\Models\SiteThemeReplication;
 use App\Models\SystemUpdateBackup;
@@ -94,7 +95,7 @@ class AdminUiV3FullPageSmokeTest extends TestCase
             ->sortBy(fn (LaravelRoute $route): string => (string) $route->getName())
             ->values();
 
-        $this->assertCount(131, $shellRoutes);
+        $this->assertCount(135, $shellRoutes);
 
         foreach ($shellRoutes as $route) {
             $routeName = (string) $route->getName();
@@ -459,7 +460,11 @@ class AdminUiV3FullPageSmokeTest extends TestCase
         $batch = TopicImportBatch::query()->create(['request_key' => (string) Str::uuid(), 'owner_admin_id' => $admin->id, 'site_key' => 'primary', 'settings' => ['mode' => 'draft', 'after' => 'draft_only'], 'rows' => [], 'status' => 'completed']);
         $topicRun = TopicBuildRun::query()->create(['request_key' => (string) Str::uuid(), 'site_key' => 'primary', 'topic_id' => $topic->id, 'owner_admin_id' => $admin->id, 'identity' => [], 'input' => [], 'status' => 'completed', 'phase' => 'finished', 'result' => [], 'finished_at' => now()]);
 
+        $defaultProject = Project::query()->where('is_default', true)->firstOrFail();
+
         return [
+            'admin.projects.show' => ['project' => $defaultProject->id],
+            'admin.projects.edit' => ['project' => $defaultProject->id],
             'admin.link-pool.theme-adaptations.show' => ['adaptationId' => $adaptation->id],
             'admin.link-pool.campaigns.edit' => ['campaignId' => $linkCampaignId],
             'admin.ai-workspace.conversations.show' => ['conversation' => $aiConversation->id],

@@ -17,6 +17,7 @@ use App\Models\TaskRun;
 use App\Models\Title;
 use App\Models\TitleLibrary;
 use App\Models\UrlImportJob;
+use App\Services\Admin\ProjectScopedQueryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -346,6 +347,9 @@ class AnalyticsOverviewService
         if ($filter->taskId !== null) {
             $taskQuery->where('id', $filter->taskId);
         }
+        if ($filter->projectScope !== null && $filter->projectScope->shouldFilterQueries()) {
+            app(ProjectScopedQueryService::class)->applyTasksScope($taskQuery, $filter->projectScope, 'tasks');
+        }
 
         $taskStatusCounts = (clone $taskQuery)
             ->selectRaw('status, COUNT(*) as c')
@@ -357,11 +361,17 @@ class AnalyticsOverviewService
             ->groupBy('status')
             ->pluck('c', 'status')
             ->all();
-        $recentFailures = DB::table('task_runs as tr')
+        $recentFailuresQuery = DB::table('task_runs as tr')
             ->leftJoin('tasks as t', 'tr.task_id', '=', 't.id')
             ->where('tr.status', 'failed')
             ->whereBetween('tr.created_at', [$filter->start(), $filter->end()])
-            ->when($filter->taskId !== null, fn ($query) => $query->where('tr.task_id', $filter->taskId))
+            ->when($filter->taskId !== null, fn ($query) => $query->where('tr.task_id', $filter->taskId));
+        if ($filter->projectScope !== null && $filter->projectScope->shouldFilterQueries()) {
+            $scopedTaskIds = Task::withTrashed();
+            app(ProjectScopedQueryService::class)->applyTasksScope($scopedTaskIds, $filter->projectScope, 'tasks');
+            $recentFailuresQuery->whereIn('tr.task_id', $scopedTaskIds->select('tasks.id'));
+        }
+        $recentFailures = $recentFailuresQuery
             ->orderByDesc('tr.created_at')
             ->select('tr.id', 'tr.error_message', 'tr.created_at', 't.name as task_name')
             ->limit(4)
@@ -497,6 +507,12 @@ class AnalyticsOverviewService
         if ($filter->articleId !== null) {
             $query->where('articles.id', $filter->articleId);
         }
+        if ($filter->projectScope !== null) {
+            app(ProjectScopedQueryService::class)->applyArticlesScope($query, $filter->projectScope, 'articles');
+        }
+        if ($filter->publishedOnly) {
+            $query->where('articles.status', 'published');
+        }
 
         return $query;
     }
@@ -537,6 +553,9 @@ class AnalyticsOverviewService
         if ($filter->taskId !== null) {
             $query->where('task_id', $filter->taskId);
         }
+        if ($filter->projectScope !== null && $filter->projectScope->shouldFilterQueries()) {
+            $query->whereHas('task', static fn (Builder $taskQuery) => app(ProjectScopedQueryService::class)->applyTasksScope($taskQuery, $filter->projectScope));
+        }
 
         return $query;
     }
@@ -550,6 +569,9 @@ class AnalyticsOverviewService
 
         if ($filter->channelId !== null) {
             $query->where('distribution_channel_id', $filter->channelId);
+        }
+        if ($filter->projectScope !== null) {
+            app(ProjectScopedQueryService::class)->applyDistributionsScope($query, $filter->projectScope, 'article_distributions');
         }
 
         if ($filter->articleId !== null) {
@@ -636,6 +658,9 @@ class AnalyticsOverviewService
         }
         if ($filter->categoryId !== null) {
             $query->where('a.category_id', $filter->categoryId);
+        }
+        if ($filter->projectScope !== null) {
+            app(ProjectScopedQueryService::class)->applyViewLogsScope($query, $filter->projectScope, 'view_logs');
         }
 
         return $query;

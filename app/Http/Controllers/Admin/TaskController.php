@@ -15,12 +15,15 @@ use App\Models\Category;
 use App\Models\DistributionChannel;
 use App\Models\ImageLibrary;
 use App\Models\KnowledgeBase;
+use App\Models\Project;
 use App\Models\Prompt;
 use App\Models\Task;
 use App\Models\Title;
 use App\Models\TitleLibrary;
 use App\Models\Topic;
 use App\Services\Admin\AdminAiModelAccessResolver;
+use App\Services\Admin\ProjectContextResolver;
+use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\Api\IdempotencyService;
 use App\Services\GeoFlow\AiQualityRetrievalReadinessService;
 use App\Services\GeoFlow\DistributionOrchestrator;
@@ -91,6 +94,8 @@ class TaskController extends Controller
      */
     public function index(Request $request): View
     {
+        $admin = $this->authenticatedAdmin();
+        $projectScope = app(ProjectContextResolver::class)->resolveScope($admin, $request);
         $page = $this->positiveIntegerQuery($request, 'page');
         $trashPage = $this->positiveIntegerQuery($request, 'trash_page');
         $trashSnapshotId = $this->taskTrashSnapshotQuery($request);
@@ -99,6 +104,7 @@ class TaskController extends Controller
             $overview = $this->taskMonitoringQueryService->buildAdminOverview(
                 $page,
                 50,
+                $projectScope,
             );
             $tasks = $this->decorateTaskManageability($overview['tasks']);
             $workers = $overview['worker_overview'];
@@ -110,6 +116,7 @@ class TaskController extends Controller
                 $trashPage,
                 50,
                 $trashSnapshotId,
+                $projectScope,
             );
             $trashedTasks = $this->decorateTaskTrashManageability($trashHistory['items']);
             $trashPagination = $trashHistory['pagination'];
@@ -136,6 +143,7 @@ class TaskController extends Controller
             'pageTitle' => __('admin.tasks.page_title'),
             'activeMenu' => 'tasks',
             'adminSiteName' => AdminWeb::siteName(),
+            'projectScope' => $projectScope,
             'tasks' => $tasks,
             'workers' => $workers,
             'queueStats' => $queueStats,
@@ -153,6 +161,8 @@ class TaskController extends Controller
 
     public function workers(Request $request): View
     {
+        $projectScope = app(ProjectContextResolver::class)->resolveScope($this->authenticatedAdmin(), $request);
+
         return view('admin.tasks.workers', [
             'pageTitle' => __('admin.tasks.worker.page_title'),
             'activeMenu' => 'tasks',
@@ -160,12 +170,14 @@ class TaskController extends Controller
             'workers' => $this->taskMonitoringQueryService->paginateWorkers(
                 $this->positiveIntegerQuery($request, 'page'),
                 10,
+                $projectScope,
             ),
         ]);
     }
 
     public function jobs(Request $request): View
     {
+        $projectScope = app(ProjectContextResolver::class)->resolveScope($this->authenticatedAdmin(), $request);
         $focusedRunId = $this->optionalPositiveIntegerQuery($request, 'run_id');
 
         return view('admin.tasks.jobs', [
@@ -176,6 +188,7 @@ class TaskController extends Controller
                 $this->positiveIntegerQuery($request, 'page'),
                 10,
                 $focusedRunId,
+                $projectScope,
             ),
             'focusedRunId' => $focusedRunId,
         ]);
@@ -313,6 +326,7 @@ class TaskController extends Controller
         if ($taskId <= 0 || $trashSequence === null) {
             return redirect()->to($returnUrl)->withErrors(__('admin.tasks.message.restore_failed'));
         }
+        $this->assertTaskInProjectScope($taskId, trashed: true);
 
         try {
             $restoredTask = $this->taskLifecycleService->restoreTask(
@@ -373,9 +387,11 @@ class TaskController extends Controller
         $taskData = $this->buildTaskPayload($request, $payload);
         $channelIds = $this->selectedDistributionChannelIds($request);
         $this->validateHostedChannelContract($taskData, $channelIds);
+        $this->assertChannelsInProjectScope($channelIds);
+        $targetProjectId = $this->resolveProjectIdForTaskCreation($request, $channelIds);
 
         try {
-            DB::transaction(function () use ($taskData, $channelIds): void {
+            DB::transaction(function () use ($taskData, $channelIds, $targetProjectId): void {
                 $this->distributionOrchestrator->lockTaskChannelSelection(null, $channelIds);
                 $createdTask = $this->taskLifecycleService->createTask(
                     $taskData,
@@ -383,8 +399,12 @@ class TaskController extends Controller
                 );
                 $createdTaskId = (int) ($createdTask['id'] ?? 0);
                 if ($createdTaskId) {
+                    $taskModel = Task::query()->whereKey($createdTaskId)->firstOrFail();
+                    if ($targetProjectId !== null && Schema::hasColumn('tasks', 'project_id')) {
+                        $taskModel->forceFill(['project_id' => $targetProjectId])->save();
+                    }
                     $this->distributionOrchestrator->syncTaskChannels(
-                        Task::query()->whereKey($createdTaskId)->firstOrFail(),
+                        $taskModel,
                         $channelIds
                     );
                 }
@@ -506,6 +526,7 @@ class TaskController extends Controller
         $taskData = $this->buildTaskPayload($request, $payload, true);
         $channelIds = $this->selectedDistributionChannelIds($request);
         $this->validateHostedChannelContract($taskData, $channelIds);
+        $this->assertChannelsInProjectScope($channelIds);
         $taskRevision = (string) $payload['task_revision'];
 
         try {
@@ -546,10 +567,13 @@ class TaskController extends Controller
      */
     public function healthCheck(Request $request): JsonResponse
     {
+        $projectScope = app(ProjectContextResolver::class)->resolveScope($this->authenticatedAdmin(), $request);
+
         try {
             $overview = $this->taskMonitoringQueryService->buildAdminOverview(
                 max(1, $request->integer('page', 1)),
                 50,
+                $projectScope,
             );
 
             return response()->json([
@@ -785,6 +809,10 @@ class TaskController extends Controller
         $data['topic_settings']['bound_topic_ids'] = $request->input('topic_settings.bound_topic_ids', []);
         $data['topic_settings']['fallback_model_ids'] = $request->input('topic_settings.fallback_model_ids', []);
         $actor = $this->authenticatedAdmin();
+        abort_unless(
+            app(ProjectContextResolver::class)->canAccessSiteKey($actor, (string) $data['target_site_key']),
+            403,
+        );
         if ($task) {
             app(TopicTaskService::class)->save($data, $actor, $task);
         } else {
@@ -950,13 +978,22 @@ class TaskController extends Controller
             ->map(static fn (Category $row): array => ['id' => (int) $row->id, 'name' => (string) $row->name])
             ->all();
 
-        $distributionChannels = DistributionChannel::query()
+        $channelQuery = DistributionChannel::query()
             ->select(['id', 'name', 'domain'])
             ->where('status', 'active')
             ->when(
                 auth('admin')->user()?->isSuperAdmin() !== true,
                 fn ($query) => $query->where('channel_type', '!=', DistributionChannel::TYPE_HOSTED_SITE)
-            )
+            );
+        if ($actor->usesAssignedProjectScope()) {
+            $allowedChannelIds = app(ProjectContextResolver::class)->fullAuthorizedScope($actor)->distributionChannelIds;
+            if ($allowedChannelIds === []) {
+                $channelQuery->whereRaw('1 = 0');
+            } else {
+                $channelQuery->whereIn('id', $allowedChannelIds);
+            }
+        }
+        $distributionChannels = $channelQuery
             ->orderBy('name')
             ->get()
             ->map(static fn (DistributionChannel $row): array => [
@@ -1059,6 +1096,22 @@ class TaskController extends Controller
             ))->orWhere(fn ($topics) => $topics->where('content_type', 'topic')->where('target_site_key', '!=', 'primary')))
             ->pluck('id')
             ->mapWithKeys(static fn ($id): array => [(int) $id => true]);
+
+        $actor = auth('admin')->user();
+        if ($actor instanceof Admin && $actor->usesAssignedProjectScope()) {
+            $scopedQuery = Task::query()->whereIn('id', $taskIds);
+            app(ProjectScopedQueryService::class)->applyTasksScope(
+                $scopedQuery,
+                app(ProjectContextResolver::class)->fullAuthorizedScope($actor),
+                'tasks',
+            );
+            $allowedTaskIds = $scopedQuery->pluck('id')->mapWithKeys(static fn ($id): array => [(int) $id => true]);
+            foreach ($taskIds as $conflictTaskId) {
+                if (! $allowedTaskIds->has((int) $conflictTaskId)) {
+                    $protectedTaskIds->put((int) $conflictTaskId, true);
+                }
+            }
+        }
 
         $report['conflicts'] = collect($conflicts)
             ->reject(static fn (array $conflict): bool => $protectedTaskIds->has((int) ($conflict['id'] ?? 0)))
@@ -1264,6 +1317,8 @@ class TaskController extends Controller
 
     private function assertCanManageHostedTask(int $taskId): void
     {
+        $this->assertTaskInProjectScope($taskId);
+
         if (auth('admin')->user()?->isSuperAdmin() === true) {
             return;
         }
@@ -1275,6 +1330,92 @@ class TaskController extends Controller
             ))->orWhere(fn ($topics) => $topics->where('content_type', 'topic')->where('target_site_key', '!=', 'primary')))
             ->exists();
         abort_if($hasHostedChannel, 403);
+    }
+
+    /**
+     * @param  list<int>  $channelIds
+     */
+    private function assertChannelsInProjectScope(array $channelIds): void
+    {
+        if ($channelIds === []) {
+            return;
+        }
+
+        $admin = $this->authenticatedAdmin();
+        if (! $admin->usesAssignedProjectScope()) {
+            return;
+        }
+
+        $allowedChannelIds = app(ProjectContextResolver::class)->fullAuthorizedScope($admin)->distributionChannelIds;
+        if (array_diff($channelIds, $allowedChannelIds) !== []) {
+            abort(403, 'Forbidden');
+        }
+    }
+
+    private function assertTaskInProjectScope(int $taskId, bool $trashed = false): void
+    {
+        $admin = auth('admin')->user();
+        if (! $admin instanceof Admin || ! $admin->usesAssignedProjectScope()) {
+            return;
+        }
+
+        $baseQuery = $trashed ? Task::onlyTrashed() : Task::query();
+        if (! (clone $baseQuery)->whereKey($taskId)->exists()) {
+            return;
+        }
+
+        $scope = app(ProjectContextResolver::class)->fullAuthorizedScope($admin);
+        $scopedQuery = $trashed ? Task::onlyTrashed() : Task::query();
+        app(ProjectScopedQueryService::class)->applyTasksScope($scopedQuery, $scope, 'tasks');
+        abort_unless($scopedQuery->whereKey($taskId)->exists(), 403, 'Forbidden');
+    }
+
+    /**
+     * @param  list<int>  $channelIds
+     */
+    private function resolveProjectIdForTaskCreation(Request $request, array $channelIds): ?int
+    {
+        $admin = $this->authenticatedAdmin();
+        $resolver = app(ProjectContextResolver::class);
+        if (! $resolver->tablesReady()) {
+            return null;
+        }
+
+        $requestedProjectId = (int) $request->input('project_id', 0);
+        if ($requestedProjectId > 0) {
+            abort_unless($resolver->canAccessProject($admin, $requestedProjectId), 403, 'Forbidden');
+
+            return $requestedProjectId;
+        }
+
+        if ($channelIds !== [] && Schema::hasTable('project_site_bindings')) {
+            $boundProjectId = DB::table('project_site_bindings')
+                ->whereIn('distribution_channel_id', $channelIds)
+                ->value('project_id');
+            if ($boundProjectId) {
+                $boundId = (int) $boundProjectId;
+                if (! $admin->usesAssignedProjectScope() || $resolver->canAccessProject($admin, $boundId)) {
+                    return $boundId;
+                }
+            }
+        }
+
+        $scope = $resolver->resolveScope($admin, $request, rememberInSession: false);
+        if ($admin->usesAssignedProjectScope()) {
+            abort_if($scope->isEmpty, 403, 'Forbidden');
+        }
+
+        if ($scope->selectedProject instanceof Project) {
+            return (int) $scope->selectedProject->id;
+        }
+
+        if ($scope->projectIds !== []) {
+            return (int) $scope->projectIds[0];
+        }
+
+        $defaultId = Project::query()->where('is_default', true)->value('id');
+
+        return $defaultId ? (int) $defaultId : null;
     }
 
     private function canManageHostedTask(): bool

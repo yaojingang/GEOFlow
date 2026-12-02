@@ -44,11 +44,22 @@ final class TopicController extends Controller
 
     public function index(Request $request): View
     {
-        $site = TopicAdminContext::site($request);
-        Gate::forUser(TopicAdminContext::actor())->authorize('viewAny', Topic::class);
-        $query = Topic::query()->where('site_key', $site)->with(['task', 'publicRevision.articles', 'pendingRevision']);
-        $status = (string) $request->query('status', '');
-        if ($status === 'trash') {
+        $actor = TopicAdminContext::actor();
+        Gate::forUser($actor)->authorize('viewAny', Topic::class);
+
+        $site = TopicAdminContext::optionalSite($request);
+        $hasSiteAccess = $site !== null;
+        $effectiveSite = $site ?? '';
+
+        $query = Topic::query()->where('site_key', $effectiveSite)->with(['task', 'publicRevision.articles', 'pendingRevision']);
+        if (! $hasSiteAccess) {
+            $query->whereRaw('1 = 0');
+        }
+
+        $status = $actor->isClient() ? 'published' : (string) $request->query('status', '');
+        if ($actor->isClient()) {
+            $query->whereNotNull('public_revision_id');
+        } elseif ($status === 'trash') {
             $query->onlyTrashed();
         } elseif ($status === 'pending') {
             $query->whereNotNull('pending_revision_id')->whereNull('approved_revision_id');
@@ -66,19 +77,20 @@ final class TopicController extends Controller
         if ($request->filled('search')) {
             $query->where('title', 'like', '%'.$request->string('search').'%');
         }
-        if ($request->filled('task_id')) {
+        if ($request->filled('task_id') && ! $actor->isClient()) {
             $query->where('task_id', $request->integer('task_id'));
         }
         $topics = $query->latest('id')->paginate(25)->withQueryString();
         $states = [];
         $topicDetails = [];
-        $origins = TopicBuildRun::query()->whereIn('topic_id', $topics->pluck('id'))->where(fn ($q) => $q->where('owner_admin_id', TopicAdminContext::actor()->id)->when(TopicAdminContext::actor()->isSuperAdmin(), fn ($q) => $q->orWhereNotNull('owner_admin_id')))->latest('id')->get(['id', 'topic_id', 'task_id', 'batch_id', 'status'])->groupBy('topic_id');
+        $origins = TopicBuildRun::query()->whereIn('topic_id', $topics->pluck('id'))->where(fn ($q) => $q->where('owner_admin_id', $actor->id)->when($actor->isSuperAdmin(), fn ($q) => $q->orWhereNotNull('owner_admin_id')))->latest('id')->get(['id', 'topic_id', 'task_id', 'batch_id', 'status'])->groupBy('topic_id');
         foreach ($topics as $topic) {
             $states[$topic->id] = $this->state($topic);
             if (! $topic->trashed()) {
-                $draft = $this->topics->previewView($topic);
                 $public = $this->topics->publicView($topic);
-                $topicDetails[$topic->id] = ['count' => $draft['article_count'], 'scope' => trim((string) ($topic->draft_payload['summary']['scope'] ?? '')), 'intro' => mb_substr($draft['summary']['one_sentence'] ?: $draft['intro'], 0, 100), 'public_updated' => $public['modified_at'] ?? null, 'batch_id' => ($origins[$topic->id] ?? collect())->firstWhere('batch_id', '!=', null)?->batch_id, 'failed_run_id' => ($origins[$topic->id] ?? collect())->first(fn ($r) => in_array($r->status, ['failed', 'waiting_content', 'publication_failed'], true))?->id, 'origin' => $topic->task_id ? '任务' : (($origins[$topic->id] ?? collect())->contains(fn ($r) => $r->batch_id !== null) ? '批量创建' : '手工创建')];
+                $viewSource = $actor->isClient() ? ($public ?? ['article_count' => 0, 'summary' => ['one_sentence' => ''], 'intro' => '']) : $this->topics->previewView($topic);
+                $scopeText = $actor->isClient() ? '' : trim((string) ($topic->draft_payload['summary']['scope'] ?? ''));
+                $topicDetails[$topic->id] = ['count' => $viewSource['article_count'], 'scope' => $scopeText, 'intro' => mb_substr(($viewSource['summary']['one_sentence'] ?? '') ?: ($viewSource['intro'] ?? ''), 0, 100), 'public_updated' => $public['modified_at'] ?? null, 'batch_id' => ($origins[$topic->id] ?? collect())->firstWhere('batch_id', '!=', null)?->batch_id, 'failed_run_id' => ($origins[$topic->id] ?? collect())->first(fn ($r) => in_array($r->status, ['failed', 'waiting_content', 'publication_failed'], true))?->id, 'origin' => $topic->task_id ? '任务' : (($origins[$topic->id] ?? collect())->contains(fn ($r) => $r->batch_id !== null) ? '批量创建' : '手工创建')];
                 if ($topic->public_revision_id && ! $public) {
                     $states[$topic->id] = '来源待补充，公开页暂停';
                 }
@@ -86,7 +98,16 @@ final class TopicController extends Controller
 
         }
 
-        return view('admin.topics.index', TopicAdminContext::viewData($site) + compact('topics', 'states', 'status', 'topicDetails') + ['models' => $this->models->usableQuery(TopicAdminContext::actor())->get(['id', 'name']), 'topicTasks' => Task::query()->where('content_type', 'topic')->where('target_site_key', $site)->orderBy('name')->get(['id', 'name'])]);
+        return view('admin.topics.index', TopicAdminContext::viewData($effectiveSite) + compact('topics', 'states', 'status', 'topicDetails') + [
+            'isClientViewer' => $actor->isClient(),
+            'hasSiteAccess' => $hasSiteAccess,
+            'models' => $actor->canUseAiExecution()
+                ? $this->models->usableQuery($actor)->get(['id', 'name'])
+                : collect(),
+            'topicTasks' => ($actor->isClient() || ! $hasSiteAccess)
+                ? collect()
+                : Task::query()->where('content_type', 'topic')->where('target_site_key', $effectiveSite)->orderBy('name')->get(['id', 'name']),
+        ]);
     }
 
     public function create(Request $request): View
@@ -338,6 +359,12 @@ final class TopicController extends Controller
     public function preview(Request $request, int $topic): Response
     {
         $model = $this->topic($topic);
+        if (TopicAdminContext::actor()->isClient()) {
+            $public = $this->topics->publicView($model);
+            abort_if($public === null, 404);
+
+            return $this->previewResponse($model, $public);
+        }
 
         return $this->previewResponse($model, $this->topics->previewView($model));
     }

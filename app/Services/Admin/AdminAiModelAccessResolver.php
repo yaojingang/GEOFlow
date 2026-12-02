@@ -158,7 +158,7 @@ final class AdminAiModelAccessResolver
      */
     public function assertLockedUsable(Admin $actor, AiModel $lockedModel): void
     {
-        if ((string) $actor->status !== 'active') {
+        if ((string) $actor->status !== 'active' || ! $actor->canUseAiExecution()) {
             throw AiModelAccessException::executionAdminInactive($actor);
         }
 
@@ -255,7 +255,7 @@ final class AdminAiModelAccessResolver
             ->active()
             ->first();
 
-        if (! $activeActor instanceof Admin) {
+        if (! $activeActor instanceof Admin || ! $activeActor->canUseAiExecution()) {
             throw AiModelAccessException::executionAdminInactive($actor);
         }
 

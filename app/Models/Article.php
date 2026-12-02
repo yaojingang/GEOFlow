@@ -55,6 +55,7 @@ class Article extends Model
         'category_id',
         'author_id',
         'task_id',
+        'project_id',
         'source_title_id',
         'original_keyword',
         'keywords',
@@ -81,6 +82,7 @@ class Article extends Model
             'category_id' => 'integer',
             'author_id' => 'integer',
             'task_id' => 'integer',
+            'project_id' => 'integer',
             'source_title_id' => 'integer',
             'view_count' => 'integer',
             'workflow_version' => 'integer',
@@ -108,6 +110,11 @@ class Article extends Model
     public function task(): BelongsTo
     {
         return $this->belongsTo(Task::class, 'task_id');
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class, 'project_id');
     }
 
     public function sourceTitle(): BelongsTo

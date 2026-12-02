@@ -2,6 +2,7 @@
 
 namespace App\Services\GeoFlow;
 
+use App\Data\Admin\ProjectScope;
 use App\Exceptions\AiModelAccessException;
 use App\Exceptions\ApiException;
 use App\Models\Admin;
@@ -10,6 +11,7 @@ use App\Models\Task;
 use App\Models\TaskRun;
 use App\Models\WorkerHeartbeat;
 use App\Services\Admin\AdminAiModelAccessResolver;
+use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\Topics\TopicTaskProgress;
 use App\Support\GeoFlow\PublicExecutionErrorProjector;
 use Illuminate\Database\Eloquent\Builder;
@@ -45,17 +47,17 @@ class TaskMonitoringQueryService
      *     task_summary:array{total_tasks:int,enabled_tasks:int,total_articles:int,published_articles:int}
      * }
      */
-    public function buildAdminOverview(int $page = 1, int $perPage = 50): array
+    public function buildAdminOverview(int $page = 1, int $perPage = 50, ?ProjectScope $projectScope = null): array
     {
-        $paginatedTasks = $this->listTasksPaginated($page, $perPage);
+        $paginatedTasks = $this->listTasksPaginated($page, $perPage, [], null, $projectScope);
 
         return [
             'tasks' => $paginatedTasks['items'],
             'queue_overview' => $this->horizonMetrics->queueOverview('geoflow'),
-            'worker_overview' => $this->workerOverview(),
-            'recent_runs' => $this->recentRuns(),
+            'worker_overview' => $this->workerOverview($projectScope),
+            'recent_runs' => $this->recentRuns($projectScope),
             'pagination' => $paginatedTasks['pagination'],
-            'task_summary' => $this->taskSummary(),
+            'task_summary' => $this->taskSummary($projectScope),
         ];
     }
 
@@ -64,9 +66,9 @@ class TaskMonitoringQueryService
      *
      * @return list<array<string,mixed>>
      */
-    public function buildTaskSnapshot(): array
+    public function buildTaskSnapshot(?ProjectScope $projectScope = null): array
     {
-        return $this->listTasksPaginated(1, 100)['items'];
+        return $this->listTasksPaginated(1, 100, [], null, $projectScope)['items'];
     }
 
     /**
@@ -81,6 +83,7 @@ class TaskMonitoringQueryService
         int $page = 1,
         int $perPage = 50,
         ?int $snapshotId = null,
+        ?ProjectScope $projectScope = null,
     ): array {
         $page = max(1, $page);
         $perPage = max(1, min(100, $perPage));
@@ -90,6 +93,9 @@ class TaskMonitoringQueryService
         $baseQuery = Task::onlyTrashed()
             ->join('task_trash_entries as task_trash', 'task_trash.task_id', '=', 'tasks.id')
             ->where('task_trash.deleted_at', '>', $retentionCutoff);
+        if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
+            app(ProjectScopedQueryService::class)->applyTasksScope($baseQuery, $projectScope, 'tasks');
+        }
         $snapshotSequence = $this->taskTrashSnapshot($baseQuery, $snapshotId);
         $query = (clone $baseQuery)
             ->where('task_trash.sequence', '<=', $snapshotSequence)
@@ -160,6 +166,7 @@ class TaskMonitoringQueryService
         int $perPage = 20,
         array $filters = [],
         ?Admin $modelViewer = null,
+        ?ProjectScope $projectScope = null,
     ): array {
         $page = max(1, $page);
         $perPage = max(1, min(100, $perPage));
@@ -169,6 +176,10 @@ class TaskMonitoringQueryService
             ->when(! empty($filters['search']), fn ($q) => $q->where('name', 'like', '%'.trim((string) $filters['search']).'%'))
             ->orderByDesc('created_at')
             ->orderByDesc('id');
+
+        if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
+            app(ProjectScopedQueryService::class)->applyTasksScope($query, $projectScope, 'tasks');
+        }
 
         $total = (clone $query)->count();
         /** @var Collection<int, Task> $rows */
@@ -703,14 +714,23 @@ class TaskMonitoringQueryService
     /**
      * @return array{total_tasks:int,enabled_tasks:int,total_articles:int,published_articles:int}
      */
-    private function taskSummary(): array
+    private function taskSummary(?ProjectScope $projectScope = null): array
     {
-        $taskCounts = Task::query()
+        $taskQuery = Task::query();
+        if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
+            app(ProjectScopedQueryService::class)->applyTasksScope($taskQuery, $projectScope, 'tasks');
+        }
+
+        $taskCounts = (clone $taskQuery)
             ->selectRaw("COUNT(*) AS total_tasks, SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS enabled_tasks")
             ->first();
-        $articleCounts = DB::table('articles')
+        $articleQuery = DB::table('articles')
             ->whereNotNull('task_id')
-            ->whereNull('deleted_at')
+            ->whereNull('deleted_at');
+        if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
+            app(ProjectScopedQueryService::class)->applyArticlesScope($articleQuery, $projectScope, 'articles');
+        }
+        $articleCounts = $articleQuery
             ->selectRaw("COUNT(*) AS total_articles, SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) AS published_articles")
             ->first();
 
@@ -773,7 +793,7 @@ class TaskMonitoringQueryService
     /**
      * @return list<array<string,mixed>>
      */
-    private function workerOverview(): array
+    private function workerOverview(?ProjectScope $projectScope = null): array
     {
         try {
             $workers = WorkerHeartbeat::query()
@@ -782,13 +802,13 @@ class TaskMonitoringQueryService
                 ->limit(10)
                 ->get();
 
-            return $this->presentWorkers($workers)->all();
+            return $this->presentWorkers($workers, $projectScope)->all();
         } catch (\Throwable) {
             return [];
         }
     }
 
-    public function paginateWorkers(int $page = 1, int $perPage = 10): LengthAwarePaginator
+    public function paginateWorkers(int $page = 1, int $perPage = 10, ?ProjectScope $projectScope = null): LengthAwarePaginator
     {
         $page = max(1, $page);
         $perPage = max(1, min(50, $perPage));
@@ -804,14 +824,14 @@ class TaskMonitoringQueryService
             ->orderByDesc('last_seen_at')
             ->paginate($perPage, ['*'], 'page', $page);
 
-        return $workers->setCollection($this->presentWorkers($workers->getCollection()));
+        return $workers->setCollection($this->presentWorkers($workers->getCollection(), $projectScope));
     }
 
     /**
      * @param  Collection<int, WorkerHeartbeat>  $workers
      * @return Collection<int, array<string,mixed>>
      */
-    private function presentWorkers(Collection $workers): Collection
+    private function presentWorkers(Collection $workers, ?ProjectScope $projectScope = null): Collection
     {
         $runIds = $workers
             ->map(static function (WorkerHeartbeat $worker): ?int {
@@ -822,8 +842,13 @@ class TaskMonitoringQueryService
             ->filter()
             ->unique()
             ->values();
-        $runs = TaskRun::query()
-            ->whereIn('id', $runIds)
+        $runQuery = TaskRun::query()->whereIn('id', $runIds);
+        if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
+            $scopedTasks = Task::withTrashed();
+            app(ProjectScopedQueryService::class)->applyTasksScope($scopedTasks, $projectScope, 'tasks');
+            $runQuery->whereIn('task_id', $scopedTasks->select('tasks.id'));
+        }
+        $runs = $runQuery
             ->with([
                 'task' => fn ($query) => $query->withTrashed()->select(['id', 'name', 'target_site_key', 'deleted_at']),
                 'article' => fn ($query) => $query->withTrashed()->select(['id', 'title', 'deleted_at']),
@@ -883,10 +908,18 @@ class TaskMonitoringQueryService
     /**
      * @return list<array<string,mixed>>
      */
-    private function recentRuns(): array
+    private function recentRuns(?ProjectScope $projectScope = null): array
     {
-        $runs = TaskRun::query()
-            ->select(['id', 'task_id', 'status', 'article_id', 'topic_id', 'content_type', 'error_message', 'duration_ms', 'meta', 'started_at', 'finished_at', 'created_at'])
+        $runQuery = TaskRun::query()
+            ->select(['id', 'task_id', 'status', 'article_id', 'topic_id', 'content_type', 'error_message', 'duration_ms', 'meta', 'started_at', 'finished_at', 'created_at']);
+
+        if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
+            $scopedTasks = Task::withTrashed();
+            app(ProjectScopedQueryService::class)->applyTasksScope($scopedTasks, $projectScope, 'tasks');
+            $runQuery->whereIn('task_id', $scopedTasks->select('tasks.id'));
+        }
+
+        $runs = $runQuery
             ->with([
                 'task' => fn ($query) => $query->withTrashed()->select(['id', 'name', 'target_site_key', 'deleted_at']),
                 'article' => fn ($query) => $query->withTrashed()->select(['id', 'title', 'deleted_at']),
@@ -900,13 +933,19 @@ class TaskMonitoringQueryService
         return $this->presentRuns($runs)->all();
     }
 
-    public function paginateRecentRuns(int $page = 1, int $perPage = 10, ?int $runId = null): LengthAwarePaginator
+    public function paginateRecentRuns(int $page = 1, int $perPage = 10, ?int $runId = null, ?ProjectScope $projectScope = null): LengthAwarePaginator
     {
         $page = max(1, $page);
         $perPage = max(1, min(50, $perPage));
-        $runs = TaskRun::query()
+        $runQuery = TaskRun::query()
             ->select(['id', 'task_id', 'status', 'article_id', 'topic_id', 'content_type', 'error_message', 'duration_ms', 'meta', 'started_at', 'finished_at', 'created_at'])
-            ->when($runId !== null, fn (Builder $query) => $query->whereKey($runId))
+            ->when($runId !== null, fn (Builder $query) => $query->whereKey($runId));
+        if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
+            $scopedTasks = Task::withTrashed();
+            app(ProjectScopedQueryService::class)->applyTasksScope($scopedTasks, $projectScope, 'tasks');
+            $runQuery->whereIn('task_id', $scopedTasks->select('tasks.id'));
+        }
+        $runs = $runQuery
             ->with([
                 'task' => fn ($query) => $query->withTrashed()->select(['id', 'name', 'target_site_key', 'deleted_at']),
                 'article' => fn ($query) => $query->withTrashed()->select(['id', 'title', 'deleted_at']),

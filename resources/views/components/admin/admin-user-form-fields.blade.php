@@ -5,6 +5,8 @@
     'sharedProvider' => null,
     'switchSharedProvider' => null,
     'sharingImpact' => null,
+    'availableProjects' => null,
+    'selectedProjectIds' => [],
 ])
 
 @php
@@ -27,7 +29,26 @@
     if (! in_array($selectedStatus, ['active', 'inactive'], true)) {
         $selectedStatus = $isCreate ? 'active' : $normalizeScalar(data_get($targetAdmin, 'status', 'active'), 'active');
     }
-    $showAiConfig = $isCreate || (! $isSelf && ! data_get($targetAdmin, 'is_super_admin', false));
+    $targetIsSuperAdmin = ! $isCreate && $targetAdmin instanceof \App\Models\Admin
+        ? $targetAdmin->isSuperAdmin()
+        : (bool) data_get($targetAdmin, 'is_super_admin', false);
+    $assignableRoles = \App\Enums\AdminRole::assignableCases();
+    $defaultRole = $isCreate
+        ? \App\Enums\AdminRole::Admin->value
+        : ($targetAdmin instanceof \App\Models\Admin ? $targetAdmin->adminRole()->value : \App\Enums\AdminRole::Admin->value);
+    $selectedRole = $fieldValue('role');
+    if (! in_array($selectedRole, \App\Enums\AdminRole::assignableValues(), true)) {
+        $selectedRole = $defaultRole;
+    }
+    $defaultProjectScope = $isCreate
+        ? 'all'
+        : ($targetAdmin instanceof \App\Models\Admin ? $targetAdmin->effectiveProjectScopeMode() : 'all');
+    $selectedProjectScope = $fieldValue('project_scope_mode');
+    if (! in_array($selectedProjectScope, ['all', 'assigned'], true)) {
+        $selectedProjectScope = $defaultProjectScope;
+    }
+    $showRoleFields = $isCreate || (! $isSelf && ! $targetIsSuperAdmin);
+    $showAiConfig = $isCreate || (! $isSelf && ! $targetIsSuperAdmin);
     $storedAiConfigMode = data_get($targetAdmin, 'shared_ai_config_owner_id') === null
         ? 'independent'
         : 'shared_current_super';
@@ -52,6 +73,8 @@
         'username' => 'admin-user-username-error',
         'display_name' => 'admin-user-display-name-error',
         'email' => 'admin-user-email-error',
+        'role' => 'admin-user-role-error',
+        'project_scope_mode' => 'admin-user-project-scope-error',
         'status' => 'admin-user-status-error',
         'password' => 'admin-user-password-error',
         'confirm_password' => 'admin-user-confirm-password-error',
@@ -91,6 +114,32 @@
                     <p id="{{ $errorIds['email'] }}" class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                 @enderror
             </div>
+            @if ($showRoleFields)
+                <div>
+                    <label for="role" class="block text-sm font-medium text-gray-700">{{ __('admin.admin_users.field_role') }}</label>
+                    <select id="role" name="role" required data-admin-role-select @error('role') aria-invalid="true" aria-describedby="{{ $errorIds['role'] }}" @enderror class="mt-1 block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                        @foreach ($assignableRoles as $roleCase)
+                            <option value="{{ $roleCase->value }}" @selected($selectedRole === $roleCase->value)>
+                                {{ $roleCase->label() }} — {{ __($roleCase->descriptionKey()) }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('role')
+                        <p id="{{ $errorIds['role'] }}" class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div data-admin-project-scope-wrap>
+                    <label for="project_scope_mode" class="block text-sm font-medium text-gray-700">{{ __('admin.admin_users.field_project_scope') }}</label>
+                    <select id="project_scope_mode" name="project_scope_mode" @error('project_scope_mode') aria-invalid="true" aria-describedby="{{ $errorIds['project_scope_mode'] }}" @enderror class="mt-1 block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                        <option value="all" @selected($selectedProjectScope === 'all')>{{ __('admin.admin_users.project_scope_all') }}</option>
+                        <option value="assigned" @selected($selectedProjectScope === 'assigned')>{{ __('admin.admin_users.project_scope_assigned') }}</option>
+                    </select>
+                    <p class="mt-1.5 text-xs text-gray-500">{{ __('admin.admin_users.project_scope_help') }}</p>
+                    @error('project_scope_mode')
+                        <p id="{{ $errorIds['project_scope_mode'] }}" class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+            @endif
             @unless ($isCreate)
                 <div class="md:col-span-2">
                     <label for="status" class="block text-sm font-medium text-gray-700">{{ __('admin.admin_users.column_status') }}</label>
@@ -135,7 +184,7 @@
     </fieldset>
 
     @if ($showAiConfig)
-        <fieldset class="border-t border-gray-200 pt-7" @error('ai_config_mode') aria-invalid="true" @enderror>
+        <fieldset class="border-t border-gray-200 pt-7" data-admin-ai-config-section @if($selectedRole === 'client') hidden @endif @error('ai_config_mode') aria-invalid="true" @enderror>
             <legend class="text-sm font-semibold text-gray-900">{{ __('admin.admin_users.ai_config_heading') }}</legend>
             <p id="admin-user-ai-config-mode-help" class="mt-2 text-sm leading-6 text-gray-600">
                 {{ __('admin.admin_users.ai_config_help') }}
@@ -239,4 +288,74 @@
             @enderror
         </fieldset>
     @endif
+
+    @if ($showRoleFields && $availableProjects instanceof \Illuminate\Support\Collection && $availableProjects->isNotEmpty())
+        @php
+            $checkedProjectIds = array_map('intval', (array) old('project_ids', $selectedProjectIds));
+        @endphp
+        <fieldset class="border-t border-gray-200 pt-7">
+            <legend class="text-sm font-semibold text-gray-900">{{ __('admin.admin_users.assigned_projects_heading') }}</legend>
+            <p class="mt-2 text-sm leading-6 text-gray-600">{{ __('admin.admin_users.assigned_projects_help') }}</p>
+            <input type="hidden" name="project_ids_submitted" value="1">
+            <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                @foreach ($availableProjects as $projectOption)
+                    <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 bg-white p-3.5 shadow-sm hover:border-gray-300 has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50/40">
+                        <input
+                            type="checkbox"
+                            name="project_ids[]"
+                            value="{{ $projectOption->id }}"
+                            @checked(in_array((int) $projectOption->id, $checkedProjectIds, true))
+                            class="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                        >
+                        <span class="min-w-0">
+                            <span class="block text-sm font-medium text-gray-900">
+                                {{ $projectOption->name }}
+                                @if ($projectOption->is_default)
+                                    <span class="ml-1 inline-flex rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-700">{{ __('admin.projects.default_badge') }}</span>
+                                @endif
+                            </span>
+                            @if (! empty($projectOption->client_name))
+                                <span class="mt-0.5 block text-xs text-gray-500">{{ $projectOption->client_name }}</span>
+                            @endif
+                        </span>
+                    </label>
+                @endforeach
+            </div>
+        </fieldset>
+    @endif
 </div>
+
+@if ($showRoleFields)
+    <script>
+        (function () {
+            const roleSelect = document.querySelector('[data-admin-role-select]');
+            const scopeSelect = document.getElementById('project_scope_mode');
+            const aiSection = document.querySelector('[data-admin-ai-config-section]');
+            if (!roleSelect) {
+                return;
+            }
+            const syncRoleUi = function () {
+                const role = roleSelect.value;
+                const isClient = role === 'client';
+                const isAssignedOnly = role === 'staff' || isClient;
+                if (scopeSelect) {
+                    if (isAssignedOnly) {
+                        scopeSelect.value = 'assigned';
+                    }
+                    const allOption = scopeSelect.querySelector('option[value="all"]');
+                    if (allOption) {
+                        allOption.disabled = isAssignedOnly;
+                    }
+                }
+                if (aiSection) {
+                    aiSection.hidden = isClient;
+                    aiSection.querySelectorAll('input[type="radio"]').forEach(function (input) {
+                        input.required = !isClient;
+                    });
+                }
+            };
+            roleSelect.addEventListener('change', syncRoleUi);
+            syncRoleUi();
+        })();
+    </script>
+@endif

@@ -19,6 +19,10 @@ return [
     'theme_package_preview' => 'テーマをプレビュー',
 
     'ai_workspace' => 'AI ワークスペース',
+    'projects' => 'プロジェクト管理',
+    'project_create' => 'プロジェクト作成',
+    'project_detail' => 'プロジェクト詳細',
+    'project_edit' => 'プロジェクト編集',
     'operations_dashboard' => '運用ダッシュボード',
     'analytics' => 'データセンター',
     'content_analytics' => 'コンテンツ分析',

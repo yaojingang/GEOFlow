@@ -902,6 +902,21 @@
       "name": "2026_10_02_000120_add_topic_review_records",
       "sha256": "8052384dddceda28c692652d3c059c18bccdaf6774986c6d3dbb5c0d478dce7c",
       "online": false
+    },
+    {
+      "name": "2026_12_02_091940_add_project_scope_mode_to_admins_table",
+      "sha256": "458a16a34062845a7c76042b985604e967dc67051497018813edb6b8406384c0",
+      "online": false
+    },
+    {
+      "name": "2026_12_02_092959_create_projects_tables",
+      "sha256": "d4b8212d9c5b51a1626430e8690e56595feff90e80bf99448e5aa52f22603b23",
+      "online": false
+    },
+    {
+      "name": "2026_12_02_093859_add_project_id_to_core_business_tables",
+      "sha256": "5f267cf5c033d5bf000c76188d2ca826f02f164a4c7e16cca9fbd108ad23a209",
+      "online": false
     }
   ],
   "compatibility": {

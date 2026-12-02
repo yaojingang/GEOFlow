@@ -15,6 +15,10 @@ return [
     'topic_revision_preview' => '專題版本預覽',
 
     'ai_workspace' => 'AI 工作台',
+    'projects' => '專案管理',
+    'project_create' => '新建專案',
+    'project_detail' => '專案詳情',
+    'project_edit' => '編輯專案',
     'operations_dashboard' => '營運工作台',
     'analytics' => '資料中心',
     'content_analytics' => '內容分析',

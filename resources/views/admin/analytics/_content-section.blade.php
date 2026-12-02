@@ -21,6 +21,7 @@
             </div>
         </div>
 
+        @if (! ($isClient ?? false))
         <div class="rounded-lg bg-white p-6 shadow-sm ring-1 ring-gray-200">
             <h3 class="mb-4 text-lg font-semibold text-gray-900">{{ __('admin.analytics.task_trend') }}</h3>
             @include('admin.analytics._interactive-trend', [
@@ -40,30 +41,32 @@
                 <span>{{ __('admin.analytics.pending') }}</span>
             </div>
         </div>
+        @endif
 
         <div class="rounded-lg bg-white p-6 shadow-sm ring-1 ring-gray-200">
             <h3 class="mb-4 text-lg font-semibold text-gray-900">{{ __('admin.analytics.content_funnel') }}</h3>
             @include('admin.analytics._funnel', ['funnel' => $contentFunnel])
         </div>
 
+        @if (! ($isClient ?? false))
         <div class="rounded-lg bg-white p-6 shadow-sm ring-1 ring-gray-200">
             <h3 class="mb-4 text-lg font-semibold text-gray-900">{{ __('admin.analytics.ai_usage') }}</h3>
             <div class="grid grid-cols-3 gap-3 text-center">
                 <div class="rounded-lg bg-indigo-50 px-3 py-4">
-                    <div class="text-2xl font-bold text-indigo-700">{{ number_format((int) $aiUsageSummary['used_today']) }}</div>
+                    <div class="text-2xl font-bold text-indigo-700">{{ number_format((int) ($aiUsageSummary['used_today'] ?? 0)) }}</div>
                     <div class="mt-1 text-xs text-indigo-700">{{ __('admin.analytics.used_today') }}</div>
                 </div>
                 <div class="rounded-lg bg-slate-50 px-3 py-4">
-                    <div class="text-2xl font-bold text-slate-800">{{ number_format((int) $aiUsageSummary['total_used']) }}</div>
+                    <div class="text-2xl font-bold text-slate-800">{{ number_format((int) ($aiUsageSummary['total_used'] ?? 0)) }}</div>
                     <div class="mt-1 text-xs text-slate-500">{{ __('admin.analytics.total_used') }}</div>
                 </div>
                 <div class="rounded-lg bg-blue-50 px-3 py-4">
-                    <div class="text-2xl font-bold text-blue-700">{{ number_format((int) $aiUsageSummary['active_models']) }}</div>
+                    <div class="text-2xl font-bold text-blue-700">{{ number_format((int) ($aiUsageSummary['active_models'] ?? 0)) }}</div>
                     <div class="mt-1 text-xs text-blue-700">{{ __('admin.analytics.model') }}</div>
                 </div>
             </div>
             <div class="mt-5 divide-y divide-gray-100">
-                @forelse ($aiUsageSummary['model_rows'] as $model)
+                @forelse (($aiUsageSummary['model_rows'] ?? []) as $model)
                     <div class="flex items-center justify-between gap-3 py-3 text-sm">
                         <div class="min-w-0">
                             <div class="truncate font-medium text-gray-900">{{ $model->name }}</div>
@@ -76,6 +79,7 @@
                 @endforelse
             </div>
         </div>
+        @endif
     </div>
 
     <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
@@ -83,7 +87,9 @@
             <div class="border-b border-gray-100 px-6 py-4">
                 <div class="flex items-center justify-between">
                     <h3 class="text-lg font-semibold text-gray-900">{{ __('admin.dashboard.category_distribution') }}</h3>
-                    <a href="{{ route('admin.categories.index') }}" class="text-sm font-medium text-blue-600 hover:text-blue-800">{{ __('admin.dashboard.manage_categories') }}</a>
+                    @if (! ($isClient ?? false))
+                        <a href="{{ route('admin.categories.index') }}" class="text-sm font-medium text-blue-600 hover:text-blue-800">{{ __('admin.dashboard.manage_categories') }}</a>
+                    @endif
                 </div>
             </div>
             <div class="p-6">

@@ -17,7 +17,7 @@
         data-sidebar-resize
     ></div>
     <div class="gf-sidebar__brand">
-        <a class="gf-wordmark" href="{{ \App\Support\AdminWeb::routePath('admin.dashboard') }}">GEOFlow</a>
+        <a class="gf-wordmark" href="{{ \App\Support\AdminWeb::routePath($admin->homeRoute()) }}">GEOFlow</a>
         <button class="gf-icon-button" type="button" aria-label="{{ __('admin.ui_v3.collapse_sidebar') }}" aria-expanded="true" data-sidebar-collapse><i data-lucide="panel-left-close"></i></button>
         <button class="gf-icon-button gf-mobile-only" type="button" aria-label="{{ __('admin.ui_v3.close_sidebar') }}" data-sidebar-close><i data-lucide="x"></i></button>
     </div>
@@ -55,7 +55,7 @@
                 <div class="gf-sidebar__recent-actions">
                     @if (isset($recentAction))
                         {{ $recentAction }}
-                    @else
+                    @elseif ($admin->hasPermission('ai_workspace.access'))
                         <a class="gf-icon-button gf-icon-button--small" href="{{ \App\Support\AdminWeb::routePath('admin.ai-workspace') }}" aria-label="{{ __('admin.ai_workspace.new_conversation') }}"><i data-lucide="square-pen"></i></a>
                     @endif
                 </div>

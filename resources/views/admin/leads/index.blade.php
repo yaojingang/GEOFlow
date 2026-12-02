@@ -17,12 +17,16 @@
                     <i data-lucide="arrow-left" class="mr-2 h-4 w-4"></i>
                     {{ __('admin.growth_center.back') }}
                 </a>
-                <a href="{{ route('admin.leads.export', request()->query()) }}" class="inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100">
-                    <i data-lucide="download" class="mr-2 h-4 w-4"></i>
-                    {{ __('admin.leads.export_button') }}
-                </a>
+                @if ($canExportLeads ?? true)
+                    <a href="{{ route('admin.leads.export', request()->query()) }}" class="inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100">
+                        <i data-lucide="download" class="mr-2 h-4 w-4"></i>
+                        {{ __('admin.leads.export_button') }}
+                    </a>
+                @endif
             </div>
         </div>
+
+        <x-admin.project-switcher :project-scope="$projectScope ?? null" />
 
         <div class="mb-6 grid grid-cols-1 gap-4 md:grid-cols-4">
             @foreach ([

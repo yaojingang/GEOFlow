@@ -12,6 +12,7 @@ use App\Models\DistributionLog;
 use App\Models\HostedSiteAllocationRequest;
 use App\Models\HostedSiteArticleAssignment;
 use App\Models\HostedSiteProfile;
+use App\Models\ProjectSiteBinding;
 use App\Models\Task;
 use App\Services\GeoFlow\Distribution\PlatformWeb\PlatformWebDistributionBridge;
 use App\Services\LinkPool\LinkPoolTargetService;
@@ -120,6 +121,19 @@ class DistributionChannelDeletionService
             ? DB::table('lead_submissions')->where('hosted_site_profile_id', (int) $hostedProfile->id)->count()
             : 0;
         $linkPoolImpact = $hostedProfile ? $this->linkPoolImpact('hosted:'.$hostedProfile->id) : [];
+        $boundProjectBinding = Schema::hasTable('project_site_bindings')
+            ? ProjectSiteBinding::query()
+                ->with('project:id,name,slug')
+                ->where('distribution_channel_id', $channelId)
+                ->first()
+            : null;
+        $boundProject = $boundProjectBinding?->project !== null
+            ? [
+                'id' => (int) $boundProjectBinding->project->id,
+                'name' => (string) $boundProjectBinding->project->name,
+                'slug' => (string) $boundProjectBinding->project->slug,
+            ]
+            : null;
         $remoteCleanupManifest = $distributions
             ->filter(fn (ArticleDistribution $distribution): bool => $this->hasRemoteContent($distribution))
             ->map(fn (ArticleDistribution $distribution): array => [
@@ -165,6 +179,7 @@ class DistributionChannelDeletionService
                 'lead_count' => $hostedLeadCount,
             ],
             'link_pool' => $linkPoolImpact,
+            'bound_project' => $boundProject,
         ];
 
         return [
@@ -181,6 +196,7 @@ class DistributionChannelDeletionService
             'hosted_view_log_count' => $hostedViewLogCount,
             'hosted_lead_count' => $hostedLeadCount,
             'link_pool' => $linkPoolImpact,
+            'bound_project' => $boundProject,
             'queued_count' => $distributions->where('status', 'queued')->count(),
             'sending_count' => $sending->count(),
             'fresh_sending_count' => $freshSending->count(),

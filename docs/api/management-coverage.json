@@ -1,7 +1,7 @@
 {
     "schema_version": 1,
     "support_stage": "remote-management-preview",
-    "admin_route_count": 422,
+    "admin_route_count": 433,
     "legacy_cli_operations": [
         {
             "name": "article.ai-optimization-apply",
@@ -3345,6 +3345,105 @@
             "uri": "geo_admin/materials",
             "name": "admin.materials.index",
             "action": "App\\Http\\Controllers\\Admin\\MaterialsController@index",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/projects/create",
+            "name": "admin.projects.create",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@create",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/projects/{project}/edit",
+            "name": "admin.projects.edit",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@edit",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/projects/{project}/members/quick-client",
+            "name": "admin.projects.members.quick-client",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@storeQuickClient",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "DELETE"
+            ],
+            "uri": "geo_admin/projects/{project}/members/{member}",
+            "name": "admin.projects.members.destroy",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@destroyMember",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "PATCH"
+            ],
+            "uri": "geo_admin/projects/{project}/members/{member}",
+            "name": "admin.projects.members.update",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@updateMember",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/projects/{project}/members",
+            "name": "admin.projects.members.store",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@storeMember",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/projects/{project}/toggle-status",
+            "name": "admin.projects.toggle-status",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@toggleStatus",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/projects/{project}",
+            "name": "admin.projects.show",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@show",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "PUT"
+            ],
+            "uri": "geo_admin/projects/{project}",
+            "name": "admin.projects.update",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@update",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/projects",
+            "name": "admin.projects.index",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@index",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/projects",
+            "name": "admin.projects.store",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@store",
             "remote_coverage": "pending_domain_mapping"
         },
         {

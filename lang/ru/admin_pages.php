@@ -19,6 +19,10 @@ return [
     'theme_package_preview' => 'Предпросмотр темы',
 
     'ai_workspace' => 'Рабочая область ИИ',
+    'projects' => 'Проекты',
+    'project_create' => 'Создать проект',
+    'project_detail' => 'Детали проекта',
+    'project_edit' => 'Редактировать проект',
     'operations_dashboard' => 'Операции',
     'analytics' => 'Центр данных',
     'content_analytics' => 'Аналитика контента',

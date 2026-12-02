@@ -19,6 +19,10 @@ return [
     'theme_package_preview' => '预览模板',
 
     'ai_workspace' => 'AI 工作台',
+    'projects' => '项目管理',
+    'project_create' => '新建项目',
+    'project_detail' => '项目详情',
+    'project_edit' => '编辑项目',
     'operations_dashboard' => '运营工作台',
     'analytics' => '数据中心',
     'content_analytics' => '内容分析',

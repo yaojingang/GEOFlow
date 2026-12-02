@@ -19,6 +19,10 @@ return [
     'theme_package_preview' => 'Preview theme',
 
     'ai_workspace' => 'AI Workspace',
+    'projects' => 'Projects',
+    'project_create' => 'Create Project',
+    'project_detail' => 'Project Details',
+    'project_edit' => 'Edit Project',
     'operations_dashboard' => 'Operations',
     'analytics' => 'Data Center',
     'content_analytics' => 'Content Analytics',

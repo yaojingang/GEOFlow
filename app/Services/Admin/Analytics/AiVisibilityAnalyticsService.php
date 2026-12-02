@@ -2,10 +2,12 @@
 
 namespace App\Services\Admin\Analytics;
 
+use App\Data\Admin\ProjectScope;
 use App\Data\Ai\SystemAiIdentity;
 use App\Models\AiVisibilityRun;
 use App\Models\AiVisibilitySource;
 use App\Models\AiVisibilityTopic;
+use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\GeoFlow\AiVisibility\AiVisibilityConfigurationResolver;
 use App\Services\GeoFlow\AiVisibility\AiVisibilityTermCleaner;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,10 +30,10 @@ class AiVisibilityAnalyticsService
     /**
      * @return array{configured: bool, kpis: array<string, float>, sampled_runs: int}
      */
-    public function snapshot(int $days = 60): array
+    public function snapshot(int $days = 60, ?ProjectScope $projectScope = null): array
     {
         $days = max(1, min(90, $days));
-        $filter = AiVisibilityAnalyticsFilter::forDays($days);
+        $filter = AiVisibilityAnalyticsFilter::forDays($days, $projectScope);
         $configuration = $this->configurationStatus();
         if (! Schema::hasTable('ai_visibility_runs') || ! Schema::hasTable('ai_visibility_sources')) {
             return [
@@ -172,7 +174,7 @@ class AiVisibilityAnalyticsService
 
     private function periodRunsQuery(Carbon $start, Carbon $end, ?AiVisibilityAnalyticsFilter $filter = null): Builder
     {
-        return AiVisibilityRun::query()
+        $query = AiVisibilityRun::query()
             ->whereIn('provider_type', AiVisibilityRun::SAMPLE_PROVIDERS)
             ->where(function (Builder $query) use ($start, $end): void {
                 $query
@@ -186,6 +188,12 @@ class AiVisibilityAnalyticsService
             ->when($filter !== null && $filter->keyword !== '', fn (Builder $query) => $query->where('keyword', $filter->keyword))
             ->when($filter !== null && $filter->topicId > 0, fn (Builder $query) => $query->where('ai_visibility_topic_id', $filter->topicId))
             ->when($filter !== null && $filter->provider !== 'all', fn (Builder $query) => $query->where('provider_type', $filter->provider));
+
+        if ($filter?->projectScope !== null) {
+            app(ProjectScopedQueryService::class)->applyAiVisibilityScope($query, $filter->projectScope, 'ai_visibility_runs');
+        }
+
+        return $query;
     }
 
     /** @return list<string> */

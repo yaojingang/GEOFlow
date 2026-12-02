@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Data\Admin\ProjectScope;
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use App\Models\AiModel;
 use App\Models\Article;
 use App\Models\ArticleDistribution;
@@ -21,8 +23,11 @@ use App\Models\TaskRun;
 use App\Models\Title;
 use App\Models\TitleLibrary;
 use App\Models\UrlImportJob;
+use App\Services\Admin\ProjectContextResolver;
+use App\Services\Admin\ProjectScopedQueryService;
 use App\Support\AdminWeb;
 use App\Support\Analytics\TrafficClassifier;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -33,17 +38,22 @@ use Illuminate\View\View;
  */
 class DashboardController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        $canManageProtectedWorkflows = auth('admin')->user()?->canManageProtectedWorkflows() === true;
+        $admin = $request->user('admin');
+        $canManageProtectedWorkflows = $admin instanceof Admin && $admin->canManageProtectedWorkflows();
+        $projectScope = $admin instanceof Admin
+            ? app(ProjectContextResolver::class)->resolveScope($admin, $request)
+            : null;
 
         return view('admin.dashboard', [
             'pageTitle' => __('admin.dashboard.page_title'),
             'activeMenu' => 'dashboard',
             'adminSiteName' => AdminWeb::siteName(),
-            'dashboardStats' => $this->buildStats(),
-            'dashboardTodayStats' => $this->buildTodayStats(),
-            'taskHealth' => $this->buildTaskHealth(),
+            'projectScope' => $projectScope,
+            'dashboardStats' => $this->buildStats($projectScope),
+            'dashboardTodayStats' => $this->buildTodayStats($projectScope),
+            'taskHealth' => $this->buildTaskHealth($projectScope),
             'materialHealth' => $this->buildMaterialHealth(),
             'aiHealth' => $this->buildAiHealth(),
             'canManageProtectedWorkflows' => $canManageProtectedWorkflows,
@@ -55,7 +65,7 @@ class DashboardController extends Controller
     /**
      * @return array<string, int|float>
      */
-    private function buildStats(): array
+    private function buildStats(?ProjectScope $projectScope = null): array
     {
         $defaults = [
             'total_articles' => 0,
@@ -83,7 +93,16 @@ class DashboardController extends Controller
         ];
 
         try {
-            $jobStatusCounts = TaskRun::query()
+            $scopedQuery = app(ProjectScopedQueryService::class);
+            $filterByProject = $projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries();
+
+            $jobRunQuery = TaskRun::query();
+            if ($filterByProject) {
+                $scopedTaskIds = Task::query();
+                $scopedQuery->applyTasksScope($scopedTaskIds, $projectScope);
+                $jobRunQuery->whereIn('task_id', $scopedTaskIds->select('tasks.id'));
+            }
+            $jobStatusCounts = $jobRunQuery
                 ->selectRaw('status, COUNT(*) as c')
                 ->groupBy('status')
                 ->pluck('c', 'status')
@@ -93,19 +112,27 @@ class DashboardController extends Controller
             $defaults['failed_jobs'] = (int) ($jobStatusCounts['failed'] ?? 0);
             $defaults['completed_tasks'] = (int) ($jobStatusCounts['completed'] ?? 0);
 
-            $defaults['total_articles'] = (int) Article::query()->whereNull('deleted_at')->count();
-            $defaults['published_articles'] = (int) Article::query()->where('status', 'published')->whereNull('deleted_at')->count();
-            $defaults['draft_articles'] = (int) Article::query()->where('status', 'draft')->whereNull('deleted_at')->count();
-            $defaults['ai_generated_articles'] = (int) Article::query()->where('is_ai_generated', 1)->whereNull('deleted_at')->count();
-            $defaults['pending_review'] = (int) Article::query()->where('review_status', 'pending')->whereNull('deleted_at')->count();
-            $defaults['approved_articles'] = (int) Article::query()->where('review_status', 'approved')->whereNull('deleted_at')->count();
-            $defaults['total_views'] = (int) (Article::query()->whereNull('deleted_at')->sum('view_count') ?? 0);
+            $articleBase = Article::query()->whereNull('deleted_at');
+            if ($filterByProject) {
+                $scopedQuery->applyArticlesScope($articleBase, $projectScope);
+            }
+            $defaults['total_articles'] = (int) (clone $articleBase)->count();
+            $defaults['published_articles'] = (int) (clone $articleBase)->where('status', 'published')->count();
+            $defaults['draft_articles'] = (int) (clone $articleBase)->where('status', 'draft')->count();
+            $defaults['ai_generated_articles'] = (int) (clone $articleBase)->where('is_ai_generated', 1)->count();
+            $defaults['pending_review'] = (int) (clone $articleBase)->where('review_status', 'pending')->count();
+            $defaults['approved_articles'] = (int) (clone $articleBase)->where('review_status', 'approved')->count();
+            $defaults['total_views'] = (int) ((clone $articleBase)->sum('view_count') ?? 0);
             if (Schema::hasColumn('articles', 'like_count')) {
-                $defaults['total_likes'] = (int) (Article::query()->whereNull('deleted_at')->sum('like_count') ?? 0);
+                $defaults['total_likes'] = (int) ((clone $articleBase)->sum('like_count') ?? 0);
             }
 
-            $defaults['total_tasks'] = (int) Task::query()->count();
-            $defaults['active_tasks'] = (int) Task::query()->where('status', 'active')->count();
+            $taskBase = Task::query();
+            if ($filterByProject) {
+                $scopedQuery->applyTasksScope($taskBase, $projectScope);
+            }
+            $defaults['total_tasks'] = (int) (clone $taskBase)->count();
+            $defaults['active_tasks'] = (int) (clone $taskBase)->where('status', 'active')->count();
             $defaults['total_keywords'] = (int) Keyword::query()->count();
             $defaults['total_titles'] = (int) Title::query()->count();
             $defaults['total_images'] = (int) Image::query()->count();
@@ -124,26 +151,41 @@ class DashboardController extends Controller
     /**
      * @return array{today_articles: int, today_tasks: int, today_views: int, today_ai_bot_views: int}
      */
-    private function buildTodayStats(): array
+    private function buildTodayStats(?ProjectScope $projectScope = null): array
     {
         $out = ['today_articles' => 0, 'today_tasks' => 0, 'today_views' => 0, 'today_ai_bot_views' => 0];
 
         try {
+            $scopedQuery = app(ProjectScopedQueryService::class);
+            $filterByProject = $projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries();
             $today = Carbon::today();
-            $out['today_articles'] = (int) Article::query()
+            $todayArticleQuery = Article::query()
                 ->whereNull('deleted_at')
-                ->whereDate('created_at', $today)
-                ->count();
-            $out['today_tasks'] = (int) Task::query()
-                ->whereDate('created_at', $today)
-                ->count();
+                ->whereDate('created_at', $today);
+            if ($filterByProject) {
+                $scopedQuery->applyArticlesScope($todayArticleQuery, $projectScope);
+            }
+            $out['today_articles'] = (int) $todayArticleQuery->count();
+
+            $todayTaskQuery = Task::query()->whereDate('created_at', $today);
+            if ($filterByProject) {
+                $scopedQuery->applyTasksScope($todayTaskQuery, $projectScope);
+            }
+            $out['today_tasks'] = (int) $todayTaskQuery->count();
+
             $todayViewQuery = DB::table('view_logs')->whereDate('created_at', $today);
+            if ($filterByProject) {
+                $scopedQuery->applyViewLogsScope($todayViewQuery, $projectScope);
+            }
             if (Schema::hasColumn('view_logs', 'method')) {
                 $todayViewQuery->where('method', 'GET');
             }
             $out['today_views'] = (int) $todayViewQuery->count();
             if (Schema::hasColumn('view_logs', 'user_agent')) {
                 $todayAiBotQuery = DB::table('view_logs')->whereDate('created_at', $today);
+                if ($filterByProject) {
+                    $scopedQuery->applyViewLogsScope($todayAiBotQuery, $projectScope);
+                }
                 if (Schema::hasColumn('view_logs', 'method')) {
                     $todayAiBotQuery->where('method', 'GET');
                 }
@@ -172,7 +214,7 @@ class DashboardController extends Controller
      *   recent_failures: list<object>
      * }
      */
-    private function buildTaskHealth(): array
+    private function buildTaskHealth(?ProjectScope $projectScope = null): array
     {
         $out = [
             'active_tasks' => 0,
@@ -184,7 +226,14 @@ class DashboardController extends Controller
         ];
 
         try {
-            $taskStatusCounts = Task::query()
+            $scopedQuery = app(ProjectScopedQueryService::class);
+            $filterByProject = $projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries();
+
+            $taskQuery = Task::query();
+            if ($filterByProject) {
+                $scopedQuery->applyTasksScope($taskQuery, $projectScope, 'tasks');
+            }
+            $taskStatusCounts = (clone $taskQuery)
                 ->selectRaw('status, COUNT(*) as c')
                 ->groupBy('status')
                 ->pluck('c', 'status')
@@ -192,7 +241,13 @@ class DashboardController extends Controller
             $out['active_tasks'] = (int) ($taskStatusCounts['active'] ?? 0);
             $out['paused_tasks'] = (int) (($taskStatusCounts['paused'] ?? 0) + ($taskStatusCounts['inactive'] ?? 0));
 
-            $jobStatusCounts = TaskRun::query()
+            $jobRunQuery = TaskRun::query();
+            if ($filterByProject) {
+                $scopedTaskIds = Task::withTrashed();
+                $scopedQuery->applyTasksScope($scopedTaskIds, $projectScope, 'tasks');
+                $jobRunQuery->whereIn('task_id', $scopedTaskIds->select('tasks.id'));
+            }
+            $jobStatusCounts = $jobRunQuery
                 ->selectRaw('status, COUNT(*) as c')
                 ->groupBy('status')
                 ->pluck('c', 'status')
@@ -201,9 +256,15 @@ class DashboardController extends Controller
             $out['pending_jobs'] = (int) ($jobStatusCounts['pending'] ?? 0);
             $out['failed_jobs'] = (int) ($jobStatusCounts['failed'] ?? 0);
 
-            $out['recent_failures'] = DB::table('task_runs as tr')
+            $failuresQuery = DB::table('task_runs as tr')
                 ->leftJoin('tasks as t', 'tr.task_id', '=', 't.id')
-                ->where('tr.status', 'failed')
+                ->where('tr.status', 'failed');
+            if ($filterByProject) {
+                $scopedTaskIds = Task::withTrashed();
+                $scopedQuery->applyTasksScope($scopedTaskIds, $projectScope, 'tasks');
+                $failuresQuery->whereIn('tr.task_id', $scopedTaskIds->select('tasks.id'));
+            }
+            $out['recent_failures'] = $failuresQuery
                 ->orderByDesc('tr.created_at')
                 ->select('tr.id', 'tr.error_message', 'tr.created_at', 't.name as task_name')
                 ->limit(4)

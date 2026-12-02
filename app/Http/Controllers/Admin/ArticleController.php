@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Data\Admin\ProjectScope;
 use App\Exceptions\ApiException;
 use App\Exceptions\ArticleAiQualityGateException;
 use App\Exceptions\ArticleRiskGateException;
@@ -15,11 +16,14 @@ use App\Models\Category;
 use App\Models\DistributionChannel;
 use App\Models\KnowledgeBase;
 use App\Models\ManualPublication;
+use App\Models\Project;
 use App\Models\Prompt;
 use App\Models\Task;
 use App\Models\Title;
 use App\Models\TitleLibrary;
 use App\Services\Admin\AdminAiModelAccessResolver;
+use App\Services\Admin\ProjectContextResolver;
+use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\GeoFlow\AiQualityAuditService;
 use App\Services\GeoFlow\AiQualityRetrievalReadinessService;
 use App\Services\GeoFlow\ArticleAiOptimizationCoordinator;
@@ -96,8 +100,19 @@ class ArticleController extends Controller
      */
     public function index(Request $request): View
     {
+        $admin = $request->user('admin');
+        $isClient = $admin instanceof Admin && $admin->isClient();
+        $projectScope = $admin instanceof Admin
+            ? app(ProjectContextResolver::class)->resolveScope($admin, $request)
+            : null;
+
         $filters = $this->buildFilters($request);
-        $articles = $this->queryArticles($filters);
+        if ($isClient) {
+            $filters['trashed'] = false;
+            $filters['status'] = 'published';
+        }
+
+        $articles = $this->queryArticles($filters, $projectScope);
         $articles->getCollection()->each(function (Article $article): void {
             $article->setAttribute('workflow_summary', app(ArticlePublicationEligibilityService::class)->evaluate($article));
         });
@@ -109,12 +124,15 @@ class ArticleController extends Controller
                 : __('admin.articles.page_title'),
             'activeMenu' => 'articles',
             'adminSiteName' => AdminWeb::siteName(),
+            'projectScope' => $projectScope,
+            'isClient' => $isClient,
+            'canManageArticles' => $admin instanceof Admin && $admin->hasPermission('articles.manage'),
             'articles' => $articles,
-            'stats' => $isTrashView ? $this->loadTrashStats() : $this->loadStats(),
+            'stats' => $isTrashView ? $this->loadTrashStats($projectScope) : $this->loadStats($projectScope, $isClient),
             'filters' => $filters,
-            'tasks' => $this->loadTaskOptions(),
+            'tasks' => $isClient ? [] : $this->loadTaskOptions($projectScope),
             'authors' => $this->loadAuthorOptions(),
-            'distributionChannels' => $this->loadDistributionChannelOptions(),
+            'distributionChannels' => $this->loadDistributionChannelOptions($projectScope),
             'articlesI18n' => $this->articlesI18n(),
             'isTrashView' => $isTrashView,
             'trashI18n' => $this->trashI18n(),
@@ -135,6 +153,7 @@ class ArticleController extends Controller
         if (empty($articleIds)) {
             throw ValidationException::withMessages(['article_ids' => __('admin.articles.message.select_articles')]);
         }
+        $this->assertArticlesInProjectScope($request, $articleIds);
 
         try {
             return $this->handleBatchUpdateStatus($request, $articleIds, $riskOverrideReason);
@@ -155,6 +174,7 @@ class ArticleController extends Controller
         if (empty($articleIds)) {
             throw ValidationException::withMessages(['article_ids' => __('admin.articles.message.select_articles')]);
         }
+        $this->assertArticlesInProjectScope($request, $articleIds);
 
         try {
             return $this->handleBatchUpdateReview($request, $articleIds, $riskOverrideReason);
@@ -174,6 +194,7 @@ class ArticleController extends Controller
         if (empty($articleIds)) {
             return back()->withErrors(__('admin.articles.message.select_articles'));
         }
+        $this->assertArticlesInProjectScope($request, $articleIds);
 
         try {
             return $this->handleBatchDelete($articleIds, $this->authenticatedAdminId($request));
@@ -186,6 +207,7 @@ class ArticleController extends Controller
     {
         $adminId = $this->authenticatedAdminId($request);
         $articleIds = $request->articleIds();
+        $this->assertArticlesInProjectScope($request, $articleIds);
         $adminLock = Cache::lock(
             'geoflow:article-markdown-export:admin:'.$adminId,
             ArticleMarkdownExportService::BUILD_LOCK_SECONDS,
@@ -309,6 +331,7 @@ class ArticleController extends Controller
         if (empty($articleIds)) {
             return back()->withErrors(__('admin.articles.message.select_articles'));
         }
+        $this->assertArticlesInProjectScope($request, $articleIds, trashed: true);
 
         try {
             $adminId = $this->authenticatedAdminId($request);
@@ -360,6 +383,7 @@ class ArticleController extends Controller
         if (empty($articleIds)) {
             return back()->withErrors(__('admin.articles.message.select_articles'));
         }
+        $this->assertArticlesInProjectScope($request, $articleIds, trashed: true);
 
         try {
             $count = DB::transaction(function () use ($articleIds): int {
@@ -386,12 +410,21 @@ class ArticleController extends Controller
     /**
      * 清空文章垃圾箱（全部永久删除）。
      */
-    public function emptyTrash(): RedirectResponse
+    public function emptyTrash(Request $request): RedirectResponse
     {
         try {
-            $total = DB::transaction(
-                static fn (): int => (int) Article::onlyTrashed()->forceDelete(),
-            );
+            $admin = $request->user('admin');
+            $scope = $admin instanceof Admin && $admin->usesAssignedProjectScope()
+                ? app(ProjectContextResolver::class)->fullAuthorizedScope($admin)
+                : null;
+            $total = DB::transaction(static function () use ($scope): int {
+                $query = Article::onlyTrashed();
+                if ($scope instanceof ProjectScope) {
+                    app(ProjectScopedQueryService::class)->applyArticlesScope($query, $scope);
+                }
+
+                return (int) $query->forceDelete();
+            });
 
             if ($total === 0) {
                 return back()->with('message', __('admin.articles.trash.message.empty_already'));
@@ -410,6 +443,7 @@ class ArticleController extends Controller
      */
     public function restore(Request $request, int $articleId): RedirectResponse
     {
+        $this->assertArticlesInProjectScope($request, [$articleId], trashed: true);
         $adminId = $this->authenticatedAdminId($request);
         DB::transaction(function () use ($articleId, $adminId): void {
             $article = Article::onlyTrashed()
@@ -439,8 +473,9 @@ class ArticleController extends Controller
     /**
      * 永久删除单篇已删除文章。
      */
-    public function forceDelete(int $articleId): RedirectResponse
+    public function forceDelete(Request $request, int $articleId): RedirectResponse
     {
+        $this->assertArticlesInProjectScope($request, [$articleId], trashed: true);
         try {
             DB::transaction(function () use ($articleId): void {
                 $article = Article::onlyTrashed()
@@ -486,11 +521,12 @@ class ArticleController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $payload = $this->validateArticleForm($request, false);
+        $targetProjectId = $this->resolveProjectIdForCreation($request);
         $article = null;
 
         try {
             $adminId = $this->authenticatedAdminId($request);
-            $gateRejection = DB::transaction(function () use (&$article, $payload, $adminId): ArticleRiskGateException|ArticleAiQualityGateException|null {
+            $gateRejection = DB::transaction(function () use (&$article, $payload, $adminId, $targetProjectId): ArticleRiskGateException|ArticleAiQualityGateException|null {
                 $sourceTitle = null;
                 if ((int) ($payload['source_title_id'] ?? 0) > 0) {
                     $candidate = Title::query()
@@ -503,6 +539,7 @@ class ArticleController extends Controller
                 }
 
                 $article = Article::query()->create([
+                    'project_id' => $targetProjectId,
                     'title' => $payload['title'],
                     'slug' => ArticleWorkflow::generateUniqueSlug($payload['title']),
                     'content' => $payload['content'],
@@ -560,6 +597,7 @@ class ArticleController extends Controller
      */
     public function edit(Request $request, int $articleId): View|RedirectResponse
     {
+        $this->assertArticlesInProjectScope($request, [$articleId]);
         $article = Article::query()
             ->with([
                 'task',
@@ -634,6 +672,7 @@ class ArticleController extends Controller
      */
     public function recheckRisk(Request $request, int $articleId): RedirectResponse
     {
+        $this->assertArticlesInProjectScope($request, [$articleId]);
         $adminId = $this->authenticatedAdminId($request);
         $hasRiskAlert = DB::transaction(function () use ($articleId, $adminId): bool {
             $taskId = Article::query()->whereKey($articleId)->value('task_id');
@@ -663,6 +702,7 @@ class ArticleController extends Controller
      */
     public function recheckAiQuality(Request $request, int $articleId): RedirectResponse
     {
+        $this->assertArticlesInProjectScope($request, [$articleId]);
         $article = Article::query()->with('task')->whereKey($articleId)->firstOrFail();
 
         try {
@@ -688,8 +728,9 @@ class ArticleController extends Controller
     /**
      * 返回当前文章最新 AI 质检的真实执行进度。
      */
-    public function aiQualityStatus(int $articleId): JsonResponse
+    public function aiQualityStatus(Request $request, int $articleId): JsonResponse
     {
+        $this->assertArticlesInProjectScope($request, [$articleId]);
         $article = Article::query()
             ->with('latestAiQualityCheck')
             ->whereKey($articleId)
@@ -703,8 +744,9 @@ class ArticleController extends Controller
             ->header('Cache-Control', 'no-cache, private, no-store, max-age=0, must-revalidate');
     }
 
-    public function retryAiQualityWorkflow(int $articleId): RedirectResponse
+    public function retryAiQualityWorkflow(Request $request, int $articleId): RedirectResponse
     {
+        $this->assertArticlesInProjectScope($request, [$articleId]);
         $article = Article::query()->with('latestAiQualityCheck')->whereKey($articleId)->firstOrFail();
         $check = $article->latestAiQualityCheck;
         if (! $check || ! $this->articleAiQualityInspectionService->retryCompletedWorkflow($check)) {
@@ -732,6 +774,7 @@ class ArticleController extends Controller
      */
     public function overrideAiQuality(Request $request, int $articleId): RedirectResponse
     {
+        $this->assertArticlesInProjectScope($request, [$articleId]);
         $validated = $request->validate([
             'ai_quality_override_reason' => ['required', 'string', 'min:4', 'max:1000'],
         ]);
@@ -766,6 +809,7 @@ class ArticleController extends Controller
      */
     public function update(Request $request, int $articleId): RedirectResponse
     {
+        $this->assertArticlesInProjectScope($request, [$articleId]);
         $runAiQualityAfterSave = $request->boolean('run_ai_quality_after_save');
         $article = Article::query()->whereKey($articleId)->firstOrFail();
         $payload = $this->validateArticleForm($request, true, (bool) $article->is_ai_generated);
@@ -1062,11 +1106,15 @@ class ArticleController extends Controller
      *     trashed: bool
      * }  $filters
      */
-    private function queryArticles(array $filters): LengthAwarePaginator
+    private function queryArticles(array $filters, ?ProjectScope $projectScope = null): LengthAwarePaginator
     {
         $query = ($filters['trashed'] ?? false)
             ? Article::onlyTrashed()
             : Article::query();
+
+        if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
+            app(ProjectScopedQueryService::class)->applyArticlesScope($query, $projectScope);
+        }
 
         $query->with([
             'task',
@@ -1181,9 +1229,15 @@ class ArticleController extends Controller
     /**
      * @return array{total: int, published: int, draft: int, pending_review: int, observed: int, today: int}
      */
-    private function loadStats(): array
+    private function loadStats(?ProjectScope $projectScope = null, bool $publishedOnly = false): array
     {
         $baseQuery = Article::query();
+        if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
+            app(ProjectScopedQueryService::class)->applyArticlesScope($baseQuery, $projectScope);
+        }
+        if ($publishedOnly) {
+            $baseQuery->where('status', 'published');
+        }
 
         return [
             'total' => (clone $baseQuery)->count(),
@@ -1198,23 +1252,36 @@ class ArticleController extends Controller
     /**
      * @return array{trashed_total: int}
      */
-    private function loadTrashStats(): array
+    private function loadTrashStats(?ProjectScope $projectScope = null): array
     {
+        $query = Article::onlyTrashed();
+        if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
+            app(ProjectScopedQueryService::class)->applyArticlesScope($query, $projectScope);
+        }
+
         return [
-            'trashed_total' => Article::onlyTrashed()->count(),
+            'trashed_total' => $query->count(),
         ];
     }
 
     /**
      * @return array<int, array{id: int, name: string, domain: string, status: string}>
      */
-    private function loadDistributionChannelOptions(): array
+    private function loadDistributionChannelOptions(?ProjectScope $projectScope = null): array
     {
         try {
-            return DistributionChannel::query()
+            $query = DistributionChannel::query()
                 ->select(['id', 'name', 'domain', 'status'])
                 ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
-                ->orderBy('name')
+                ->orderBy('name');
+            if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
+                if ($projectScope->distributionChannelIds === []) {
+                    return [];
+                }
+                $query->whereIn('id', $projectScope->distributionChannelIds);
+            }
+
+            return $query
                 ->get()
                 ->map(fn (DistributionChannel $channel): array => [
                     'id' => (int) $channel->id,
@@ -1254,12 +1321,17 @@ class ArticleController extends Controller
     /**
      * @return array<int, array{id: int, name: string}>
      */
-    private function loadTaskOptions(): array
+    private function loadTaskOptions(?ProjectScope $projectScope = null): array
     {
         try {
-            return Task::query()
+            $query = Task::query()
                 ->select(['id', 'name'])
-                ->orderBy('name')
+                ->orderBy('name');
+            if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
+                app(ProjectScopedQueryService::class)->applyTasksScope($query, $projectScope);
+            }
+
+            return $query
                 ->get()
                 ->map(fn (Task $task): array => [
                     'id' => (int) $task->id,
@@ -1269,6 +1341,72 @@ class ArticleController extends Controller
         } catch (QueryException) {
             return [];
         }
+    }
+
+    /**
+     * @param  list<int>  $articleIds
+     */
+    private function assertArticlesInProjectScope(Request $request, array $articleIds, bool $trashed = false): void
+    {
+        $admin = $request->user('admin');
+        if (! $admin instanceof Admin || ! $admin->usesAssignedProjectScope()) {
+            return;
+        }
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', $articleIds), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return;
+        }
+
+        $scope = app(ProjectContextResolver::class)->fullAuthorizedScope($admin);
+        $baseQuery = $trashed ? Article::onlyTrashed() : Article::query();
+        $existingIds = (clone $baseQuery)->whereIn('id', $ids)->pluck('id')->all();
+        if ($existingIds === []) {
+            return;
+        }
+
+        $scopedQuery = $trashed ? Article::onlyTrashed() : Article::query();
+        app(ProjectScopedQueryService::class)->applyArticlesScope($scopedQuery, $scope);
+        $allowedCount = $scopedQuery->whereIn('id', $existingIds)->count();
+
+        abort_if($allowedCount !== count($existingIds), 403, 'Forbidden');
+    }
+
+    private function resolveProjectIdForCreation(Request $request): ?int
+    {
+        $admin = $request->user('admin');
+        if (! $admin instanceof Admin) {
+            return null;
+        }
+
+        $resolver = app(ProjectContextResolver::class);
+        if (! $resolver->tablesReady()) {
+            return null;
+        }
+
+        $requestedProjectId = (int) $request->input('project_id', 0);
+        if ($requestedProjectId > 0) {
+            abort_unless($resolver->canAccessProject($admin, $requestedProjectId), 403, 'Forbidden');
+
+            return $requestedProjectId;
+        }
+
+        $scope = $resolver->resolveScope($admin, $request, rememberInSession: false);
+        if ($admin->usesAssignedProjectScope()) {
+            abort_if($scope->isEmpty, 403, 'Forbidden');
+        }
+
+        if ($scope->selectedProject instanceof Project) {
+            return (int) $scope->selectedProject->id;
+        }
+
+        if ($scope->projectIds !== []) {
+            return (int) $scope->projectIds[0];
+        }
+
+        $defaultId = Project::query()->where('is_default', true)->value('id');
+
+        return $defaultId ? (int) $defaultId : null;
     }
 
     /**

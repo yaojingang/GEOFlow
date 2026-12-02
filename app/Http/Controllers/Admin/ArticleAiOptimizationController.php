@@ -6,10 +6,12 @@ use App\Exceptions\AiModelAccessException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ArticleAiOptimizationActionRequest;
 use App\Http\Requests\Admin\StartArticleAiOptimizationRequest;
+use App\Models\Admin;
 use App\Models\AiModel;
 use App\Models\Article;
 use App\Models\ArticleAiOptimizationRun;
 use App\Services\Admin\AdminAiModelAccessResolver;
+use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\GeoFlow\ArticleAiOptimizationCoordinator;
 use App\Services\GeoFlow\ArticleAiOptimizationException;
 use Illuminate\Http\JsonResponse;
@@ -25,6 +27,7 @@ class ArticleAiOptimizationController extends Controller
 
     public function store(StartArticleAiOptimizationRequest $request, int $articleId): JsonResponse
     {
+        $this->assertArticleAccessible($request, $articleId);
         $article = Article::query()->with('task.aiModel')->whereKey($articleId)->firstOrFail();
         $model = $request->integer('optimization_model_id') > 0
             ? AiModel::query()->find($request->integer('optimization_model_id'))
@@ -61,6 +64,7 @@ class ArticleAiOptimizationController extends Controller
 
     public function candidate(Request $request, int $articleId, int $runId): JsonResponse
     {
+        $this->assertArticleAccessible($request, $articleId);
         $this->ownedRun($articleId, $runId);
 
         try {
@@ -72,6 +76,7 @@ class ArticleAiOptimizationController extends Controller
 
     public function apply(ArticleAiOptimizationActionRequest $request, int $articleId, int $runId): JsonResponse
     {
+        $this->assertArticleAccessible($request, $articleId);
         $this->ownedRun($articleId, $runId);
 
         try {
@@ -89,6 +94,7 @@ class ArticleAiOptimizationController extends Controller
 
     public function cancel(ArticleAiOptimizationActionRequest $request, int $articleId, int $runId): JsonResponse
     {
+        $this->assertArticleAccessible($request, $articleId);
         $this->ownedRun($articleId, $runId);
 
         try {
@@ -105,6 +111,7 @@ class ArticleAiOptimizationController extends Controller
 
     public function rollback(ArticleAiOptimizationActionRequest $request, int $articleId, int $runId): JsonResponse
     {
+        $this->assertArticleAccessible($request, $articleId);
         $this->ownedRun($articleId, $runId);
 
         try {
@@ -113,6 +120,14 @@ class ArticleAiOptimizationController extends Controller
             return response()->json(['data' => $this->coordinator->statusForArticle($articleId)]);
         } catch (ArticleAiOptimizationException $exception) {
             return $this->failure($exception);
+        }
+    }
+
+    private function assertArticleAccessible(Request $request, int $articleId): void
+    {
+        $admin = $request->user('admin');
+        if ($admin instanceof Admin) {
+            app(ProjectScopedQueryService::class)->assertArticlesAccessible($admin, [$articleId]);
         }
     }
 

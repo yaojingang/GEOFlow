@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Data\Admin\ProjectScope;
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use App\Models\LeadForm;
 use App\Models\LeadSubmission;
+use App\Services\Admin\ProjectContextResolver;
+use App\Services\Admin\ProjectScopedQueryService;
 use App\Support\AdminWeb;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -17,49 +21,71 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LeadController extends Controller
 {
+    public function __construct(
+        private readonly ProjectContextResolver $projectContext,
+        private readonly ProjectScopedQueryService $projectScoped,
+    ) {}
+
     public function index(Request $request): View
     {
-        $query = $this->filteredQuery($request);
+        /** @var Admin $admin */
+        $admin = $request->user('admin');
+        $projectScope = $this->projectContext->resolveScope($admin, $request);
+        $query = $this->filteredQuery($request, $projectScope);
         $submissions = (clone $query)
             ->with(['form:id,name,slug', 'handler:id,username'])
             ->orderByDesc('created_at')
             ->paginate(20)
             ->withQueryString();
 
+        $statsBase = LeadSubmission::query();
+        $this->projectScoped->applyLeadsScope($statsBase, $projectScope);
+
         return view('admin.leads.index', [
             'pageTitle' => __('admin.leads.page_title'),
             'activeMenu' => 'analytics',
             'adminSiteName' => AdminWeb::siteName(),
+            'projectScope' => $projectScope,
+            'canExportLeads' => $projectScope->canExportLeads,
+            'canManageLeads' => $admin->hasPermission('leads.manage'),
             'submissions' => $submissions,
             'forms' => LeadForm::query()->orderBy('name')->get(['id', 'name']),
-            'filters' => $request->only(['status', 'form_id', 'date_from', 'date_to', 'search']),
+            'filters' => $request->only(['status', 'form_id', 'date_from', 'date_to', 'search', 'project_id']),
             'stats' => [
-                'total' => LeadSubmission::query()->count(),
-                'new' => LeadSubmission::query()->where('status', LeadSubmission::STATUS_NEW)->count(),
-                'pending' => LeadSubmission::query()->whereIn('status', [LeadSubmission::STATUS_NEW, LeadSubmission::STATUS_CONTACTED])->count(),
-                'converted' => LeadSubmission::query()->where('status', LeadSubmission::STATUS_CONVERTED)->count(),
+                'total' => (clone $statsBase)->count(),
+                'new' => (clone $statsBase)->where('status', LeadSubmission::STATUS_NEW)->count(),
+                'pending' => (clone $statsBase)->whereIn('status', [LeadSubmission::STATUS_NEW, LeadSubmission::STATUS_CONTACTED])->count(),
+                'converted' => (clone $statsBase)->where('status', LeadSubmission::STATUS_CONVERTED)->count(),
             ],
         ]);
     }
 
-    public function show(int $submissionId): View
+    public function show(Request $request, int $submissionId): View
     {
+        /** @var Admin $admin */
+        $admin = $request->user('admin');
         $submission = LeadSubmission::query()
             ->with(['form:id,name,slug,fields', 'handler:id,username'])
             ->whereKey($submissionId)
             ->firstOrFail();
+
+        $this->assertLeadAccessible($admin, $request, $submission);
 
         return view('admin.leads.show', [
             'pageTitle' => __('admin.leads.detail_title'),
             'activeMenu' => 'analytics',
             'adminSiteName' => AdminWeb::siteName(),
             'submission' => $submission,
+            'canManageLeads' => $admin->hasPermission('leads.manage'),
         ]);
     }
 
     public function update(int $submissionId, Request $request): RedirectResponse
     {
+        /** @var Admin $admin */
+        $admin = $request->user('admin');
         $submission = LeadSubmission::query()->whereKey($submissionId)->firstOrFail();
+        $this->assertLeadAccessible($admin, $request, $submission);
         $payload = $request->validate([
             'status' => ['required', Rule::in(LeadSubmission::STATUSES)],
             'note' => ['nullable', 'string', 'max:5000'],
@@ -77,8 +103,12 @@ class LeadController extends Controller
 
     public function export(Request $request): StreamedResponse
     {
+        /** @var Admin $admin */
+        $admin = $request->user('admin');
+        $projectScope = $this->projectContext->resolveExportableLeadsScope($admin, $request);
+
         $filename = 'geoflow-leads-'.now()->format('Ymd-His').'.csv';
-        $query = $this->filteredQuery($request);
+        $query = $this->filteredQuery($request, $projectScope);
 
         return response()->streamDownload(function () use ($query): void {
             $handle = fopen('php://output', 'w');
@@ -124,9 +154,12 @@ class LeadController extends Controller
     /**
      * @return Builder<LeadSubmission>
      */
-    private function filteredQuery(Request $request): Builder
+    private function filteredQuery(Request $request, ?ProjectScope $projectScope = null): Builder
     {
         $query = LeadSubmission::query();
+        if ($projectScope instanceof ProjectScope) {
+            $this->projectScoped->applyLeadsScope($query, $projectScope);
+        }
 
         $status = trim((string) $request->query('status', ''));
         if (in_array($status, LeadSubmission::STATUSES, true)) {
@@ -194,5 +227,19 @@ class LeadController extends Controller
             'sqlsrv' => 'LOWER(CAST(payload AS NVARCHAR(MAX)))',
             default => 'LOWER(CAST(payload AS TEXT))',
         };
+    }
+
+    private function assertLeadAccessible(Admin $admin, Request $request, LeadSubmission $submission): void
+    {
+        if (! $admin->usesAssignedProjectScope()) {
+            return;
+        }
+
+        $scope = $request->query->has('project_id')
+            ? $this->projectContext->resolveScope($admin, $request, rememberInSession: false)
+            : $this->projectContext->fullAuthorizedScope($admin);
+        $allowed = LeadSubmission::query()->whereKey($submission->getKey());
+        $this->projectScoped->applyLeadsScope($allowed, $scope);
+        abort_unless($allowed->exists(), 403);
     }
 }
