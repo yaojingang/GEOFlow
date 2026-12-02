@@ -18,6 +18,10 @@ return [
     'theme_package_inspection' => 'テーマパッケージを確認',
     'theme_package_preview' => 'テーマをプレビュー',
 
+    'projects' => 'プロジェクト管理',
+    'project_create' => 'プロジェクト作成',
+    'project_detail' => 'プロジェクト詳細',
+    'project_edit' => 'プロジェクト編集',
     'ai_workspace' => 'AI ワークスペース',
     'operations_dashboard' => '運用ダッシュボード',
     'analytics' => 'データセンター',
@@ -122,5 +126,11 @@ return [
     'admin_user_edit' => '管理者編集',
     'activity_logs' => '操作ログ',
     'api_tokens' => 'API トークン',
+    'city_subsites' => '都市サブサイト',
+    'city_subsite_settings' => '都市サブサイト設定',
+    'city_subsite_detail' => '都市サブサイト詳細',
+    'subsite_contents' => 'サブサイトコンテンツ',
+    'subsite_content_edit' => 'サブサイト記事編集',
+    'subsite_intro_edit' => '都市紹介編集',
     'not_found' => 'ページが見つかりません',
 ];

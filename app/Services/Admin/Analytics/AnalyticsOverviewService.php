@@ -17,6 +17,7 @@ use App\Models\TaskRun;
 use App\Models\Title;
 use App\Models\TitleLibrary;
 use App\Models\UrlImportJob;
+use App\Services\Admin\ProjectScopedQueryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -497,6 +498,9 @@ class AnalyticsOverviewService
         if ($filter->articleId !== null) {
             $query->where('articles.id', $filter->articleId);
         }
+        if ($filter->projectScope !== null) {
+            app(ProjectScopedQueryService::class)->applyArticlesScope($query, $filter->projectScope, 'articles');
+        }
 
         return $query;
     }
@@ -537,6 +541,9 @@ class AnalyticsOverviewService
         if ($filter->taskId !== null) {
             $query->where('task_id', $filter->taskId);
         }
+        if ($filter->projectScope !== null && $filter->projectScope->shouldFilterQueries()) {
+            $query->whereHas('task', static fn (Builder $taskQuery) => app(ProjectScopedQueryService::class)->applyTasksScope($taskQuery, $filter->projectScope));
+        }
 
         return $query;
     }
@@ -550,6 +557,9 @@ class AnalyticsOverviewService
 
         if ($filter->channelId !== null) {
             $query->where('distribution_channel_id', $filter->channelId);
+        }
+        if ($filter->projectScope !== null) {
+            app(ProjectScopedQueryService::class)->applyDistributionsScope($query, $filter->projectScope, 'article_distributions');
         }
 
         if ($filter->articleId !== null) {
@@ -636,6 +646,9 @@ class AnalyticsOverviewService
         }
         if ($filter->categoryId !== null) {
             $query->where('a.category_id', $filter->categoryId);
+        }
+        if ($filter->projectScope !== null) {
+            app(ProjectScopedQueryService::class)->applyViewLogsScope($query, $filter->projectScope, 'view_logs');
         }
 
         return $query;

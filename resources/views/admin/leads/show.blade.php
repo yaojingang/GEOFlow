@@ -60,26 +60,28 @@
                     </div>
                 </dl>
 
-                <form method="POST" action="{{ route('admin.leads.update', ['submissionId' => $submission->id]) }}" class="mt-6 space-y-4 border-t border-gray-200 pt-6">
-                    @csrf
-                    @method('PUT')
-                    <div>
-                        <label class="mb-2 block text-sm font-medium text-gray-700">{{ __('admin.leads.field.status') }}</label>
-                        <select name="status" class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                            @foreach (\App\Models\LeadSubmission::STATUSES as $status)
-                                <option value="{{ $status }}" @selected(old('status', $submission->status) === $status)>{{ __('admin.leads.status.'.$status) }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div>
-                        <label class="mb-2 block text-sm font-medium text-gray-700">{{ __('admin.leads.field.note') }}</label>
-                        <textarea name="note" rows="6" class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">{{ old('note', $submission->note ?? '') }}</textarea>
-                    </div>
-                    <button type="submit" class="inline-flex w-full items-center justify-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
-                        <i data-lucide="save" class="mr-2 h-4 w-4"></i>
-                        {{ __('admin.leads.save_button') }}
-                    </button>
-                </form>
+                @if ($canManageLeads ?? true)
+                    <form method="POST" action="{{ route('admin.leads.update', ['submissionId' => $submission->id]) }}" class="mt-6 space-y-4 border-t border-gray-200 pt-6">
+                        @csrf
+                        @method('PUT')
+                        <div>
+                            <label class="mb-2 block text-sm font-medium text-gray-700">{{ __('admin.leads.field.status') }}</label>
+                            <select name="status" class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                                @foreach (\App\Models\LeadSubmission::STATUSES as $status)
+                                    <option value="{{ $status }}" @selected(old('status', $submission->status) === $status)>{{ __('admin.leads.status.'.$status) }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label class="mb-2 block text-sm font-medium text-gray-700">{{ __('admin.leads.field.note') }}</label>
+                            <textarea name="note" rows="6" class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">{{ old('note', $submission->note ?? '') }}</textarea>
+                        </div>
+                        <button type="submit" class="inline-flex w-full items-center justify-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                            <i data-lucide="save" class="mr-2 h-4 w-4"></i>
+                            {{ __('admin.leads.save_button') }}
+                        </button>
+                    </form>
+                @endif
             </section>
         </div>
     </div>

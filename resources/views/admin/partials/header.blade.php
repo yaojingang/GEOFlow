@@ -2,7 +2,8 @@
     $currentAdmin = auth('admin')->user();
     $adminBrandName = $adminBrandName ?? \App\Support\AdminWeb::siteName();
     $isSuperAdmin = $currentAdmin && method_exists($currentAdmin, 'canManageProtectedWorkflows') && $currentAdmin->canManageProtectedWorkflows();
-    $adminRoleLabel = $isSuperAdmin ? __('admin.header.super_admin') : __('admin.header.admin');
+    $adminRoleLabel = $currentAdmin instanceof \App\Models\Admin ? $currentAdmin->roleLabel() : __('admin.header.admin');
+    $authz = app(\App\Services\Admin\AdminAuthorizationService::class);
     $updateNotification = is_array($adminUpdateNotificationPayload ?? null) ? $adminUpdateNotificationPayload : [];
     $updateState = is_array($updateNotification['state'] ?? null) ? $updateNotification['state'] : [];
     $updateLinks = is_array($updateNotification['links'] ?? null) ? $updateNotification['links'] : [];
@@ -17,24 +18,30 @@
     $notificationUpdateCenterUrl = $isUpdateCenterEnabled && $isSuperAdmin ? \App\Support\AdminWeb::routePath('admin.system-updates.index') : '';
     $notificationStatus = (string) ($updateState['status'] ?? 'disabled');
     $menu = [
-        'dashboard' => ['route' => 'admin.dashboard', 'name' => __('admin.nav.dashboard')],
-        'analytics' => ['route' => 'admin.analytics', 'name' => __('admin.nav.analytics')],
-        'tasks' => ['route' => 'admin.tasks.index', 'name' => __('admin.nav.tasks')],
-        'distribution' => ['route' => 'admin.distribution.index', 'name' => __('admin.nav.distribution')],
-        'link_pool' => ['route' => 'admin.link-pool.overview', 'name' => __('admin.nav.link_pool')],
-        'articles' => ['route' => 'admin.articles.index', 'name' => __('admin.nav.articles')],
-        'materials' => ['route' => 'admin.materials.index', 'name' => __('admin.nav.materials')],
-        'ai_config' => ['route' => 'admin.ai.configurator', 'name' => __('admin.nav.ai_config')],
-        'site_settings' => ['route' => 'admin.site-settings.index', 'name' => __('admin.nav.site_settings')],
+        'dashboard' => ['route' => 'admin.dashboard', 'name' => __('admin.nav.dashboard'), 'permission' => 'dashboard.view'],
+        'projects' => ['route' => 'admin.projects.index', 'name' => __('admin.nav.projects'), 'permission' => 'projects.view'],
+        'analytics' => ['route' => 'admin.analytics', 'name' => __('admin.nav.analytics'), 'permission' => 'analytics.view'],
+        'tasks' => ['route' => 'admin.tasks.index', 'name' => __('admin.nav.tasks'), 'permission' => 'tasks.view'],
+        'distribution' => ['route' => 'admin.distribution.index', 'name' => __('admin.nav.distribution'), 'permission' => 'distribution.manage'],
+        'link_pool' => ['route' => 'admin.link-pool.overview', 'name' => __('admin.nav.link_pool'), 'permission' => 'link_pool.view'],
+        'articles' => ['route' => 'admin.articles.index', 'name' => __('admin.nav.articles'), 'permission' => 'articles.view'],
+        'materials' => ['route' => 'admin.materials.index', 'name' => __('admin.nav.materials'), 'permission' => 'materials.view'],
+        'ai_config' => ['route' => 'admin.ai.configurator', 'name' => __('admin.nav.ai_config'), 'permission' => 'ai_config.manage'],
+        'site_settings' => ['route' => 'admin.site-settings.index', 'name' => __('admin.nav.site_settings'), 'permission' => 'site_settings.manage'],
+        'admin_users' => ['route' => 'admin.admin-users.index', 'name' => __('admin.nav.admin_users'), 'permission' => 'admin_users.manage'],
     ];
-    if (!$isSuperAdmin) {
-        unset($menu['distribution']);
-    }
     if ($isSuperAdmin) {
         unset($menu['link_pool']);
-        $menu['admin_users'] = ['route' => 'admin.admin-users.index', 'name' => __('admin.nav.admin_users')];
     }
+    $menu = array_filter(
+        $menu,
+        static fn (array $item): bool => $authz->allows($currentAdmin, $item['permission']),
+    );
     $subMap = [
+        'admin.projects.index' => 'projects',
+        'admin.projects.create' => 'projects',
+        'admin.projects.show' => 'projects',
+        'admin.projects.edit' => 'projects',
         'admin.analytics' => 'analytics',
         'admin.analytics.content' => 'analytics',
         'admin.analytics.traffic' => 'analytics',
@@ -65,8 +72,14 @@
         'admin.distribution.pause' => 'distribution',
         'admin.distribution.activate' => 'distribution',
         'admin.distribution.rotate-secret' => 'distribution',
+        'admin.distribution.city-subsites.index' => 'distribution',
+        'admin.distribution.city-subsites.settings' => 'distribution',
+        'admin.distribution.city-subsites.show' => 'distribution',
         'admin.articles.create' => 'articles',
         'admin.articles.edit' => 'articles',
+        'admin.subsite-contents.index' => 'articles',
+        'admin.subsite-contents.articles.edit' => 'articles',
+        'admin.subsite-contents.intros.edit' => 'articles',
         'admin.manual-publications.index' => 'articles',
         'admin.manual-publications.create' => 'articles',
         'admin.manual-publications.show' => 'articles',
@@ -136,7 +149,7 @@
 <nav class="bg-white shadow-sm border-b">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex h-16 items-center gap-3 lg:gap-4 min-w-0">
-            <a href="{{ route('admin.dashboard') }}" class="shrink-0 text-lg sm:text-xl font-semibold text-gray-900">{{ $adminBrandName }}</a>
+            <a href="{{ route($currentAdmin instanceof \App\Models\Admin ? $currentAdmin->homeRoute() : 'admin.dashboard') }}" class="shrink-0 text-lg sm:text-xl font-semibold text-gray-900">{{ $adminBrandName }}</a>
             <nav class="hidden md:flex flex-1 min-w-0 items-center">
                 <div class="flex w-full min-w-0 items-center gap-3 lg:gap-5 overflow-x-auto overscroll-x-contain py-2 -my-2 [scrollbar-width:thin]">
                     @foreach ($menu as $key => $item)
@@ -148,6 +161,7 @@
                 </div>
             </nav>
             <div class="flex shrink-0 items-center gap-2 sm:gap-3 ml-auto">
+                <x-admin.project-switcher :project-scope="$projectScope ?? null" variant="legacy" />
                 <button type="button" data-pwa-install hidden aria-label="{{ __('admin.ui_v3.install_workbench_label') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 transition-[background-color,color,transform] duration-150 hover:bg-gray-50 active:scale-96 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
                     <i data-lucide="app-window" class="h-4 w-4"></i><span class="hidden lg:inline">{{ __('admin.ui_v3.install_workbench') }}</span>
                 </button>
@@ -242,14 +256,16 @@
                             <div class="text-sm text-gray-700">{{ __('admin.header.welcome', ['name' => $currentAdmin->username ?? '']) }}</div>
                             <div class="text-xs text-gray-400">{{ $adminRoleLabel }}</div>
                         </div>
-                        <a href="{{ route('admin.dashboard') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                        <a href="{{ route($currentAdmin instanceof \App\Models\Admin ? $currentAdmin->homeRoute() : 'admin.dashboard') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                             <i data-lucide="home" class="w-4 h-4 inline mr-2"></i>
                             {{ __('admin.nav.back_home') }}
                         </a>
-                        <a href="{{ route('admin.site-settings.index') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
-                            <i data-lucide="settings" class="w-4 h-4 inline mr-2"></i>
-                            {{ __('admin.nav.system_settings') }}
-                        </a>
+                        @if ($authz->allows($currentAdmin, 'site_settings.manage'))
+                            <a href="{{ route('admin.site-settings.index') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                                <i data-lucide="settings" class="w-4 h-4 inline mr-2"></i>
+                                {{ __('admin.nav.system_settings') }}
+                            </a>
+                        @endif
                         @if ($isSuperAdmin)
                             <a href="{{ route('admin.admin-users.index') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                                 <i data-lucide="users" class="w-4 h-4 inline mr-2"></i>

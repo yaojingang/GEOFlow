@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Enums\AdminRole;
 use App\Models\Admin;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -20,6 +21,9 @@ final class StoreAdminUserRequest extends FormRequest
     /** @return array<string, list<mixed>> */
     public function rules(): array
     {
+        $role = (string) $this->input('role', AdminRole::Admin->value);
+        $isClient = $role === AdminRole::Client->value;
+
         return [
             'username' => [
                 'required',
@@ -29,9 +33,15 @@ final class StoreAdminUserRequest extends FormRequest
             ],
             'display_name' => ['nullable', 'string', 'max:100'],
             'email' => ['nullable', 'email', 'max:191'],
+            'role' => ['required', Rule::in(AdminRole::assignableValues())],
+            'project_scope_mode' => ['required', Rule::in(['all', 'assigned'])],
+            'project_ids' => ['nullable', 'array'],
+            'project_ids.*' => ['integer', 'min:1'],
             'password' => ['required', 'string', 'min:8', 'same:confirm_password'],
             'confirm_password' => ['required', 'string', 'min:8'],
-            'ai_config_mode' => ['required', Rule::in(['independent', 'shared_current_super'])],
+            'ai_config_mode' => $isClient
+                ? ['required', Rule::in(['none', 'independent'])]
+                : ['required', Rule::in(['independent', 'shared_current_super'])],
             'shared_ai_config_owner_id' => ['prohibited'],
             'ai_config_owner_id' => ['prohibited'],
             'provider_admin_id' => ['prohibited'],
@@ -45,6 +55,10 @@ final class StoreAdminUserRequest extends FormRequest
             'username.required' => __('admin.admin_users.error.username_required'),
             'username.regex' => __('admin.admin_users.error.username_invalid'),
             'username.unique' => __('admin.admin_users.error.username_exists'),
+            'role.required' => __('admin.admin_users.error.role_invalid'),
+            'role.in' => __('admin.admin_users.error.role_invalid'),
+            'project_scope_mode.required' => __('admin.admin_users.error.project_scope_invalid'),
+            'project_scope_mode.in' => __('admin.admin_users.error.project_scope_invalid'),
             'password.required' => __('admin.admin_users.error.password_required'),
             'confirm_password.required' => __('admin.admin_users.error.password_required'),
             'password.same' => __('admin.admin_users.error.password_mismatch'),
@@ -67,14 +81,27 @@ final class StoreAdminUserRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $normalized = [];
-        foreach (['username', 'display_name', 'email'] as $field) {
+        foreach (['username', 'display_name', 'email', 'role', 'project_scope_mode'] as $field) {
             $value = $this->input($field);
             if (is_string($value)) {
                 $normalized[$field] = trim($value);
             }
         }
 
-        if (! $this->exists('ai_config_mode')) {
+        if (! $this->exists('role') || ($normalized['role'] ?? '') === '') {
+            $normalized['role'] = AdminRole::Admin->value;
+        }
+
+        $resolvedRole = is_string($normalized['role'] ?? null) ? $normalized['role'] : AdminRole::Admin->value;
+        if (in_array($resolvedRole, [AdminRole::Staff->value, AdminRole::Client->value], true)) {
+            $normalized['project_scope_mode'] = 'assigned';
+        } elseif (! $this->exists('project_scope_mode') || ($normalized['project_scope_mode'] ?? '') === '') {
+            $normalized['project_scope_mode'] = 'all';
+        }
+
+        if ($resolvedRole === AdminRole::Client->value) {
+            $normalized['ai_config_mode'] = 'none';
+        } elseif (! $this->exists('ai_config_mode')) {
             $normalized['ai_config_mode'] = 'independent';
         }
 

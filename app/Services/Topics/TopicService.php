@@ -3,6 +3,7 @@
 namespace App\Services\Topics;
 
 use App\Models\Article;
+use App\Models\CitySubsite;
 use App\Models\HostedSiteProfile;
 use App\Models\Topic;
 use App\Models\TopicBuildRun;
@@ -482,9 +483,15 @@ final class TopicService
         if ($siteKey === 'primary') {
             return;
         }
-        if (preg_match('/^hosted:([1-9][0-9]*)$/D', $siteKey, $matches) !== 1 || ! HostedSiteProfile::query()->whereKey((int) $matches[1])->exists()) {
-            throw ValidationException::withMessages(['site_key' => '请选择主站或有效的托管站点。']);
+        if (preg_match('/^hosted:([1-9][0-9]*)$/D', $siteKey, $matches) === 1
+            && HostedSiteProfile::query()->whereKey((int) $matches[1])->exists()) {
+            return;
         }
+        if (preg_match('/^city:([1-9][0-9]*)$/D', $siteKey, $matches) === 1
+            && CitySubsite::query()->whereKey((int) $matches[1])->exists()) {
+            return;
+        }
+        throw ValidationException::withMessages(['site_key' => '请选择主站、有效的托管站点或城市分站。']);
     }
 
     private function assertTitleAvailable(string $siteKey, array $draft, ?int $exceptId = null): void

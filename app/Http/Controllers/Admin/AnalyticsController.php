@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use App\Services\Admin\Analytics\GrowthOverviewService;
+use App\Services\Admin\ProjectContextResolver;
 use App\Support\AdminWeb;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,7 +31,10 @@ class AnalyticsController extends Controller
         'article_id',
     ];
 
-    public function __construct(private readonly GrowthOverviewService $overview) {}
+    public function __construct(
+        private readonly GrowthOverviewService $overview,
+        private readonly ProjectContextResolver $projectContext,
+    ) {}
 
     public function index(Request $request): View|RedirectResponse
     {
@@ -49,7 +54,10 @@ class AnalyticsController extends Controller
             return redirect()->route('admin.analytics.content', $request->query());
         }
 
-        $canManageProtectedWorkflows = auth('admin')->user()?->canManageProtectedWorkflows() === true;
+        /** @var Admin $admin */
+        $admin = $request->user('admin');
+        $canManageProtectedWorkflows = $admin->canManageProtectedWorkflows();
+        $projectScope = $this->projectContext->resolveScope($admin, $request);
 
         return view('admin.analytics.index', [
             'pageTitle' => __('admin.analytics.page_title'),
@@ -57,7 +65,8 @@ class AnalyticsController extends Controller
             'analyticsPage' => 'overview',
             'adminSiteName' => AdminWeb::siteName(),
             'canManageProtectedWorkflows' => $canManageProtectedWorkflows,
-            'overview' => $this->overview->snapshot($canManageProtectedWorkflows),
+            'projectScope' => $projectScope,
+            'overview' => $this->overview->snapshot($canManageProtectedWorkflows, $projectScope, $admin->isClient()),
         ]);
     }
 }

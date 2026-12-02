@@ -6,9 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\CategorySlugHistory;
+use App\Models\CitySubsite;
+use App\Models\CitySubsiteArticle;
+use App\Services\CitySubsites\CityTemplateVariableRenderer;
 use App\Services\Site\SiteScopedArticleQuery;
 use App\Services\Site\SiteUrlGenerator;
 use App\Support\Site\ArticleHtmlPresenter;
+use App\Support\Site\CurrentSite;
 use App\Support\Site\SiteSettingsBag;
 use App\Support\Site\SiteThemeViewResolver;
 use Illuminate\Http\RedirectResponse;
@@ -25,6 +29,7 @@ class CategoryController extends Controller
     public function __construct(
         private readonly SiteScopedArticleQuery $siteArticles,
         private readonly SiteUrlGenerator $urls,
+        private readonly CurrentSite $currentSite,
     ) {}
 
     public function show(Request $request, string $slug): View|RedirectResponse
@@ -108,6 +113,23 @@ class CategoryController extends Controller
             ->paginate($perPage)
             ->withQueryString();
 
+        if ($this->currentSite->isResolved() && $this->currentSite->isCitySubsite()) {
+            $subsiteId = (int) $this->currentSite->citySubsiteId();
+            $articleIds = $articles->getCollection()->pluck('id')->all();
+            if ($articleIds !== []) {
+                $overrides = CitySubsiteArticle::query()
+                    ->where('city_subsite_id', $subsiteId)
+                    ->whereIn('article_id', $articleIds)
+                    ->get()
+                    ->keyBy('article_id');
+                foreach ($articles->getCollection() as $row) {
+                    if ($row instanceof Article && isset($overrides[$row->id])) {
+                        $overrides[$row->id]->applyOverridesToArticle($row);
+                    }
+                }
+            }
+        }
+
         $summaries = [];
         foreach ($articles as $row) {
             if ($row instanceof Article) {
@@ -128,6 +150,20 @@ class CategoryController extends Controller
         }
 
         $pageTitle = $category->name.' - '.$siteTitle;
+        if ($this->currentSite->isResolved() && $this->currentSite->isCitySubsite()) {
+            $citySubsite = $this->currentSite->citySubsite();
+            if ($citySubsite instanceof CitySubsite && ! empty($map['city_seo_category_title_template'])) {
+                $renderer = app(CityTemplateVariableRenderer::class);
+                $primaryName = (string) (SiteSettingsBag::primaryAll()['site_name'] ?? config('geoflow.site_name', config('app.name')));
+                $pageTitle = $renderer->renderTitle(
+                    (string) $map['city_seo_category_title_template'],
+                    $renderer->variables($citySubsite, [
+                        'site_name' => $primaryName,
+                        'category' => (string) $category->name,
+                    ]),
+                ) ?: $pageTitle;
+            }
+        }
         $pageDescription = trim((string) $category->description) !== ''
             ? (string) $category->description
             : $category->name.' - '.$siteDescription;

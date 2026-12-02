@@ -14,6 +14,10 @@ return [
     'topic_history' => '專題版本歷史',
     'topic_revision_preview' => '專題版本預覽',
 
+    'projects' => '專案管理',
+    'project_create' => '新建專案',
+    'project_detail' => '專案詳情',
+    'project_edit' => '編輯專案',
     'ai_workspace' => 'AI 工作台',
     'operations_dashboard' => '營運工作台',
     'analytics' => '資料中心',
@@ -121,5 +125,11 @@ return [
     'admin_user_edit' => '編輯管理員',
     'activity_logs' => '操作日誌',
     'api_tokens' => 'API Token',
+    'city_subsites' => '城市分站',
+    'city_subsite_settings' => '城市分站規則與泛解析設定',
+    'city_subsite_detail' => '城市分站詳情',
+    'subsite_contents' => '分站內容',
+    'subsite_content_edit' => '編輯分站文章',
+    'subsite_intro_edit' => '編輯城市介紹',
     'not_found' => '頁面不存在',
 ];

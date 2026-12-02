@@ -163,6 +163,10 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 lg:justify-end">
+                    <a href="{{ route('admin.distribution.city-subsites.index') }}" class="inline-flex min-h-10 items-center rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">
+                        <i data-lucide="map-pinned" class="mr-2 h-4 w-4"></i>
+                        城市分站
+                    </a>
                     <a href="{{ $defaultSite['url'] }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-10 items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">
                         <i data-lucide="external-link" class="mr-2 h-4 w-4"></i>
                         {{ __('admin.distribution.default_site.open_site') }}

@@ -3,6 +3,7 @@
 namespace App\Services\Admin;
 
 use App\Data\Admin\AdminAiSharingChangeResult;
+use App\Enums\AdminRole;
 use App\Exceptions\AdminAiSharingException;
 use App\Models\Admin;
 use App\Models\AdminAiSetting;
@@ -24,9 +25,20 @@ final class AdminAiSharingService
                 ->first();
             $this->assertActiveSuperAdmin($lockedActor);
 
-            if (! in_array($mode, ['independent', 'shared_current_super'], true)) {
+            $rawRole = (string) ($attributes['role'] ?? AdminRole::Admin->value);
+            if (! in_array($rawRole, AdminRole::assignableValues(), true)) {
+                throw AdminAiSharingException::targetInvalid(0);
+            }
+            $role = AdminRole::from($rawRole);
+            $effectiveMode = $role === AdminRole::Client ? 'independent' : $mode;
+
+            if (! in_array($effectiveMode, ['independent', 'shared_current_super'], true)) {
                 throw AdminAiSharingException::providerInvalid((int) $lockedActor->getKey());
             }
+
+            $projectScopeMode = $role->enforcesAssignedProjectScope()
+                ? 'assigned'
+                : (strtolower(trim((string) ($attributes['project_scope_mode'] ?? 'all'))) === 'assigned' ? 'assigned' : 'all');
 
             $admin = new Admin;
             $admin->forceFill([
@@ -34,10 +46,11 @@ final class AdminAiSharingService
                 'display_name' => (string) ($attributes['display_name'] ?? ''),
                 'email' => (string) ($attributes['email'] ?? ''),
                 'password' => (string) $attributes['password'],
-                'role' => 'admin',
+                'role' => $role->value,
+                'project_scope_mode' => $projectScopeMode,
                 'status' => 'active',
                 'created_by' => (int) $lockedActor->getKey(),
-                'shared_ai_config_owner_id' => $mode === 'shared_current_super'
+                'shared_ai_config_owner_id' => $role !== AdminRole::Client && $effectiveMode === 'shared_current_super'
                     ? (int) $lockedActor->getKey()
                     : null,
                 'ai_config_access_version' => 1,
@@ -155,7 +168,16 @@ final class AdminAiSharingService
         ?int $expectedProviderAdminId,
         bool $switchSharedProvider,
     ): AdminAiSharingChangeResult {
-        if (! in_array($mode, ['independent', 'shared_current_super'], true)) {
+        $oldRole = $target->adminRole();
+        $rawNewRole = (string) ($attributes['role'] ?? $oldRole->value);
+        if (! in_array($rawNewRole, AdminRole::assignableValues(), true)) {
+            throw AdminAiSharingException::targetInvalid((int) $target->getKey());
+        }
+        $newRole = AdminRole::from($rawNewRole);
+        $roleChanged = $oldRole !== $newRole;
+
+        $effectiveMode = $newRole === AdminRole::Client ? 'independent' : $mode;
+        if (! in_array($effectiveMode, ['independent', 'shared_current_super'], true)) {
             throw AdminAiSharingException::providerInvalid((int) $target->getKey());
         }
 
@@ -170,25 +192,32 @@ final class AdminAiSharingService
         if ($expectedProviderAdminId !== $oldProviderId) {
             throw AdminAiSharingException::accessConflict((int) $target->getKey());
         }
-        if ($switchSharedProvider && (
-            $mode !== 'shared_current_super'
+        $effectiveSwitchSharedProvider = $newRole !== AdminRole::Client && $switchSharedProvider;
+        if ($effectiveSwitchSharedProvider && (
+            $effectiveMode !== 'shared_current_super'
             || $oldProviderId === null
             || $oldProviderId === (int) $actor->getKey()
         )) {
             throw AdminAiSharingException::providerInvalid((int) $target->getKey());
         }
         $newProviderId = match (true) {
-            $mode === 'independent' => null,
+            $newRole === AdminRole::Client => null,
+            $effectiveMode === 'independent' => null,
             $oldProviderId === null => (int) $actor->getKey(),
             $oldProviderId === (int) $actor->getKey() => $oldProviderId,
-            $switchSharedProvider => (int) $actor->getKey(),
+            $effectiveSwitchSharedProvider => (int) $actor->getKey(),
             default => $oldProviderId,
         };
         $providerChanged = $oldProviderId !== $newProviderId;
         $oldStatus = (string) $target->status;
         $newStatus = (string) $attributes['status'];
         $statusChanged = $oldStatus !== $newStatus;
-        $versionChanged = $providerChanged || $statusChanged;
+        $newProjectScopeMode = $newRole->enforcesAssignedProjectScope()
+            ? 'assigned'
+            : (strtolower(trim((string) ($attributes['project_scope_mode'] ?? $target->effectiveProjectScopeMode()))) === 'assigned'
+                ? 'assigned'
+                : 'all');
+        $versionChanged = $providerChanged || $statusChanged || $roleChanged;
         $clearedDefaults = $providerChanged && $oldProviderId !== null
             ? $this->clearDefaultsOwnedBy($target, $oldProviderId, $actor)
             : ['model_ids' => [], 'chat' => null, 'embedding' => null];
@@ -197,6 +226,8 @@ final class AdminAiSharingService
             'username' => (string) $attributes['username'],
             'display_name' => (string) ($attributes['display_name'] ?? ''),
             'email' => (string) ($attributes['email'] ?? ''),
+            'role' => $newRole->value,
+            'project_scope_mode' => $newProjectScopeMode,
             'status' => $newStatus,
             'shared_ai_config_owner_id' => $newProviderId,
             'ai_config_access_version' => $versionChanged ? $oldVersion + 1 : $oldVersion,
@@ -208,7 +239,7 @@ final class AdminAiSharingService
         $statusChanged = $target->isDirty('status');
         $target->save();
 
-        if ($passwordChanged || $statusChanged) {
+        if ($passwordChanged || $statusChanged || $roleChanged) {
             $target->revokeAuthenticationCredentials();
         }
 

@@ -255,7 +255,7 @@ final class AdminAiModelAccessResolver
             ->active()
             ->first();
 
-        if (! $activeActor instanceof Admin) {
+        if (! $activeActor instanceof Admin || ! $activeActor->canUseAiExecution()) {
             throw AiModelAccessException::executionAdminInactive($actor);
         }
 

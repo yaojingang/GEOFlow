@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Admin;
 use App\Models\HostedSiteProfile;
+use App\Services\Admin\ProjectContextResolver;
 use App\Services\Topics\TopicService;
 use Illuminate\Http\Request;
 
@@ -19,8 +20,14 @@ final class TopicAdminContext
 
     public static function site(Request $request, ?string $fixed = null): string
     {
-        $key = $fixed ?? (string) $request->input('site', 'primary');
-        abort_unless($key === 'primary' || self::actor()->canManageProtectedWorkflows(), 403);
+        $actor = self::actor();
+        $sites = self::sites();
+        $defaultKey = array_key_first($sites) ?? 'primary';
+        $key = $fixed ?? (string) $request->input('site', $defaultKey);
+        if (! $request->filled('site') && $fixed === null && $sites === []) {
+            return 'primary';
+        }
+        abort_unless(app(ProjectContextResolver::class)->canAccessSiteKey($actor, $key), 403);
         app(TopicService::class)->assertValidSite($key);
 
         return $key;
@@ -28,9 +35,29 @@ final class TopicAdminContext
 
     public static function sites(): array
     {
-        $sites = ['primary' => '主站'];
-        if (self::actor()->canManageProtectedWorkflows()) {
+        $actor = self::actor();
+        $resolver = app(ProjectContextResolver::class);
+        $sites = [];
+
+        if ($resolver->canAccessSiteKey($actor, 'primary')) {
+            $sites['primary'] = '主站';
+        }
+
+        if ($actor->canManageProtectedWorkflows()) {
             foreach (HostedSiteProfile::query()->orderBy('id')->get(['id', 'hostname']) as $profile) {
+                $sites['hosted:'.$profile->id] = $profile->hostname;
+            }
+
+            return $sites;
+        }
+
+        $hostedIds = [];
+        foreach ($resolver->visibleProjects($actor, true) as $project) {
+            $hostedIds = array_merge($hostedIds, $project->hostedSiteProfileIds());
+        }
+        $hostedIds = array_values(array_unique($hostedIds));
+        if ($hostedIds !== []) {
+            foreach (HostedSiteProfile::query()->whereIn('id', $hostedIds)->orderBy('id')->get(['id', 'hostname']) as $profile) {
                 $sites['hosted:'.$profile->id] = $profile->hostname;
             }
         }

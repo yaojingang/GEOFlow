@@ -146,6 +146,11 @@ class DistributionChannel extends Model
         return $this->hasOne(HostedSiteProfile::class);
     }
 
+    public function projectBinding(): HasOne
+    {
+        return $this->hasOne(ProjectSiteBinding::class, 'distribution_channel_id');
+    }
+
     /**
      * @return array{
      *   status:string,

@@ -4,6 +4,7 @@ namespace App\Services\HostedSites;
 
 use App\Models\Article;
 use App\Models\ArticleDistribution;
+use App\Models\CitySubsite;
 use App\Models\DistributionChannel;
 use App\Models\HostedSiteAllocationRequest;
 use App\Models\HostedSiteArticleAssignment;
@@ -36,6 +37,9 @@ final class HostedSiteLifecycleService
         $hostname = (string) $payload['hostname'];
         $rootDomain = $this->resolver->rootDomainFor($hostname)
             ?? throw new DomainException('Hosted root domain is not configured.');
+        if (CitySubsite::query()->where('hostname', strtolower($hostname))->exists()) {
+            throw new DomainException('Hostname is already used by a city subsite.');
+        }
 
         $channel = DB::transaction(function () use ($payload, $hostname, $rootDomain, $adminId): DistributionChannel {
             $channel = DistributionChannel::query()->create([
@@ -80,6 +84,9 @@ final class HostedSiteLifecycleService
         $hostname = (string) $payload['hostname'];
         $rootDomain = $this->resolver->rootDomainFor($hostname)
             ?? throw new DomainException('Hosted root domain is not configured.');
+        if (CitySubsite::query()->where('hostname', strtolower($hostname))->exists()) {
+            throw new DomainException('Hostname is already used by a city subsite.');
+        }
 
         $updated = DB::transaction(function () use ($channel, $payload, $hostname, $rootDomain): DistributionChannel {
             $lockedChannel = $this->lockHostedChannel($channel);

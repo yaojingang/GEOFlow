@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\CitySubsite;
 use App\Models\HostedSiteProfile;
 use App\Services\Site\ArticlePermalinkService;
 use App\Support\Site\CurrentSite;
@@ -27,6 +28,10 @@ class EnforceCurrentSiteSurface
     {
         if ($this->currentSite->isPrimary()) {
             return $next($request);
+        }
+
+        if ($this->currentSite->isCitySubsite()) {
+            return $this->handleCitySubsite($request, $next);
         }
 
         $profile = $this->currentSite->profile();
@@ -58,6 +63,43 @@ class EnforceCurrentSiteSurface
 
         $response = $next($request);
         if ($profile->indexing_status !== HostedSiteProfile::INDEXING_INDEX) {
+            $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+        }
+
+        return $response;
+    }
+
+    /**
+     * @param  Closure(Request): (Response)  $next
+     */
+    private function handleCitySubsite(Request $request, Closure $next): Response
+    {
+        $subsite = $this->currentSite->citySubsite();
+        if (! $subsite instanceof CitySubsite || $subsite->config?->enabled !== true) {
+            return response('', 404)->withHeaders($this->noindexHeaders());
+        }
+
+        if (! $this->isAllowed($request)) {
+            return response('', 404)->withHeaders($this->noindexHeaders());
+        }
+
+        if ($subsite->status === CitySubsite::STATUS_PLANNED) {
+            return response('', 404)->withHeaders($this->noindexHeaders());
+        }
+
+        if ($subsite->status === CitySubsite::STATUS_ARCHIVED) {
+            return response('Gone', 410)->withHeaders($this->noindexHeaders());
+        }
+
+        if ($subsite->status === CitySubsite::STATUS_OFFLINE) {
+            return response('Service Unavailable', 503)->withHeaders([
+                ...$this->noindexHeaders(),
+                'Retry-After' => '300',
+            ]);
+        }
+
+        $response = $next($request);
+        if (! $subsite->isIndexable()) {
             $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
         }
 

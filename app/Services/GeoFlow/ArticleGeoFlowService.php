@@ -844,7 +844,7 @@ class ArticleGeoFlowService
         } catch (ArticleAiQualityGateException $exception) {
             throw $this->qualityBlockedException($article->fresh(), $exception);
         } catch (\RuntimeException $exception) {
-            if (in_array($exception->getMessage(), ['workflow_version_conflict', 'article_not_publishable', 'task_unavailable'], true)) {
+            if (in_array($exception->getMessage(), ['workflow_version_conflict', 'article_not_publishable', 'task_unavailable', 'task_draft_only'], true)) {
                 throw new ApiException($exception->getMessage(), __('article_workflow.reason.'.$exception->getMessage()), 409);
             }
             throw $exception;

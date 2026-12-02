@@ -3,6 +3,7 @@
 namespace App\Services\Topics;
 
 use App\Models\Admin;
+use App\Models\CitySubsite;
 use App\Models\HostedSiteProfile;
 use App\Models\SiteSetting;
 use App\Support\Site\CurrentSite;
@@ -24,6 +25,18 @@ final class TopicSiteSettings
         if ($siteKey === 'primary') {
             $raw = SiteSetting::query()->useWritePdo()->where('setting_key', 'topics')->value('setting_value');
             $stored = json_decode((string) $raw, true);
+        } elseif (preg_match('/^city:([1-9][0-9]*)$/D', $siteKey, $match) === 1) {
+            $subsite = CitySubsite::query()->useWritePdo()->with('config')->find((int) $match[1]);
+            $urlRules = $subsite?->config?->resolvedUrlRules() ?? [];
+            $stored = [
+                'enabled' => (bool) ($urlRules['topics_enabled'] ?? true),
+                'home_enabled' => true,
+                'home_limit' => 3,
+                'navigation_enabled' => (bool) ($urlRules['topics_enabled'] ?? true),
+                'require_review' => false,
+                'default_template' => 'default',
+                'channel_name' => (string) ($urlRules['topic_channel_name'] ?? '专题'),
+            ];
         } else {
             $profile = $this->profile($siteKey);
             $stored = $profile->channel?->site_settings['topics'] ?? null;
@@ -36,7 +49,7 @@ final class TopicSiteSettings
     {
         $site = app(CurrentSite::class);
 
-        return $site->isResolved() && $site->isHosted() ? 'hosted:'.$site->profileId() : 'primary';
+        return $site->isResolved() ? $site->siteKey() : 'primary';
     }
 
     /** @param array<string,mixed> $input @return array<string,mixed> */

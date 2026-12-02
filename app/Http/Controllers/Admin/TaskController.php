@@ -12,16 +12,24 @@ use App\Models\AiModel;
 use App\Models\Article;
 use App\Models\Author;
 use App\Models\Category;
+use App\Models\ChinaRegion;
+use App\Models\CitySubsite;
 use App\Models\DistributionChannel;
 use App\Models\ImageLibrary;
 use App\Models\KnowledgeBase;
+use App\Models\Project;
 use App\Models\Prompt;
 use App\Models\Task;
+use App\Models\TaskCitySubsitePolicy;
 use App\Models\Title;
 use App\Models\TitleLibrary;
 use App\Models\Topic;
 use App\Services\Admin\AdminAiModelAccessResolver;
+use App\Services\Admin\ProjectContextResolver;
+use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\Api\IdempotencyService;
+use App\Services\CitySubsites\CitySubsiteDeliveryService;
+use App\Services\CitySubsites\CitySubsiteSyncTaskService;
 use App\Services\GeoFlow\AiQualityRetrievalReadinessService;
 use App\Services\GeoFlow\DistributionOrchestrator;
 use App\Services\GeoFlow\TaskDistributionChannelSelector;
@@ -91,6 +99,8 @@ class TaskController extends Controller
      */
     public function index(Request $request): View
     {
+        $admin = $this->authenticatedAdmin();
+        $projectScope = app(ProjectContextResolver::class)->resolveScope($admin, $request);
         $page = $this->positiveIntegerQuery($request, 'page');
         $trashPage = $this->positiveIntegerQuery($request, 'trash_page');
         $trashSnapshotId = $this->taskTrashSnapshotQuery($request);
@@ -99,6 +109,7 @@ class TaskController extends Controller
             $overview = $this->taskMonitoringQueryService->buildAdminOverview(
                 $page,
                 50,
+                $projectScope,
             );
             $tasks = $this->decorateTaskManageability($overview['tasks']);
             $workers = $overview['worker_overview'];
@@ -110,6 +121,7 @@ class TaskController extends Controller
                 $trashPage,
                 50,
                 $trashSnapshotId,
+                $projectScope,
             );
             $trashedTasks = $this->decorateTaskTrashManageability($trashHistory['items']);
             $trashPagination = $trashHistory['pagination'];
@@ -136,6 +148,7 @@ class TaskController extends Controller
             'pageTitle' => __('admin.tasks.page_title'),
             'activeMenu' => 'tasks',
             'adminSiteName' => AdminWeb::siteName(),
+            'projectScope' => $projectScope,
             'tasks' => $tasks,
             'workers' => $workers,
             'queueStats' => $queueStats,
@@ -313,6 +326,7 @@ class TaskController extends Controller
         if ($taskId <= 0 || $trashSequence === null) {
             return redirect()->to($returnUrl)->withErrors(__('admin.tasks.message.restore_failed'));
         }
+        $this->assertTaskInProjectScope($taskId, trashed: true);
 
         try {
             $restoredTask = $this->taskLifecycleService->restoreTask(
@@ -338,6 +352,10 @@ class TaskController extends Controller
         if ($request->input('content_type') === 'topic' || old('content_type') === 'topic') {
             return $this->topicForm($request);
         }
+        if ($request->input('content_type') === CitySubsiteSyncTaskService::CONTENT_TYPE
+            || old('content_type') === CitySubsiteSyncTaskService::CONTENT_TYPE) {
+            return $this->citySyncForm($request);
+        }
         $formOptions = $this->loadTaskFormOptions($this->authenticatedAdmin());
 
         // 创建页选项与 tasks.php 数据口径一致（库/模型/作者/分类）。
@@ -352,6 +370,10 @@ class TaskController extends Controller
             'taskForm' => null,
             'taskId' => null,
             'canManageProtectedWorkflows' => auth('admin')->user()?->canManageProtectedWorkflows() === true,
+            'citySubsitePolicyData' => $this->presentCitySubsitePolicy(null),
+            'onlineCitySubsitesCount' => Schema::hasTable('city_subsites')
+                ? CitySubsite::query()->onlineOrWarming()->count()
+                : 0,
         ]);
     }
 
@@ -363,6 +385,9 @@ class TaskController extends Controller
         if ($request->input('content_type') === 'topic') {
             return $this->saveTopicTask($request);
         }
+        if ($request->input('content_type') === CitySubsiteSyncTaskService::CONTENT_TYPE) {
+            return $this->saveCitySyncTask($request);
+        }
         if (! Category::query()->exists()) {
             return redirect()
                 ->route('admin.categories.create')
@@ -372,10 +397,12 @@ class TaskController extends Controller
         $payload = $this->validateTaskForm($request);
         $taskData = $this->buildTaskPayload($request, $payload);
         $channelIds = $this->selectedDistributionChannelIds($request);
+        $cityPolicyInput = $this->extractCitySubsitePolicyInput($request, (string) $taskData['publish_scope']);
         $this->validateHostedChannelContract($taskData, $channelIds);
+        $targetProjectId = $this->resolveProjectIdForTaskCreation($request, $channelIds);
 
         try {
-            DB::transaction(function () use ($taskData, $channelIds): void {
+            DB::transaction(function () use ($taskData, $channelIds, $cityPolicyInput, $targetProjectId): void {
                 $this->distributionOrchestrator->lockTaskChannelSelection(null, $channelIds);
                 $createdTask = $this->taskLifecycleService->createTask(
                     $taskData,
@@ -383,10 +410,14 @@ class TaskController extends Controller
                 );
                 $createdTaskId = (int) ($createdTask['id'] ?? 0);
                 if ($createdTaskId) {
-                    $this->distributionOrchestrator->syncTaskChannels(
-                        Task::query()->whereKey($createdTaskId)->firstOrFail(),
-                        $channelIds
-                    );
+                    $taskModel = Task::query()->whereKey($createdTaskId)->firstOrFail();
+                    if ($targetProjectId !== null && Schema::hasColumn('tasks', 'project_id')) {
+                        $taskModel->forceFill(['project_id' => $targetProjectId])->save();
+                    }
+                    $this->distributionOrchestrator->syncTaskChannels($taskModel, $channelIds);
+                    if (Schema::hasTable('task_city_subsite_policies') && $cityPolicyInput['enabled']) {
+                        app(CitySubsiteDeliveryService::class)->syncTaskPolicy($taskModel, $cityPolicyInput);
+                    }
                 }
             });
         } catch (TaskTitleReadinessException $e) {
@@ -418,6 +449,9 @@ class TaskController extends Controller
         if ($topicTask->content_type === 'topic') {
             return $this->topicForm(request(), $topicTask);
         }
+        if ($topicTask->content_type === CitySubsiteSyncTaskService::CONTENT_TYPE) {
+            return $this->citySyncForm(request(), $topicTask);
+        }
 
         try {
             $task = $this->taskLifecycleService->getTask($taskId);
@@ -438,6 +472,10 @@ class TaskController extends Controller
             'isEdit' => true,
             'taskId' => $taskId,
             'canManageProtectedWorkflows' => auth('admin')->user()?->canManageProtectedWorkflows() === true,
+            'citySubsitePolicyData' => $this->presentCitySubsitePolicy($taskModel),
+            'onlineCitySubsitesCount' => Schema::hasTable('city_subsites')
+                ? CitySubsite::query()->onlineOrWarming()->count()
+                : 0,
             'taskForm' => [
                 'task_name' => (string) ($task['name'] ?? ''),
                 'title_library_id' => (string) ($task['title_library_id'] ?? ''),
@@ -495,6 +533,9 @@ class TaskController extends Controller
         if ($existing->content_type === 'topic') {
             return $this->saveTopicTask($request, $existing);
         }
+        if ($existing->content_type === CitySubsiteSyncTaskService::CONTENT_TYPE) {
+            return $this->saveCitySyncTask($request, $existing);
+        }
 
         if (! Category::query()->exists()) {
             return redirect()
@@ -505,11 +546,12 @@ class TaskController extends Controller
         $payload = $this->validateTaskForm($request);
         $taskData = $this->buildTaskPayload($request, $payload, true);
         $channelIds = $this->selectedDistributionChannelIds($request);
+        $cityPolicyInput = $this->extractCitySubsitePolicyInput($request, (string) $taskData['publish_scope']);
         $this->validateHostedChannelContract($taskData, $channelIds);
         $taskRevision = (string) $payload['task_revision'];
 
         try {
-            DB::transaction(function () use ($taskId, $taskData, $channelIds, $taskRevision): void {
+            DB::transaction(function () use ($taskId, $taskData, $channelIds, $taskRevision, $cityPolicyInput): void {
                 $this->distributionOrchestrator->lockTaskChannelSelection($taskId, $channelIds);
                 $this->distributionOrchestrator->assertTaskRevision($taskId, $taskRevision);
                 $this->taskLifecycleService->updateTask(
@@ -520,6 +562,9 @@ class TaskController extends Controller
                 );
                 $task = Task::query()->whereKey($taskId)->firstOrFail();
                 $this->distributionOrchestrator->syncTaskChannels($task, $channelIds);
+                if (Schema::hasTable('task_city_subsite_policies')) {
+                    app(CitySubsiteDeliveryService::class)->syncTaskPolicy($task, $cityPolicyInput);
+                }
             });
         } catch (DistributionTaskRevisionMismatch $e) {
             return redirect()
@@ -546,10 +591,13 @@ class TaskController extends Controller
      */
     public function healthCheck(Request $request): JsonResponse
     {
+        $projectScope = app(ProjectContextResolver::class)->resolveScope($this->authenticatedAdmin(), $request);
+
         try {
             $overview = $this->taskMonitoringQueryService->buildAdminOverview(
                 max(1, $request->integer('page', 1)),
                 50,
+                $projectScope,
             );
 
             return response()->json([
@@ -677,6 +725,7 @@ class TaskController extends Controller
             'running' => __('admin.tasks.status.running'),
             'nextRunAt' => __('admin.tasks.label.next_run_at', ['time' => '__TIME__']),
             'publishIntervalMinutes' => __('admin.tasks.label.publish_interval_minutes', ['count' => '__COUNT__']),
+            'publishScopeDraftOnly' => __('admin.tasks.label.publish_scope_draft_only'),
             'retryingWithAttempts' => __('admin.tasks.label.retrying_with_attempts', ['current' => '__CURRENT__', 'max' => '__MAX__']),
             'pendingRunning' => __('admin.tasks.label.pending_running', ['pending' => '__PENDING__', 'running' => '__RUNNING__']),
             'estimated' => __('admin.tasks.label.estimated', ['time' => '__TIME__']),
@@ -827,6 +876,130 @@ class TaskController extends Controller
         }
 
         return redirect()->route('admin.tasks.index')->with('message', '专题任务已保存。')->with('topic_task_saved', true);
+    }
+
+    private function citySyncForm(Request $request, ?Task $task = null): View
+    {
+        $categories = Category::query()->orderBy('sort_order')->orderBy('id')->get(['id', 'name']);
+        $sourceTasks = Task::query()
+            ->where(fn ($q) => $q->whereNull('content_type')->orWhere('content_type', 'article'))
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get(['id', 'name']);
+
+        return view('admin.tasks.city-sync', [
+            'pageTitle' => $task ? '编辑分站内容同步任务' : '创建分站内容同步任务',
+            'activeMenu' => 'tasks',
+            'adminSiteName' => AdminWeb::siteName(),
+            'task' => $task,
+            'categories' => $categories,
+            'sourceTasks' => $sourceTasks,
+            'policyData' => $this->presentCitySubsitePolicy($task),
+            'onlineCitySubsitesCount' => Schema::hasTable('city_subsites')
+                ? CitySubsite::query()->onlineOrWarming()->count()
+                : 0,
+        ]);
+    }
+
+    private function saveCitySyncTask(Request $request, ?Task $task = null): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:200'],
+            'status' => ['required', 'in:active,paused'],
+            'publish_interval_minutes' => ['required', 'integer', 'min:1', 'max:43200'],
+            'article_limit' => ['required', 'integer', 'min:1', 'max:100000'],
+            'batch_size' => ['required', 'integer', 'min:1', 'max:50'],
+            'is_loop' => ['nullable', 'boolean'],
+            'skip_already_synced' => ['nullable', 'boolean'],
+            'source_category_ids' => ['nullable', 'array'],
+            'source_category_ids.*' => ['integer', 'exists:categories,id'],
+            'source_task_ids' => ['nullable', 'array'],
+            'source_task_ids.*' => ['integer', 'exists:tasks,id'],
+            'city_scope_mode' => ['required', 'in:all_online,by_level,selected_regions'],
+            'city_allowed_levels' => ['nullable', 'array'],
+            'city_allowed_levels.*' => ['integer', 'in:2,3'],
+            'city_routing_strategy' => ['required', 'in:random_balanced,random,round_robin,city_matched,broadcast_selected'],
+            'city_targets_per_article' => ['required', 'integer', 'min:1', 'max:50'],
+            'city_localization_mode' => ['required', 'in:as_is,title_template,ai_localize'],
+            'city_title_template' => ['nullable', 'string', 'max:255'],
+            'city_daily_limit_per_subsite' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'city_region_adcodes' => ['nullable', 'array'],
+            'city_region_adcodes.*' => ['string', 'max:12'],
+        ]);
+
+        $validated['is_loop'] = $request->boolean('is_loop');
+        $validated['skip_already_synced'] = $request->boolean('skip_already_synced');
+
+        app(CitySubsiteSyncTaskService::class)->save($validated, $this->authenticatedAdmin(), $task);
+
+        return redirect()
+            ->route('admin.tasks.index')
+            ->with('message', $task ? '分站内容同步任务已更新。' : '分站内容同步任务已创建。');
+    }
+
+    /** @return array<string,mixed> */
+    private function extractCitySubsitePolicyInput(Request $request, string $publishScope): array
+    {
+        $enabled = ! Task::disablesDistributionScope($publishScope) && $request->boolean('city_subsite_enabled');
+        $scopeMode = (string) $request->input('city_scope_mode', TaskCitySubsitePolicy::SCOPE_ALL_ONLINE);
+        $adcodes = array_values(array_unique(array_filter(array_map('strval', (array) $request->input('city_region_adcodes', [])))));
+
+        if ($enabled && $scopeMode === TaskCitySubsitePolicy::SCOPE_SELECTED_REGIONS && $adcodes === []) {
+            throw ValidationException::withMessages([
+                'city_region_adcodes' => '选择按省/市/县分发时，请至少勾选一个目标省、市或区县。',
+            ]);
+        }
+
+        return [
+            'enabled' => $enabled,
+            'scope_mode' => $scopeMode,
+            'allowed_levels' => array_map('intval', (array) $request->input('city_allowed_levels', [])),
+            'routing_strategy' => (string) $request->input('city_routing_strategy', TaskCitySubsitePolicy::ROUTING_RANDOM_BALANCED),
+            'targets_per_article' => max(1, min(50, $request->integer('city_targets_per_article', 1))),
+            'localization_mode' => (string) $request->input('city_localization_mode', TaskCitySubsitePolicy::LOCALIZATION_AS_IS),
+            'title_template' => trim((string) $request->input('city_title_template', '')) ?: null,
+            'daily_limit_per_subsite' => $request->filled('city_daily_limit_per_subsite') ? max(1, $request->integer('city_daily_limit_per_subsite')) : null,
+            'region_adcodes' => $adcodes,
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    private function presentCitySubsitePolicy(?Task $task): array
+    {
+        $policy = $task && Schema::hasTable('task_city_subsite_policies')
+            ? $task->citySubsitePolicy()->with('targets')->first()
+            : null;
+
+        $selectedAdcodes = $policy
+            ? $policy->targets->pluck('region_adcode')->filter()->map('strval')->values()->all()
+            : [];
+        $selectedLabels = [];
+        if ($selectedAdcodes !== [] && Schema::hasTable('china_regions')) {
+            foreach (ChinaRegion::query()->whereIn('adcode', $selectedAdcodes)->get(['adcode', 'name', 'level', 'province_short_name']) as $r) {
+                $selectedLabels[$r->adcode] = $r->level === 1
+                    ? $r->name.'（全省）'
+                    : $r->province_short_name.' · '.$r->name;
+            }
+        }
+
+        return [
+            'enabled' => (bool) ($policy?->enabled ?? false),
+            'scope_mode' => (string) ($policy?->scope_mode ?? TaskCitySubsitePolicy::SCOPE_ALL_ONLINE),
+            'allowed_levels' => (array) ($policy?->allowed_levels ?? [2]),
+            'routing_strategy' => (string) ($policy?->routing_strategy ?? TaskCitySubsitePolicy::ROUTING_RANDOM_BALANCED),
+            'targets_per_article' => (int) ($policy?->targets_per_article ?? 1),
+            'localization_mode' => (string) ($policy?->localization_mode ?? TaskCitySubsitePolicy::LOCALIZATION_AS_IS),
+            'title_template' => (string) ($policy?->title_template ?? '{city_short}{title}'),
+            'daily_limit_per_subsite' => $policy?->daily_limit_per_subsite,
+            'region_adcodes' => $selectedAdcodes,
+            'region_labels' => $selectedLabels,
+            'sync_source_config' => is_array($policy?->sync_source_config) ? $policy->sync_source_config : [
+                'category_ids' => [],
+                'source_task_ids' => [],
+                'batch_size' => 3,
+                'skip_already_synced' => true,
+            ],
+        ];
     }
 
     private function loadTaskFormOptions(Admin $actor, ?Task $task = null): array
@@ -1110,7 +1283,7 @@ class TaskController extends Controller
             'publish_interval' => ['nullable', 'integer', 'min:1'],
             'category_mode' => ['nullable', 'string', 'in:smart,fixed,random'],
             'model_selection_mode' => ['nullable', 'string', 'in:fixed,smart_failover'],
-            'publish_scope' => ['nullable', 'string', 'in:local_and_distribution,distribution_only,local_only'],
+            'publish_scope' => ['nullable', 'string', 'in:'.implode(',', Task::publishScopes())],
             'distribution_strategy' => ['nullable', 'string', 'in:'.implode(',', TaskDistributionChannelSelector::strategies())],
             'distribution_channel_ids' => ['nullable', 'array'],
             'distribution_channel_ids.*' => ['integer', 'min:1'],
@@ -1222,7 +1395,7 @@ class TaskController extends Controller
      */
     private function selectedDistributionChannelIds(Request $request): array
     {
-        if ((string) $request->input('publish_scope', 'local_and_distribution') === 'local_only') {
+        if (Task::disablesDistributionScope((string) $request->input('publish_scope', Task::PUBLISH_SCOPE_LOCAL_AND_DISTRIBUTION))) {
             return [];
         }
 
@@ -1264,6 +1437,8 @@ class TaskController extends Controller
 
     private function assertCanManageHostedTask(int $taskId): void
     {
+        $this->assertTaskInProjectScope($taskId);
+
         if (auth('admin')->user()?->isSuperAdmin() === true) {
             return;
         }
@@ -1275,6 +1450,72 @@ class TaskController extends Controller
             ))->orWhere(fn ($topics) => $topics->where('content_type', 'topic')->where('target_site_key', '!=', 'primary')))
             ->exists();
         abort_if($hasHostedChannel, 403);
+    }
+
+    private function assertTaskInProjectScope(int $taskId, bool $trashed = false): void
+    {
+        $admin = auth('admin')->user();
+        if (! $admin instanceof Admin || ! $admin->usesAssignedProjectScope()) {
+            return;
+        }
+
+        $baseQuery = $trashed ? Task::onlyTrashed() : Task::query();
+        if (! (clone $baseQuery)->whereKey($taskId)->exists()) {
+            return;
+        }
+
+        $scope = app(ProjectContextResolver::class)->fullAuthorizedScope($admin);
+        $scopedQuery = $trashed ? Task::onlyTrashed() : Task::query();
+        app(ProjectScopedQueryService::class)->applyTasksScope($scopedQuery, $scope, 'tasks');
+        abort_unless($scopedQuery->whereKey($taskId)->exists(), 403, 'Forbidden');
+    }
+
+    /**
+     * @param  list<int>  $channelIds
+     */
+    private function resolveProjectIdForTaskCreation(Request $request, array $channelIds): ?int
+    {
+        $admin = $this->authenticatedAdmin();
+        $resolver = app(ProjectContextResolver::class);
+        if (! $resolver->tablesReady()) {
+            return null;
+        }
+
+        $requestedProjectId = (int) $request->input('project_id', 0);
+        if ($requestedProjectId > 0) {
+            abort_unless($resolver->canAccessProject($admin, $requestedProjectId), 403, 'Forbidden');
+
+            return $requestedProjectId;
+        }
+
+        if ($channelIds !== [] && Schema::hasTable('project_site_bindings')) {
+            $boundProjectId = DB::table('project_site_bindings')
+                ->whereIn('distribution_channel_id', $channelIds)
+                ->value('project_id');
+            if ($boundProjectId) {
+                $boundId = (int) $boundProjectId;
+                if (! $admin->usesAssignedProjectScope() || $resolver->canAccessProject($admin, $boundId)) {
+                    return $boundId;
+                }
+            }
+        }
+
+        $scope = $resolver->resolveScope($admin, $request, rememberInSession: false);
+        if ($admin->usesAssignedProjectScope()) {
+            abort_if($scope->isEmpty, 403, 'Forbidden');
+        }
+
+        if ($scope->selectedProject instanceof Project) {
+            return (int) $scope->selectedProject->id;
+        }
+
+        if ($scope->projectIds !== []) {
+            return (int) $scope->projectIds[0];
+        }
+
+        $defaultId = Project::query()->where('is_default', true)->value('id');
+
+        return $defaultId ? (int) $defaultId : null;
     }
 
     private function canManageHostedTask(): bool

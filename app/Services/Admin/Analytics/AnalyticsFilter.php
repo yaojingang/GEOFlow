@@ -2,6 +2,7 @@
 
 namespace App\Services\Admin\Analytics;
 
+use App\Data\Admin\ProjectScope;
 use Illuminate\Support\Carbon;
 
 class AnalyticsFilter
@@ -9,7 +10,7 @@ class AnalyticsFilter
     /**
      * @param  array<string, mixed>  $input
      */
-    public static function fromRequest(array $input): self
+    public static function fromRequest(array $input, ?ProjectScope $projectScope = null): self
     {
         $hasDateInput = trim((string) ($input['date_from'] ?? '')) !== '' || trim((string) ($input['date_to'] ?? '')) !== '';
         $preset = self::normalizePreset((string) ($input['preset'] ?? ($hasDateInput ? 'custom' : '7d')));
@@ -23,6 +24,7 @@ class AnalyticsFilter
             taskId: self::nullablePositiveInt($input['task_id'] ?? null),
             categoryId: self::nullablePositiveInt($input['category_id'] ?? null),
             articleId: self::nullablePositiveInt($input['article_id'] ?? null),
+            projectScope: $projectScope,
         );
     }
 
@@ -34,6 +36,7 @@ class AnalyticsFilter
         public readonly ?int $taskId,
         public readonly ?int $categoryId,
         public readonly ?int $articleId,
+        public readonly ?ProjectScope $projectScope = null,
     ) {}
 
     public function start(): Carbon
