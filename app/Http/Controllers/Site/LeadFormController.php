@@ -63,6 +63,7 @@ class LeadFormController extends Controller
         LeadSubmission::query()->create([
             'lead_form_id' => $leadForm->id,
             'hosted_site_profile_id' => $this->currentSite->profileId(),
+            'city_subsite_id' => $this->currentSite->citySubsiteId(),
             'status' => LeadSubmission::STATUS_NEW,
             'payload' => $payload,
             'source_url' => mb_substr((string) ($request->input('source_url') ?: $request->headers->get('referer') ?: url()->current()), 0, 500),

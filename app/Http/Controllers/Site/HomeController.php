@@ -5,7 +5,10 @@ namespace App\Http\Controllers\Site;
 use App\Http\Controllers\Controller;
 use App\Models\Article;
 use App\Models\Category;
+use App\Models\CitySubsite;
+use App\Models\CitySubsiteArticle;
 use App\Models\LeadForm;
+use App\Services\CitySubsites\CityTemplateVariableRenderer;
 use App\Services\Site\SiteScopedArticleQuery;
 use App\Services\Site\SiteUrlGenerator;
 use App\Services\Topics\TopicReadModel;
@@ -90,6 +93,23 @@ class HomeController extends Controller
             ->paginate($perPage)
             ->withQueryString();
 
+        if ($this->currentSite->isResolved() && $this->currentSite->isCitySubsite()) {
+            $subsiteId = (int) $this->currentSite->citySubsiteId();
+            $articleIds = $articles->getCollection()->pluck('id')->all();
+            if ($articleIds !== []) {
+                $overrides = CitySubsiteArticle::query()
+                    ->where('city_subsite_id', $subsiteId)
+                    ->whereIn('article_id', $articleIds)
+                    ->get()
+                    ->keyBy('article_id');
+                foreach ($articles->getCollection() as $row) {
+                    if ($row instanceof Article && isset($overrides[$row->id])) {
+                        $overrides[$row->id]->applyOverridesToArticle($row);
+                    }
+                }
+            }
+        }
+
         $featuredArticles = collect();
         $hotArticles = collect();
         if ($search === '' && ! $category && $page === 1) {
@@ -128,6 +148,20 @@ class HomeController extends Controller
         $pageTitle = $search !== '' || $category instanceof Category
             ? $viewTitle.' - '.$siteTitle
             : ($siteSubtitle !== '' ? $siteSubtitle.' - '.$siteTitle : $siteTitle);
+        if ($search === '' && ! $category && $this->currentSite->isResolved() && $this->currentSite->isCitySubsite()) {
+            $citySubsite = $this->currentSite->citySubsite();
+            if ($citySubsite instanceof CitySubsite && ! empty($map['city_seo_home_title_template'])) {
+                $renderer = app(CityTemplateVariableRenderer::class);
+                $primaryName = (string) (SiteSettingsBag::primaryAll()['site_name'] ?? config('geoflow.site_name', config('app.name')));
+                $pageTitle = $renderer->renderTitle(
+                    (string) $map['city_seo_home_title_template'],
+                    $renderer->variables($citySubsite, [
+                        'site_name' => $primaryName,
+                        'site_subtitle' => $siteSubtitle,
+                    ]),
+                ) ?: $pageTitle;
+            }
+        }
 
         $pageDescription = $siteDescription;
         if ($search !== '') {

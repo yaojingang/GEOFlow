@@ -68,6 +68,9 @@ class ArticlePublicationEligibilityService
             return false;
         }
         $task = $article->task;
+        if ($task?->isDraftOnly() && ($fence['origin'] ?? '') !== 'manual') {
+            return false;
+        }
 
         return ! $task || ($task->status === 'active' && (bool) $task->schedule_enabled)
             || (($fence['origin'] ?? '') === 'manual' && $article->publication_intent === 'immediate');
@@ -200,11 +203,15 @@ class ArticlePublicationEligibilityService
             $reasons[] = 'publication_not_requested';
         }
         if ($article->publication_intent === 'scheduled' && $task) {
-            if ($task->status !== 'active' || ! $task->schedule_enabled) {
-                $reasons[] = 'task_paused';
-            }
-            if ($task->next_publish_at?->isFuture()) {
-                $reasons[] = 'publication_interval';
+            if ($task->isDraftOnly()) {
+                $reasons[] = 'task_draft_only';
+            } else {
+                if ($task->status !== 'active' || ! $task->schedule_enabled) {
+                    $reasons[] = 'task_paused';
+                }
+                if ($task->next_publish_at?->isFuture()) {
+                    $reasons[] = 'publication_interval';
+                }
             }
         }
         $state = match (true) {
@@ -234,13 +241,13 @@ class ArticlePublicationEligibilityService
             'workflow_version' => (int) $article->workflow_version,
             'automation_version' => (int) ($task?->automation_version ?? 0),
             'config_version' => (int) ($task?->ai_quality_config_version ?? $article->ai_quality_policy_version ?? 1),
-            'next_publish_at' => $task?->next_publish_at?->toIso8601String(),
+            'next_publish_at' => $task && ! $task->isDraftOnly() ? $task->next_publish_at?->toIso8601String() : null,
             'blocking_reasons' => array_values(array_unique($reasons)),
             'ai_quality_gate_reasons' => (array) $check?->gate_reasons,
             'technical_retry' => data_get($check?->execution_meta, 'technical_retry'),
             'workflow_apply' => data_get($check?->execution_meta, 'workflow_apply'),
             'can_publish' => $reasons === [] && $article->publication_intent !== 'none',
-            'actions' => array_values(array_filter(['approve', 'reject', 'hold', 'private', $task ? 'schedule' : null, 'publish'])),
+            'actions' => array_values(array_filter(['approve', 'reject', 'hold', 'private', $task && ! $task->isDraftOnly() ? 'schedule' : null, 'publish'])),
         ];
     }
 }

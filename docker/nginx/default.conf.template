@@ -117,6 +117,7 @@ server {
 server {
     listen 80;
     server_name *.${GEOFLOW_NGINX_HOSTED_ROOT_DOMAIN};
+    server_name ${GEOFLOW_NGINX_CITY_SUBSITE_WILDCARDS};
 
     limit_req zone=geoflow_hosted_surface burst=60 nodelay;
     limit_req zone=geoflow_video_requests burst=10 nodelay;

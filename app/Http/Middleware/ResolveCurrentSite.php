@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\CitySubsite;
 use App\Models\HostedSiteProfile;
+use App\Services\Site\CitySubsiteResolver;
 use App\Services\Site\HostedSiteResolver;
 use App\Support\Site\CurrentSite;
 use Closure;
@@ -13,6 +15,7 @@ class ResolveCurrentSite
 {
     public function __construct(
         private readonly HostedSiteResolver $resolver,
+        private readonly CitySubsiteResolver $citySubsiteResolver,
         private readonly CurrentSite $currentSite,
     ) {}
 
@@ -32,13 +35,21 @@ class ResolveCurrentSite
         }
 
         $profile = $this->resolver->findHostedProfile($hostname);
-        if (! $profile instanceof HostedSiteProfile) {
-            abort(404);
+        if ($profile instanceof HostedSiteProfile) {
+            $this->currentSite->setHosted($profile);
+            $request->attributes->set('current_site', $this->currentSite);
+
+            return $next($request);
         }
 
-        $this->currentSite->setHosted($profile);
-        $request->attributes->set('current_site', $this->currentSite);
+        $citySubsite = $this->citySubsiteResolver->findByHostname($hostname);
+        if ($citySubsite instanceof CitySubsite) {
+            $this->currentSite->setCitySubsite($citySubsite);
+            $request->attributes->set('current_site', $this->currentSite);
 
-        return $next($request);
+            return $next($request);
+        }
+
+        abort(404);
     }
 }

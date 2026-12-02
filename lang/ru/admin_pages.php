@@ -18,6 +18,10 @@ return [
     'theme_package_inspection' => 'Проверка пакета темы',
     'theme_package_preview' => 'Предпросмотр темы',
 
+    'projects' => 'Проекты',
+    'project_create' => 'Создать проект',
+    'project_detail' => 'Детали проекта',
+    'project_edit' => 'Редактировать проект',
     'ai_workspace' => 'Рабочая область ИИ',
     'operations_dashboard' => 'Операции',
     'analytics' => 'Центр данных',
@@ -122,5 +126,11 @@ return [
     'admin_user_edit' => 'Изменить администратора',
     'activity_logs' => 'Журнал действий',
     'api_tokens' => 'API-токены',
+    'city_subsites' => 'Городские подсайты',
+    'city_subsite_settings' => 'Настройки городских подсайтов',
+    'city_subsite_detail' => 'Карточка городского подсайта',
+    'subsite_contents' => 'Контент подсайтов',
+    'subsite_content_edit' => 'Редактирование статьи подсайта',
+    'subsite_intro_edit' => 'Описание города',
     'not_found' => 'Страница не найдена',
 ];

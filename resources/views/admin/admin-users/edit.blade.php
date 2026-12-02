@@ -35,6 +35,8 @@
                     :shared-provider="$sharedProvider"
                     :switch-shared-provider="$switchSharedProvider"
                     :sharing-impact="$sharingImpact"
+                    :available-projects="$availableProjects ?? collect()"
+                    :selected-project-ids="$selectedProjectIds ?? []"
                 />
             </div>
 

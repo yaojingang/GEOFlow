@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Support\Site\CurrentSite;
 use App\Support\Site\InstalledSiteThemeRepository;
 use App\Support\Site\SiteThemeCatalog;
+use App\Support\Site\SiteThemeViewResolver;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -26,6 +27,12 @@ final class HostedAssetController extends Controller
             $selectedTheme = (string) $this->currentSite->profile()?->channel?->template_key;
             abort_unless($themeId === $selectedTheme, 404);
             abort_unless(in_array($themeId, $this->themes->hostedCompatibleIds(), true), 404);
+        }
+
+        if ($this->currentSite->isCitySubsite() && str_starts_with($assetPath, 'themes/')) {
+            $themeId = explode('/', $assetPath, 3)[1] ?? '';
+            $selectedTheme = SiteThemeViewResolver::activeThemeId();
+            abort_unless($selectedTheme !== '' && $themeId === $selectedTheme, 404);
         }
 
         $storageAsset = str_starts_with($assetPath, 'storage/');

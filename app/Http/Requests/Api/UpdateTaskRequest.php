@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api;
 
 use App\Exceptions\ApiException;
+use App\Models\Task;
 use App\Services\GeoFlow\TaskDistributionChannelSelector;
 use App\Support\GeoFlow\AiQualityRetrievalMode;
 use Illuminate\Contracts\Validation\Validator;
@@ -41,7 +42,7 @@ class UpdateTaskRequest extends FormRequest
             'publish_interval' => ['sometimes', 'integer', 'min:60'],
             'category_mode' => ['sometimes', 'string', 'in:smart,fixed,random'],
             'model_selection_mode' => ['sometimes', 'string', 'in:fixed,smart_failover'],
-            'publish_scope' => ['sometimes', 'string', 'in:local_and_distribution,distribution_only,local_only'],
+            'publish_scope' => ['sometimes', 'string', 'in:'.implode(',', Task::publishScopes())],
             'distribution_strategy' => ['sometimes', 'string', 'in:'.implode(',', TaskDistributionChannelSelector::strategies())],
             'need_review' => ['sometimes', 'boolean'],
             'auto_keywords' => ['sometimes', 'boolean'],

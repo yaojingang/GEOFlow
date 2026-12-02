@@ -55,6 +55,9 @@ class ApiAdminAuthService
             if (! $admin || $status !== 'active' || ! $passwordMatches) {
                 return ['error' => 'invalid_credentials'];
             }
+            if (! $admin->canUseApiTokens()) {
+                return ['error' => 'role_forbidden'];
+            }
 
             $admin->forceFill(['last_login' => now()])->save();
             $this->loginLockService->clearFailedAttempts($username, $ipAddress);
@@ -72,6 +75,9 @@ class ApiAdminAuthService
         });
         if (($loginResult['error'] ?? null) === 'account_locked') {
             throw new ApiException('account_locked', '账号已被锁定，请联系超级管理员处理', 423);
+        }
+        if (($loginResult['error'] ?? null) === 'role_forbidden') {
+            throw new ApiException('forbidden', '当前角色不支持通过 API/CLI 登录', 403);
         }
         if (($loginResult['error'] ?? null) === 'invalid_credentials') {
             if ($this->loginLockService->recordFailedAttempt($username, $ipAddress)) {

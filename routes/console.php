@@ -211,3 +211,7 @@ Schedule::command('hosted-sites:reconcile', [
 Schedule::command('geoflow:check-topic-temporal-state')->everyFiveMinutes()->onOneServer()->withoutOverlapping(5);
 
 Schedule::command('geoflow:reconcile-platform-web')->everyMinute()->onOneServer()->withoutOverlapping(2);
+
+Schedule::command('geoflow:rollout-city-subsites')->everyTenMinutes()->onOneServer()->withoutOverlapping(5);
+
+Schedule::command('geoflow:reconcile-city-subsites --limit=500')->everyFifteenMinutes()->onOneServer()->withoutOverlapping(10);

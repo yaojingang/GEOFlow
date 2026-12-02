@@ -66,6 +66,12 @@ class TopicMigrationRollbackTest extends TestCase
             'request_key' => (string) Str::uuid(), 'dispatch_key' => $dispatch, 'site_key' => 'primary', 'topic_id' => $topic->id,
             'owner_admin_id' => $actor->id, 'identity' => [], 'input' => [], 'status' => 'pending',
         ]);
+        $postTopicCount = DB::table('migrations')
+            ->where('migration', '>', '2026_10_02_000120_add_topic_review_records')
+            ->count();
+        if ($postTopicCount > 0) {
+            $this->assertSame(0, Artisan::call('migrate:rollback', ['--step' => $postTopicCount, '--force' => true]));
+        }
         $columns = $this->domainColumns();
         $migrations = DB::table('migrations')->orderBy('id')->get()->toArray();
         try {
@@ -81,8 +87,11 @@ class TopicMigrationRollbackTest extends TestCase
 
     public function test_empty_topic_domain_can_roll_back_all_topic_migrations_and_reapply_them(): void
     {
+        $postTopicCount = DB::table('migrations')
+            ->where('migration', '>', '2026_10_02_000120_add_topic_review_records')
+            ->count();
         $task = Task::query()->create(['name' => 'Article task survives', 'content_type' => 'article', 'status' => 'paused']);
-        $this->assertSame(0, Artisan::call('migrate:rollback', ['--step' => 7, '--force' => true]));
+        $this->assertSame(0, Artisan::call('migrate:rollback', ['--step' => $postTopicCount + 7, '--force' => true]));
         $this->assertFalse(Schema::hasTable('topics'));
         $this->assertFalse(Schema::hasTable('topic_build_runs'));
         $this->assertFalse(Schema::hasColumn('tasks', 'content_type'));

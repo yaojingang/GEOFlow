@@ -12,6 +12,7 @@ use App\Http\Middleware\AssignApiRequestId;
 use App\Http\Middleware\AuthenticateAdminWeb;
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\EnforceCurrentSiteSurface;
+use App\Http\Middleware\EnsureAdminPermission;
 use App\Http\Middleware\EnsureAdminUiV3Enabled;
 use App\Http\Middleware\EnsureApiScope;
 use App\Http\Middleware\EnsureBrowserOperationsProtocol;
@@ -28,8 +29,10 @@ use App\Http\Middleware\ResolveCurrentSite;
 use App\Http\Middleware\ScopeThemeRevision;
 use App\Http\Middleware\SiteWebLocale;
 use App\Http\Middleware\TrackAdminRecentPage;
+use App\Models\Admin;
 use App\Services\Api\ThemeReleaseService;
 use App\Support\ApiResponse;
+use App\Support\Site\CitySubsiteHostPolicy;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -72,6 +75,11 @@ return Application::configure(basePath: dirname(__DIR__))
             foreach (config('geoflow.hosted_sites.root_domains', []) as $rootDomain) {
                 $patterns[] = '^[^.]+\\.'.preg_quote($rootDomain, '/').'$';
             }
+            foreach (CitySubsiteHostPolicy::trustedHostPatterns() as $pattern) {
+                if (! in_array($pattern, $patterns, true)) {
+                    $patterns[] = $pattern;
+                }
+            }
 
             return $patterns;
         }, subdomains: false);
@@ -105,6 +113,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'hosted-sites.enabled' => EnsureHostedSitesEnabled::class,
             // Blade 后台：仅超级管理员
             'admin.super' => EnsureSuperAdmin::class,
+            // Blade 后台：基于四级角色的细粒度权限校验
+            'admin.permission' => EnsureAdminPermission::class,
             // Blade 后台：写操作日志
             'admin.activity' => LogAdminActivity::class,
             // Blade 后台：记录经过权限过滤的最近处理页面
@@ -116,7 +126,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // 已登录的管理员访问登录页(guest:admin)时，重定向到后台仪表盘，而不是 Laravel 默认的 "/"。
         // 默认逻辑只认名为 dashboard/home 的路由，本项目是 admin.dashboard/site.home，匹配不到就回落到 "/"，
         // 导致“已登录后再打开登录页”被弹到前台内容站。这里显式指向后台首页。
-        $middleware->redirectUsersTo(fn () => route('admin.dashboard'));
+        $middleware->redirectUsersTo(static function (Request $request): string {
+            $admin = $request->user('admin');
+
+            return $admin instanceof Admin
+                ? route($admin->homeRoute())
+                : route('admin.dashboard');
+        });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash([

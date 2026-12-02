@@ -45,10 +45,12 @@ class RecordSiteViewLog
         }
 
         try {
-            DB::table('view_logs')->insert([
+            $row = [
                 'article_id' => $this->resolveArticleId($request, $response),
                 'hosted_site_profile_id' => $this->currentSite->profileId(),
-                'source' => $this->currentSite->isHosted() ? 'hosted_site' : 'local',
+                'source' => $this->currentSite->isHosted()
+                    ? 'hosted_site'
+                    : ($this->currentSite->isCitySubsite() ? 'city_subsite' : 'local'),
                 'method' => strtoupper((string) $request->method()),
                 'path' => $this->path($request),
                 'route_name' => $request->route()?->getName(),
@@ -57,7 +59,11 @@ class RecordSiteViewLog
                 'user_agent' => $request->userAgent(),
                 'referer' => $this->limit($request->headers->get('referer'), 2048),
                 'created_at' => now(),
-            ]);
+            ];
+            if (Schema::hasColumn('view_logs', 'city_subsite_id')) {
+                $row['city_subsite_id'] = $this->currentSite->citySubsiteId();
+            }
+            DB::table('view_logs')->insert($row);
         } catch (\Throwable) {
             // 日志写入不能影响前台访问。
         }

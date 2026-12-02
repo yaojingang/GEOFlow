@@ -36,6 +36,10 @@ class Article extends Model
 
     public function scopeScheduledCandidates(Builder $query, Task $task): Builder
     {
+        if ($task->isDraftOnly()) {
+            return $query->whereRaw('1 = 0');
+        }
+
         return $query->where('task_id', $task->id)->where('status', 'draft')
             ->where('publication_intent', 'scheduled')
             ->whereIn('review_status', $task->need_review ? ['approved'] : ['approved', 'auto_approved', 'pending']);
@@ -44,7 +48,7 @@ class Article extends Model
     /** SQL form for grouped task counts; aliases are internal constants. */
     public static function scheduledCandidateSql(): string
     {
-        return "articles.status = 'draft' AND articles.publication_intent = 'scheduled' AND (articles.review_status = 'approved' OR (articles.review_status IN ('pending','auto_approved') AND EXISTS (SELECT 1 FROM tasks workflow_task WHERE workflow_task.id = articles.task_id AND workflow_task.need_review = 0)))";
+        return "articles.status = 'draft' AND articles.publication_intent = 'scheduled' AND EXISTS (SELECT 1 FROM tasks workflow_task WHERE workflow_task.id = articles.task_id AND (workflow_task.publish_scope IS NULL OR workflow_task.publish_scope != 'draft_only') AND (articles.review_status = 'approved' OR (articles.review_status IN ('pending','auto_approved') AND workflow_task.need_review = 0)))";
     }
 
     protected $fillable = [
@@ -55,6 +59,7 @@ class Article extends Model
         'category_id',
         'author_id',
         'task_id',
+        'project_id',
         'source_title_id',
         'original_keyword',
         'keywords',
@@ -81,6 +86,7 @@ class Article extends Model
             'category_id' => 'integer',
             'author_id' => 'integer',
             'task_id' => 'integer',
+            'project_id' => 'integer',
             'source_title_id' => 'integer',
             'view_count' => 'integer',
             'workflow_version' => 'integer',
@@ -108,6 +114,11 @@ class Article extends Model
     public function task(): BelongsTo
     {
         return $this->belongsTo(Task::class, 'task_id');
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class, 'project_id');
     }
 
     public function sourceTitle(): BelongsTo
@@ -221,6 +232,11 @@ class Article extends Model
      * @param  Builder<Article>  $query
      * @return Builder<Article>
      */
+    public function citySubsiteArticles(): HasMany
+    {
+        return $this->hasMany(CitySubsiteArticle::class, 'article_id');
+    }
+
     public function scopePublished(Builder $query): Builder
     {
         return $query->where('status', 'published')->whereNull('deleted_at');

@@ -33,7 +33,7 @@ use Throwable;
  */
 class JobQueueService
 {
-    private const ALLOWED_JOB_TYPES = ['generate_article', 'generate_topic'];
+    private const ALLOWED_JOB_TYPES = ['generate_article', 'generate_topic', 'city_subsite_sync'];
 
     private const ALLOWED_PAYLOAD_SOURCES = ['api_enqueue', 'api_manual_start', 'follow_up_generation'];
 
@@ -144,10 +144,16 @@ class JobQueueService
                 return null;
             }
 
-            $jobType = $taskRow->content_type === 'topic' ? 'generate_topic' : 'generate_article';
+            $jobType = match ($taskRow->content_type) {
+                'topic' => 'generate_topic',
+                'city_subsite_sync' => 'city_subsite_sync',
+                default => 'generate_article',
+            };
             $maxAttempts = max(1, (int) ($taskRow->max_retry_count ?? 3));
             $availableAtValue = $availableAt ? Carbon::parse($availableAt) : now();
-            $executionIdentity = $this->aiExecutionContextFactory->taskRunIdentity($taskRow);
+            $executionIdentity = $taskRow->content_type === 'city_subsite_sync'
+                ? []
+                : $this->aiExecutionContextFactory->taskRunIdentity($taskRow);
 
             // 建立“待执行记录”，作为后续状态流转的唯一主记录。
             $run = TaskRun::query()->create([
@@ -1084,7 +1090,13 @@ class JobQueueService
     /** @return array{requested_model_required:bool,quality_model_id:?int} */
     private function taskRunAiRequirement(TaskRun $run): array
     {
-        $task = Task::query()->whereKey((int) $run->task_id)->first(['id', 'next_publish_at', 'need_review', 'content_type', 'topic_settings', 'target_site_key', 'topic_config_version']);
+        if ($run->content_type === 'city_subsite_sync') {
+            return ['requested_model_required' => false, 'quality_model_id' => null];
+        }
+        $task = Task::query()->whereKey((int) $run->task_id)->first(['id', 'publish_scope', 'next_publish_at', 'need_review', 'content_type', 'topic_settings', 'target_site_key', 'topic_config_version']);
+        if ($task?->content_type === 'city_subsite_sync') {
+            return ['requested_model_required' => false, 'quality_model_id' => null];
+        }
         if ($task?->content_type === 'topic') {
             return ['requested_model_required' => app(TopicTaskService::class)->dueRun($task) === null, 'quality_model_id' => null];
         }
@@ -1113,6 +1125,9 @@ class JobQueueService
 
     private function executionIdentityAllowsDispatch(TaskRun $run): bool
     {
+        if ($run->content_type === 'city_subsite_sync') {
+            return true;
+        }
         $requirement = $this->taskRunAiRequirement($run);
         $requiresAiModel = $requirement['requested_model_required'] || $requirement['quality_model_id'] !== null;
         if (! $requiresAiModel && ! $this->executionBoundariesEnforced()) {
@@ -1146,6 +1161,9 @@ class JobQueueService
 
     private function executionIdentityAllowsRecovery(TaskRun $run): bool
     {
+        if ($run->content_type === 'city_subsite_sync') {
+            return true;
+        }
         $requirement = $this->taskRunAiRequirement($run);
         $requiresAiModel = $requirement['requested_model_required'] || $requirement['quality_model_id'] !== null;
         if (! $requiresAiModel && ! $this->executionBoundariesEnforced()) {

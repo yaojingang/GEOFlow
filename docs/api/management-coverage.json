@@ -1,7 +1,7 @@
 {
     "schema_version": 1,
     "support_stage": "remote-management-preview",
-    "admin_route_count": 422,
+    "admin_route_count": 452,
     "legacy_cli_operations": [
         {
             "name": "article.ai-optimization-apply",
@@ -1812,9 +1812,108 @@
             "methods": [
                 "GET"
             ],
+            "uri": "geo_admin/city-regions",
+            "name": "admin.city-regions.index",
+            "action": "App\\Http\\Controllers\\Admin\\CitySubsiteController@regions",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
             "uri": "geo_admin/dashboard",
             "name": "admin.dashboard",
             "action": "App\\Http\\Controllers\\Admin\\DashboardController@index",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/distribution/city-subsites/batch",
+            "name": "admin.distribution.city-subsites.batch",
+            "action": "App\\Http\\Controllers\\Admin\\CitySubsiteController@batchAction",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/distribution/city-subsites/bind",
+            "name": "admin.distribution.city-subsites.bind",
+            "action": "App\\Http\\Controllers\\Admin\\CitySubsiteController@bind",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/distribution/city-subsites/rollout/run",
+            "name": "admin.distribution.city-subsites.rollout.run",
+            "action": "App\\Http\\Controllers\\Admin\\CitySubsiteController@rolloutNow",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/distribution/city-subsites/settings",
+            "name": "admin.distribution.city-subsites.settings",
+            "action": "App\\Http\\Controllers\\Admin\\CitySubsiteController@settings",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "PUT"
+            ],
+            "uri": "geo_admin/distribution/city-subsites/settings",
+            "name": "admin.distribution.city-subsites.settings.update",
+            "action": "App\\Http\\Controllers\\Admin\\CitySubsiteController@updateSettings",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/distribution/city-subsites/wildcard/check",
+            "name": "admin.distribution.city-subsites.wildcard.check",
+            "action": "App\\Http\\Controllers\\Admin\\CitySubsiteController@checkWildcard",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/distribution/city-subsites/{citySubsite}/{action}",
+            "name": "admin.distribution.city-subsites.action",
+            "action": "App\\Http\\Controllers\\Admin\\CitySubsiteController@action",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/distribution/city-subsites/{citySubsite}",
+            "name": "admin.distribution.city-subsites.show",
+            "action": "App\\Http\\Controllers\\Admin\\CitySubsiteController@show",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "PUT"
+            ],
+            "uri": "geo_admin/distribution/city-subsites/{citySubsite}",
+            "name": "admin.distribution.city-subsites.update",
+            "action": "App\\Http\\Controllers\\Admin\\CitySubsiteController@update",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/distribution/city-subsites",
+            "name": "admin.distribution.city-subsites.index",
+            "action": "App\\Http\\Controllers\\Admin\\CitySubsiteController@index",
             "remote_coverage": "pending_domain_mapping"
         },
         {
@@ -3351,6 +3450,105 @@
             "methods": [
                 "GET"
             ],
+            "uri": "geo_admin/projects/create",
+            "name": "admin.projects.create",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@create",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/projects/{project}/edit",
+            "name": "admin.projects.edit",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@edit",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/projects/{project}/members/quick-client",
+            "name": "admin.projects.members.quick-client",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@storeQuickClient",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "DELETE"
+            ],
+            "uri": "geo_admin/projects/{project}/members/{member}",
+            "name": "admin.projects.members.destroy",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@destroyMember",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "PATCH"
+            ],
+            "uri": "geo_admin/projects/{project}/members/{member}",
+            "name": "admin.projects.members.update",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@updateMember",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/projects/{project}/members",
+            "name": "admin.projects.members.store",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@storeMember",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/projects/{project}/toggle-status",
+            "name": "admin.projects.toggle-status",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@toggleStatus",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/projects/{project}",
+            "name": "admin.projects.show",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@show",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "PUT"
+            ],
+            "uri": "geo_admin/projects/{project}",
+            "name": "admin.projects.update",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@update",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/projects",
+            "name": "admin.projects.index",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@index",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/projects",
+            "name": "admin.projects.store",
+            "action": "App\\Http\\Controllers\\Admin\\ProjectController@store",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
             "uri": "geo_admin/recent",
             "name": "admin.recent.index",
             "action": "App\\Http\\Controllers\\Admin\\AdminRecentActivityController",
@@ -3777,6 +3975,78 @@
             "uri": "geo_admin/site-settings",
             "name": "admin.site-settings.update",
             "action": "App\\Http\\Controllers\\Admin\\SiteSettingsController@update",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/subsite-contents/articles/batch",
+            "name": "admin.subsite-contents.articles.batch",
+            "action": "App\\Http\\Controllers\\Admin\\SubsiteContentController@batchArticles",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/subsite-contents/articles/manual-assign",
+            "name": "admin.subsite-contents.articles.manual-assign",
+            "action": "App\\Http\\Controllers\\Admin\\SubsiteContentController@manualAssignArticle",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/subsite-contents/articles/{item}/edit",
+            "name": "admin.subsite-contents.articles.edit",
+            "action": "App\\Http\\Controllers\\Admin\\SubsiteContentController@editArticle",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "PUT"
+            ],
+            "uri": "geo_admin/subsite-contents/articles/{item}",
+            "name": "admin.subsite-contents.articles.update",
+            "action": "App\\Http\\Controllers\\Admin\\SubsiteContentController@updateArticle",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/subsite-contents/intros/{subsite}/edit",
+            "name": "admin.subsite-contents.intros.edit",
+            "action": "App\\Http\\Controllers\\Admin\\SubsiteContentController@editIntro",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "PUT"
+            ],
+            "uri": "geo_admin/subsite-contents/intros/{subsite}",
+            "name": "admin.subsite-contents.intros.update",
+            "action": "App\\Http\\Controllers\\Admin\\SubsiteContentController@updateIntro",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/subsite-contents/topics/copy",
+            "name": "admin.subsite-contents.topics.copy",
+            "action": "App\\Http\\Controllers\\Admin\\SubsiteContentController@copyTopicToCities",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/subsite-contents",
+            "name": "admin.subsite-contents.index",
+            "action": "App\\Http\\Controllers\\Admin\\SubsiteContentController@index",
             "remote_coverage": "pending_domain_mapping"
         },
         {

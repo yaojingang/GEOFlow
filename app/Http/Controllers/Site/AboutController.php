@@ -26,14 +26,16 @@ class AboutController extends Controller
         $siteDescription = (string) ($map['site_description'] ?? config('geoflow.site_description', ''));
         $siteKeywords = (string) ($map['site_keywords'] ?? config('geoflow.site_keywords', ''));
         $isHosted = $this->currentSite->isHosted();
-        $defaultDescription = $isHosted
+        $isCitySubsite = $this->currentSite->isCitySubsite();
+        $isSubsite = $isHosted || $isCitySubsite;
+        $defaultDescription = $isSubsite
             ? ($siteDescription !== '' ? $siteDescription : '关于 '.$siteTitle)
             : 'GEOFlow 是面向生成式引擎优化的开源智能内容工程与多站点分发系统，连接知识、生成、审核、发布、分发和数据分析。';
         $aboutTitle = trim((string) ($map['about_title'] ?? ''));
         $aboutContent = trim((string) ($map['about_content'] ?? ''));
         $contactEmail = trim((string) ($map['contact_email'] ?? ''));
-        $pageDescription = $aboutContent !== '' ? $aboutContent : $defaultDescription;
-        $view = $this->currentSite->isHosted() ? view('site.about') : null;
+        $pageDescription = $aboutContent !== '' ? mb_substr(trim(strip_tags($aboutContent)), 0, 160) : $defaultDescription;
+        $view = $isHosted ? view('site.about') : null;
 
         $data = [
             'activeNav' => 'about',
@@ -42,7 +44,7 @@ class AboutController extends Controller
             'siteKeywords' => $siteKeywords,
             'pageTitle' => $aboutTitle !== '' ? $aboutTitle : '关于 '.$siteTitle,
             'pageDescription' => $pageDescription,
-            'pageKeywords' => $isHosted
+            'pageKeywords' => $isSubsite
                 ? $siteKeywords
                 : 'GEOFlow,GEO,生成式引擎优化,开源内容系统,知识库,多站点分发',
             'pageOgType' => 'website',
@@ -51,7 +53,7 @@ class AboutController extends Controller
             'aboutTitle' => $aboutTitle !== '' ? $aboutTitle : '关于 '.$siteTitle,
             'aboutContent' => $aboutContent,
             'contactEmail' => $contactEmail,
-            'isHostedAbout' => $isHosted,
+            'isHostedAbout' => $isSubsite,
         ];
 
         return $view ? $view->with($data) : SiteThemeViewResolver::first('about', $data);

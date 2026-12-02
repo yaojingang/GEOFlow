@@ -164,17 +164,20 @@ function initializeLinkedFields(form, i18n) {
         distributionChannelToggle.classList.toggle('hidden', !distributionChannelsExpanded && hiddenCount === 0);
     };
 
+    const selectedPublishScope = () => form.querySelector('input[name="publish_scope"]:checked')?.value || 'local_and_distribution';
+
     const syncDistributionChannelsByScope = () => {
-        const localOnly = form.querySelector('input[name="publish_scope"]:checked')?.value === 'local_only';
-        distributionStrategyInputs.forEach((input) => { input.disabled = localOnly; });
-        distributionStrategyCards.forEach((card) => syncSelectableCardState(card, localOnly));
+        const scope = selectedPublishScope();
+        const distributionDisabled = scope === 'local_only' || scope === 'draft_only';
+        distributionStrategyInputs.forEach((input) => { input.disabled = distributionDisabled; });
+        distributionStrategyCards.forEach((card) => syncSelectableCardState(card, distributionDisabled));
         distributionChannelInputs.forEach((input) => {
-            input.disabled = localOnly;
-            if (localOnly) input.checked = false;
-            syncSelectableCardState(input.closest('[data-distribution-channel-card]'), localOnly);
+            input.disabled = distributionDisabled;
+            if (distributionDisabled) input.checked = false;
+            syncSelectableCardState(input.closest('[data-distribution-channel-card]'), distributionDisabled);
         });
         [distributionSelectAllButton, distributionClearButton].forEach((button) => {
-            if (button) button.disabled = localOnly;
+            if (button) button.disabled = distributionDisabled;
         });
         syncDistributionChannelCount();
         syncDistributionChannelVisibility();
@@ -202,7 +205,25 @@ function initializeLinkedFields(form, i18n) {
         knowledgeBaseToggle.classList.toggle('hidden', !knowledgeBaseExpanded && hiddenCount === 0);
     };
 
+    const syncWorkflowPreview = () => {
+        const isDraftOnly = selectedPublishScope() === 'draft_only';
+        if (aiQualityWorkflow && aiQualityWorkflowTail) {
+            aiQualityWorkflowTail.textContent = isDraftOnly
+                ? aiQualityWorkflow.dataset.draftOnlyLabel || ''
+                : (needReviewCheckbox?.checked
+                    ? aiQualityWorkflow.dataset.manualLabel || ''
+                    : aiQualityWorkflow.dataset.autoLabel || '');
+        }
+        const cadence = form.querySelector('[data-task-publish-cadence]');
+        if (cadence) {
+            cadence.textContent = isDraftOnly
+                ? String(i18n.publishCadenceDraftOnly || '')
+                : String(i18n.publishCadence || '').replace('__MINUTES__', String(Math.max(1, toCount(publishIntervalInput?.value) || 60)));
+        }
+    };
+
     const syncAiQualitySettings = () => {
+        syncWorkflowPreview();
         if (!aiQualityToggle || !aiQualitySettings) return;
         const enabled = aiQualityToggle.checked;
         aiQualitySettings.classList.toggle('hidden', !enabled);
@@ -237,13 +258,6 @@ function initializeLinkedFields(form, i18n) {
             aiQualityState.classList.toggle('bg-gray-100', !enabled);
             aiQualityState.classList.toggle('text-gray-600', !enabled);
         }
-        if (aiQualityWorkflow && aiQualityWorkflowTail) {
-            aiQualityWorkflowTail.textContent = needReviewCheckbox?.checked
-                ? aiQualityWorkflow.dataset.manualLabel || ''
-                : aiQualityWorkflow.dataset.autoLabel || '';
-        }
-        const cadence = form.querySelector('[data-task-publish-cadence]');
-        if (cadence) cadence.textContent = String(i18n.publishCadence || '').replace('__MINUTES__', String(Math.max(1, toCount(publishIntervalInput?.value) || 60)));
     };
 
     imageLibrarySelect?.addEventListener('change', toggleImageCountByLibrary);
@@ -257,7 +271,10 @@ function initializeLinkedFields(form, i18n) {
     form.querySelectorAll('[data-retrieval-mode-input]').forEach((input) => input.addEventListener('change', syncAiQualitySettings));
     articleLimitInput?.addEventListener('input', syncDraftLimitMax);
     categoryModeRadios.forEach((radio) => radio.addEventListener('change', handleCategoryModeChange));
-    publishScopeRadios.forEach((radio) => radio.addEventListener('change', syncDistributionChannelsByScope));
+    publishScopeRadios.forEach((radio) => radio.addEventListener('change', () => {
+        syncDistributionChannelsByScope();
+        syncAiQualitySettings();
+    }));
     distributionChannelInputs.forEach((input) => input.addEventListener('change', () => {
         syncDistributionChannelCount();
         syncDistributionChannelVisibility();
