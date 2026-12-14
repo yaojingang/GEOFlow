@@ -85,26 +85,37 @@ if (isMain) {
   const laravelBaseUrl = process.env.GEOFLOW_LARAVEL_INTERNAL_URL || process.env.APP_URL || 'http://127.0.0.1:8000'
   const sharedSecret = process.env.GEOFLOW_HARNESS_SECRET || process.env.AI_WORKSPACE_HARNESS_SECRET || ''
 
-  bootGeoflowHarness({
-    host,
-    port,
-    laravelBaseUrl,
-    sharedSecret,
-    sandboxMemoryMb: Number.parseInt(process.env.AI_WORKSPACE_HARNESS_SANDBOX_MEMORY_MB || '128', 10),
-    sandboxTimeoutMs: Number.parseInt(process.env.AI_WORKSPACE_HARNESS_SANDBOX_TIMEOUT_MS || '15000', 10),
-    sandboxMaxCalls: Number.parseInt(process.env.AI_WORKSPACE_HARNESS_SANDBOX_MAX_CALLS || '25', 10),
-  })
-    .then((ctx) => {
-      console.log(`[geoflow-harness] listening on http://${host}:${port} (laravel=${laravelBaseUrl})`)
-      const shutdown = async () => {
-        await ctx.dispose()
-        process.exit(0)
-      }
-      process.on('SIGINT', shutdown)
-      process.on('SIGTERM', shutdown)
+  if (!sharedSecret) {
+    console.log('[geoflow-harness] AI_WORKSPACE_HARNESS_SECRET not configured; standing by idle.')
+    const idle = setInterval(() => {}, 3_600_000)
+    const stopIdle = () => {
+      clearInterval(idle)
+      process.exit(0)
+    }
+    process.on('SIGINT', stopIdle)
+    process.on('SIGTERM', stopIdle)
+  } else {
+    bootGeoflowHarness({
+      host,
+      port,
+      laravelBaseUrl,
+      sharedSecret,
+      sandboxMemoryMb: Number.parseInt(process.env.AI_WORKSPACE_HARNESS_SANDBOX_MEMORY_MB || '128', 10),
+      sandboxTimeoutMs: Number.parseInt(process.env.AI_WORKSPACE_HARNESS_SANDBOX_TIMEOUT_MS || '15000', 10),
+      sandboxMaxCalls: Number.parseInt(process.env.AI_WORKSPACE_HARNESS_SANDBOX_MAX_CALLS || '25', 10),
     })
-    .catch((error) => {
-      console.error('[geoflow-harness] failed to start:', error)
-      process.exit(1)
-    })
+      .then((ctx) => {
+        console.log(`[geoflow-harness] listening on http://${host}:${port} (laravel=${laravelBaseUrl})`)
+        const shutdown = async () => {
+          await ctx.dispose()
+          process.exit(0)
+        }
+        process.on('SIGINT', shutdown)
+        process.on('SIGTERM', shutdown)
+      })
+      .catch((error) => {
+        console.error('[geoflow-harness] failed to start:', error)
+        process.exit(1)
+      })
+  }
 }

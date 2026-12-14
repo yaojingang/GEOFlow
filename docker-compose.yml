@@ -261,12 +261,13 @@ services:
   harness:
     image: geoflow-app:latest
     container_name: geoflow-harness
-    profiles: ["harness"]
     working_dir: /var/www/html
     entrypoint: []
     env_file:
       - ./.env
     environment:
+      AUTO_FIX_STORAGE_PERMISSIONS: "false"
+      AUTO_CACHE_VIEWS: "false"
       GEOFLOW_HARNESS_HOST: "0.0.0.0"
       GEOFLOW_HARNESS_PORT: "${GEOFLOW_HARNESS_PORT:-3081}"
       GEOFLOW_LARAVEL_INTERNAL_URL: "http://app:8080"
@@ -276,6 +277,8 @@ services:
     volumes:
       - ./:/var/www/html
     depends_on:
+      init:
+        condition: service_completed_successfully
       assets:
         condition: service_completed_successfully
       app:

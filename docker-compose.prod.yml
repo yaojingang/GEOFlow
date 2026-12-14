@@ -336,13 +336,14 @@ services:
       dockerfile: docker/Dockerfile.prod
       network: ${DOCKER_BUILD_NETWORK:-default}
       args: *prod_app_build_args
-    profiles: ["harness"]
     mem_limit: ${HARNESS_CONTAINER_MEMORY_LIMIT:-384m}
     working_dir: /var/www/html
     entrypoint: []
     env_file:
       - ./.env.prod
     environment:
+      AUTO_FIX_STORAGE_PERMISSIONS: "false"
+      AUTO_CACHE_VIEWS: "false"
       GEOFLOW_HARNESS_HOST: "0.0.0.0"
       GEOFLOW_HARNESS_PORT: "${GEOFLOW_HARNESS_PORT:-3081}"
       GEOFLOW_LARAVEL_INTERNAL_URL: "http://web"
@@ -350,6 +351,8 @@ services:
     expose:
       - "3081"
     depends_on:
+      init:
+        condition: service_completed_successfully
       web:
         condition: service_started
     restart: unless-stopped

@@ -3,6 +3,7 @@
 namespace App\Services\AiWorkspace\Harness;
 
 use App\Models\Admin;
+use App\Services\Outbound\SafeOutboundHttpClient;
 use Generator;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -12,8 +13,13 @@ use RuntimeException;
  */
 final readonly class HarnessRuntimeClient
 {
+    private const MAX_STREAM_BYTES = 16 * 1024 * 1024;
+
+    private const MAX_CONTROL_BYTES = 256 * 1024;
+
     public function __construct(
         private HarnessRequestSigner $signer,
+        private SafeOutboundHttpClient $outboundHttp,
     ) {}
 
     public function isConfigured(): bool
@@ -34,7 +40,12 @@ final readonly class HarnessRuntimeClient
         }
 
         try {
-            $response = Http::timeout(3)->acceptJson()->get($baseUrl.'/health');
+            $response = $this->outboundHttp->get(
+                Http::timeout(3)->acceptJson(),
+                $baseUrl.'/health',
+                [],
+                self::MAX_CONTROL_BYTES,
+            );
 
             return $response->successful() && is_array($response->json()) ? $response->json() : null;
         } catch (\Throwable) {
@@ -72,12 +83,12 @@ final readonly class HarnessRuntimeClient
             'Content-Type' => 'application/json',
         ], $this->signer->signHeaders('POST', $path, $rawBody));
 
-        $response = Http::withHeaders($headers)
+        $pending = Http::withHeaders($headers)
             ->connectTimeout((int) config('ai-workspace.harness.connect_timeout_seconds', 5))
             ->timeout((int) config('ai-workspace.harness.stream_timeout_seconds', 180))
-            ->withOptions(['stream' => true])
-            ->withBody($rawBody, 'application/json')
-            ->post($baseUrl.$path);
+            ->withOptions(['stream' => true]);
+
+        $response = $this->outboundHttp->post($pending, $baseUrl.$path, $payload, self::MAX_STREAM_BYTES);
 
         if (! $response->successful()) {
             $errorBody = $response->json();
@@ -88,6 +99,9 @@ final readonly class HarnessRuntimeClient
         }
 
         $body = $response->toPsrResponse()->getBody();
+        if ($body->isSeekable() && $body->eof()) {
+            $body->rewind();
+        }
         $buffer = '';
 
         while (! $body->eof()) {
@@ -134,10 +148,8 @@ final readonly class HarnessRuntimeClient
         ], $this->signer->signHeaders('POST', $path, '{}'));
 
         try {
-            $response = Http::withHeaders($headers)
-                ->timeout(5)
-                ->withBody('{}', 'application/json')
-                ->post($baseUrl.$path);
+            $pending = Http::withHeaders($headers)->timeout(5);
+            $response = $this->outboundHttp->post($pending, $baseUrl.$path, [], self::MAX_CONTROL_BYTES);
 
             return $response->successful() && (bool) ($response->json('cancelled') ?? false);
         } catch (\Throwable) {
@@ -154,20 +166,19 @@ final readonly class HarnessRuntimeClient
     ): bool {
         $baseUrl = rtrim((string) config('ai-workspace.harness.base_url', 'http://127.0.0.1:3081'), '/');
         $path = '/sessions/'.rawurlencode($conversationId).'/interactions/'.rawurlencode($interactionId).'/resolve';
-        $rawBody = json_encode([
+        $bodyPayload = [
             'decision' => $decision,
             'payload' => $payload,
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        ];
+        $rawBody = json_encode($bodyPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $headers = array_merge([
             'Accept' => 'application/json',
             'Content-Type' => 'application/json',
         ], $this->signer->signHeaders('POST', $path, $rawBody));
 
         try {
-            $response = Http::withHeaders($headers)
-                ->timeout(5)
-                ->withBody($rawBody, 'application/json')
-                ->post($baseUrl.$path);
+            $pending = Http::withHeaders($headers)->timeout(5);
+            $response = $this->outboundHttp->post($pending, $baseUrl.$path, $bodyPayload, self::MAX_CONTROL_BYTES);
 
             return $response->successful() && (bool) ($response->json('woken') ?? false);
         } catch (\Throwable) {
@@ -179,17 +190,16 @@ final readonly class HarnessRuntimeClient
     {
         $baseUrl = rtrim((string) config('ai-workspace.harness.base_url', 'http://127.0.0.1:3081'), '/');
         $path = '/sessions/'.rawurlencode($conversationId).'/steer';
-        $rawBody = json_encode(['message' => $message], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $bodyPayload = ['message' => $message];
+        $rawBody = json_encode($bodyPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $headers = array_merge([
             'Accept' => 'application/json',
             'Content-Type' => 'application/json',
         ], $this->signer->signHeaders('POST', $path, $rawBody));
 
         try {
-            $response = Http::withHeaders($headers)
-                ->timeout(5)
-                ->withBody($rawBody, 'application/json')
-                ->post($baseUrl.$path);
+            $pending = Http::withHeaders($headers)->timeout(5);
+            $response = $this->outboundHttp->post($pending, $baseUrl.$path, $bodyPayload, self::MAX_CONTROL_BYTES);
 
             return $response->successful() && (bool) ($response->json('ok') ?? false);
         } catch (\Throwable) {
