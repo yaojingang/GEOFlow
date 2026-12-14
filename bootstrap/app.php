@@ -29,6 +29,7 @@ use App\Http\Middleware\ResolveCurrentSite;
 use App\Http\Middleware\ScopeThemeRevision;
 use App\Http\Middleware\SiteWebLocale;
 use App\Http\Middleware\TrackAdminRecentPage;
+use App\Http\Middleware\VerifyHarnessInternalRequest;
 use App\Models\Admin;
 use App\Services\Api\ThemeReleaseService;
 use App\Support\ApiResponse;
@@ -39,6 +40,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
@@ -54,6 +56,9 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         channels: __DIR__.'/../routes/channels.php',
         health: '/up',
+        then: function (): void {
+            Route::middleware([])->group(__DIR__.'/../routes/internal-ai-harness.php');
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $workspaceFileChanges = static fn (Request $request): bool => $request->isMethod('POST')
@@ -121,6 +126,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin.recent' => TrackAdminRecentPage::class,
             // Blade 后台：V3 独占页面在功能开关关闭时不可访问
             'admin.ui-v3' => EnsureAdminUiV3Enabled::class,
+            // DeepSeek Harness 内部回连 HMAC 鉴权
+            'harness.internal' => VerifyHarnessInternalRequest::class,
         ]);
 
         // 已登录的管理员访问登录页(guest:admin)时，重定向到后台仪表盘，而不是 Laravel 默认的 "/"。

@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminRecentActivityController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\AdminWelcomeController;
+use App\Http\Controllers\Admin\AiButlerProtectedActionController;
 use App\Http\Controllers\Admin\AiModelController;
 use App\Http\Controllers\Admin\AiPromptController;
 use App\Http\Controllers\Admin\AiPromptTestController;
@@ -175,10 +176,23 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
                         Route::get('media/{mediaAsset}', AiWorkspaceKnowledgeMediaController::class)
                             ->whereNumber('mediaAsset')
                             ->name('media.show');
+                        Route::get('attachments/{attachment}/download', [AiWorkspaceApiController::class, 'downloadAttachment'])
+                            ->whereUuid('attachment')
+                            ->name('attachments.download');
                     });
                     Route::post('conversations/{conversation}/archive', [AiWorkspaceApiController::class, 'archiveConversation'])->middleware('throttle:ai-workspace')->name('conversations.archive');
                     Route::patch('conversations/{conversation}', [AiWorkspaceApiController::class, 'renameConversation'])->middleware('throttle:ai-workspace')->name('conversations.update');
                     Route::post('conversations', [AiWorkspaceApiController::class, 'storeConversation'])->middleware('throttle:ai-workspace')->name('conversations.store');
+                    Route::post('conversations/{conversation}/attachments', [AiWorkspaceApiController::class, 'uploadAttachment'])->middleware('throttle:ai-workspace')->name('attachments.store');
+                    Route::post('conversations/{conversation}/interactions/{interaction}/resolve', [AiWorkspaceApiController::class, 'resolveInteraction'])
+                        ->whereUuid('interaction')
+                        ->middleware('throttle:ai-workspace')
+                        ->name('interactions.resolve');
+                    Route::post('conversations/{conversation}/protected-actions/{interaction}/execute', [AiButlerProtectedActionController::class, 'execute'])
+                        ->whereUuid('interaction')
+                        ->middleware('throttle:admin-sensitive')
+                        ->name('protected-actions.execute');
+                    Route::post('conversations/{conversation}/steer', [AiWorkspaceApiController::class, 'steerConversation'])->middleware('throttle:ai-workspace')->name('conversations.steer');
                     Route::post('conversations/{conversation}/messages', [AiWorkspaceApiController::class, 'sendMessage'])->middleware('throttle:ai-workspace-messages')->name('messages.store');
                 });
             });

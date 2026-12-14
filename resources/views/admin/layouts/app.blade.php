@@ -102,6 +102,7 @@
         <x-admin.v3.dialogs :admin="$currentAdmin" :site-url="$uiV3['site_url'] ?? config('app.url')" />
         <x-admin.action-dialog />
         @include('admin.partials.welcome-modal')
+        @include('admin.partials.ai-butler-drawer')
         @if (is_array($anonymousUsageTelemetryPayload ?? null))
             <script src="{{ asset('js/geoflow-pulse.js') }}" defer></script>
         @endif
@@ -133,6 +134,7 @@
         @include('admin.partials.legacy-runtime-config')
         <x-admin.action-dialog />
         @include('admin.partials.welcome-modal')
+        @include('admin.partials.ai-butler-drawer')
         @vite('resources/js/app.js')
         @if (is_array($anonymousUsageTelemetryPayload ?? null))
             <script src="{{ asset('js/geoflow-pulse.js') }}" defer></script>

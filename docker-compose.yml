@@ -30,7 +30,7 @@ services:
     image: ${NODE_IMAGE:-node:22-bookworm-slim}
     container_name: geoflow-assets
     working_dir: /var/www/html
-    command: ["sh", "-lc", "npm ci --include=dev --no-audit --no-fund && npm run build"]
+    command: ["sh", "-lc", "npm ci --include=dev --no-audit --no-fund && npm run build && npm run build:harness"]
     volumes:
       - ./:/var/www/html
       - geoflow-node-modules:/var/www/html/node_modules
@@ -73,7 +73,7 @@ services:
       AUTO_CACHE_VIEWS: "false"
       GEOFLOW_LINK_POOL_THEME_SHARED_STORAGE: "true"
       GEOFLOW_LINK_POOL_THEME_READBACK_BASE_URL: "http://web"
-      GEOFLOW_OUTBOUND_PRIVATE_TARGETS: "web:80,${GEOFLOW_OUTBOUND_PRIVATE_TARGETS:-}"
+      GEOFLOW_OUTBOUND_PRIVATE_TARGETS: "web:80,harness:3081,${GEOFLOW_OUTBOUND_PRIVATE_TARGETS:-}"
       TRUSTED_PROXIES: "${TRUSTED_PROXIES:-REMOTE_ADDR}"
       PHP_CLI_SERVER_WORKERS: "4"
     command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8080", "--no-reload"]
@@ -112,7 +112,7 @@ services:
       AUTO_CACHE_VIEWS: "false"
       GEOFLOW_LINK_POOL_THEME_SHARED_STORAGE: "true"
       GEOFLOW_LINK_POOL_THEME_READBACK_BASE_URL: "http://web"
-      GEOFLOW_OUTBOUND_PRIVATE_TARGETS: "web:80,${GEOFLOW_OUTBOUND_PRIVATE_TARGETS:-}"
+      GEOFLOW_OUTBOUND_PRIVATE_TARGETS: "web:80,harness:3081,${GEOFLOW_OUTBOUND_PRIVATE_TARGETS:-}"
       COMPOSER_ON_START: "false"
       AUTO_MIGRATE: "false"
     command: ["php", "-d", "memory_limit=256M", "artisan", "queue:work", "redis", "--queue=system-updates,geoflow,distribution,theme-replication,default", "--sleep=1", "--tries=1", "--timeout=930", "--memory=128", "--max-jobs=100", "--max-time=3600"]
@@ -256,6 +256,33 @@ services:
     depends_on:
       init:
         condition: service_completed_successfully
+    restart: unless-stopped
+
+  harness:
+    image: geoflow-app:latest
+    container_name: geoflow-harness
+    working_dir: /var/www/html
+    entrypoint: []
+    env_file:
+      - ./.env
+    environment:
+      AUTO_FIX_STORAGE_PERMISSIONS: "false"
+      AUTO_CACHE_VIEWS: "false"
+      GEOFLOW_HARNESS_HOST: "0.0.0.0"
+      GEOFLOW_HARNESS_PORT: "${GEOFLOW_HARNESS_PORT:-3081}"
+      GEOFLOW_LARAVEL_INTERNAL_URL: "http://app:8080"
+    command: ["node", "packages/geoflow-harness/dist/server.mjs"]
+    expose:
+      - "3081"
+    volumes:
+      - ./:/var/www/html
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      assets:
+        condition: service_completed_successfully
+      app:
+        condition: service_started
     restart: unless-stopped
 
 volumes:

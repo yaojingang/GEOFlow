@@ -1,7 +1,7 @@
 {
     "schema_version": 1,
     "support_stage": "remote-management-preview",
-    "admin_route_count": 452,
+    "admin_route_count": 457,
     "legacy_cli_operations": [
         {
             "name": "article.ai-optimization-apply",
@@ -1216,6 +1216,15 @@
         },
         {
             "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/ai-workspace/attachments/{attachment}/download",
+            "name": "admin.ai-workspace.attachments.download",
+            "action": "App\\Http\\Controllers\\Admin\\AiWorkspaceApiController@downloadAttachment",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
                 "POST"
             ],
             "uri": "geo_admin/ai-workspace/conversations/{conversation}/archive",
@@ -1227,9 +1236,45 @@
             "methods": [
                 "POST"
             ],
+            "uri": "geo_admin/ai-workspace/conversations/{conversation}/attachments",
+            "name": "admin.ai-workspace.attachments.store",
+            "action": "App\\Http\\Controllers\\Admin\\AiWorkspaceApiController@uploadAttachment",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/ai-workspace/conversations/{conversation}/interactions/{interaction}/resolve",
+            "name": "admin.ai-workspace.interactions.resolve",
+            "action": "App\\Http\\Controllers\\Admin\\AiWorkspaceApiController@resolveInteraction",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
             "uri": "geo_admin/ai-workspace/conversations/{conversation}/messages",
             "name": "admin.ai-workspace.messages.store",
             "action": "App\\Http\\Controllers\\Admin\\AiWorkspaceApiController@sendMessage",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/ai-workspace/conversations/{conversation}/protected-actions/{interaction}/execute",
+            "name": "admin.ai-workspace.protected-actions.execute",
+            "action": "App\\Http\\Controllers\\Admin\\AiButlerProtectedActionController@execute",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/ai-workspace/conversations/{conversation}/steer",
+            "name": "admin.ai-workspace.conversations.steer",
+            "action": "App\\Http\\Controllers\\Admin\\AiWorkspaceApiController@steerConversation",
             "remote_coverage": "pending_domain_mapping"
         },
         {

@@ -1,0 +1,14 @@
+{
+  "name": "@geoflow/harness",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node dist/server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

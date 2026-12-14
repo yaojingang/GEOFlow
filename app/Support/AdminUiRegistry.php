@@ -421,7 +421,7 @@ final class AdminUiRegistry
                 'admin.site-settings.article-permalink.migration-map',
                 'admin.system-updates.updater.download',
             ],
-            'binary' => ['admin.ai-workspace.media.show'],
+            'binary' => ['admin.ai-workspace.media.show', 'admin.ai-workspace.attachments.download'],
             'endpoint' => [
                 'admin.topics.runs.status', 'admin.topics.batches.status',
                 'admin.link-pool.theme-adaptations.*',

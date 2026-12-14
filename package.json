@@ -6,9 +6,11 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
+        "build:harness": "node packages/geoflow-harness/scripts/build.mjs",
         "dev": "vite",
         "test:analytics": "node --test tests/JavaScript/*.test.js",
         "test:browser-extension": "node --test tests/JavaScript/browser-extension.test.js",
+        "test:harness": "node --test packages/geoflow-harness/tests/*.test.mjs",
         "test:system-updates": "node --test tests/JavaScript/system-updates.test.js"
     },
     "devDependencies": {

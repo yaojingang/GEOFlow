@@ -25,13 +25,18 @@ final class AiWorkspaceWorkflowTest extends TestCase
 
         self::assertSame([
             'admin.ai-workspace',
+            'admin.ai-workspace.attachments.download',
+            'admin.ai-workspace.attachments.store',
             'admin.ai-workspace.conversations.archive',
             'admin.ai-workspace.conversations.index',
             'admin.ai-workspace.conversations.show',
+            'admin.ai-workspace.conversations.steer',
             'admin.ai-workspace.conversations.store',
             'admin.ai-workspace.conversations.update',
+            'admin.ai-workspace.interactions.resolve',
             'admin.ai-workspace.media.show',
             'admin.ai-workspace.messages.store',
+            'admin.ai-workspace.protected-actions.execute',
         ], $routes);
     }
 
