@@ -25,6 +25,7 @@ use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Responses\StructuredAgentResponse;
 use Laravel\Ai\Streaming\Events\Error;
 use Laravel\Ai\Streaming\Events\ReasoningStart;
@@ -135,44 +136,58 @@ final readonly class AiWorkspaceModelRuntime implements AdminHelpResponder
                         yield ['type' => 'delta', 'content' => $answer, 'completion_receipt' => $receipt];
                     } else {
                         $stream = $agent->stream($prompt, [], $provider, (string) $model->model_id, $timeout);
-                        foreach ($stream as $event) {
-                            $firstProviderEventMilliseconds ??= $this->elapsedMilliseconds($startedAtNanoseconds);
+                        try {
+                            foreach ($stream as $event) {
+                                $firstProviderEventMilliseconds ??= $this->elapsedMilliseconds($startedAtNanoseconds);
 
-                            if ($event instanceof StreamStart) {
-                                $providerName = $driver;
-                                yield [
-                                    'type' => 'status',
-                                    'stage' => 'connected',
-                                    'provider' => $driver,
-                                    'model' => $event->model,
-                                ];
+                                if ($event instanceof StreamStart) {
+                                    $providerName = $driver;
+                                    yield [
+                                        'type' => 'status',
+                                        'stage' => 'connected',
+                                        'provider' => $driver,
+                                        'model' => $event->model,
+                                    ];
 
-                                continue;
-                            }
-                            if ($event instanceof ReasoningStart) {
-                                yield ['type' => 'status', 'stage' => 'reasoning'];
+                                    continue;
+                                }
+                                if ($event instanceof ReasoningStart) {
+                                    yield ['type' => 'status', 'stage' => 'reasoning'];
 
-                                continue;
-                            }
-                            if ($event instanceof TextDelta && $event->delta !== '') {
-                                $this->executionGuard->assertReceiptCurrent($context, $receipt);
-                                $emitted = true;
-                                $firstTextMilliseconds ??= $this->elapsedMilliseconds($startedAtNanoseconds);
-                                $answer .= $event->delta;
-                                yield ['type' => 'delta', 'content' => $event->delta, 'completion_receipt' => $receipt];
+                                    continue;
+                                }
+                                if ($event instanceof TextDelta && $event->delta !== '') {
+                                    $this->executionGuard->assertReceiptCurrent($context, $receipt);
+                                    $emitted = true;
+                                    $firstTextMilliseconds ??= $this->elapsedMilliseconds($startedAtNanoseconds);
+                                    $answer .= $event->delta;
+                                    yield ['type' => 'delta', 'content' => $event->delta, 'completion_receipt' => $receipt];
 
-                                continue;
-                            }
-                            if ($event instanceof StreamEnd) {
-                                $streamEnded = true;
-                                $finishReason = $event->reason;
-                                $usage = $event->usage->toArray();
+                                    continue;
+                                }
+                                if ($event instanceof StreamEnd) {
+                                    $streamEnded = true;
+                                    $finishReason = $event->reason;
+                                    $usage = $event->usage->toArray();
 
-                                continue;
+                                    continue;
+                                }
+                                if ($event instanceof Error) {
+                                    throw new RuntimeException($event->message);
+                                }
                             }
-                            if ($event instanceof Error) {
-                                throw new RuntimeException($event->message);
+                        } catch (StreamErrorException $streamException) {
+                            if (! $this->streamCompletedSuccessfully($streamEnded, $finishReason)) {
+                                throw new RuntimeException(
+                                    $streamException->error !== null && trim($streamException->error->message) !== ''
+                                        ? $streamException->error->message
+                                        : 'AI 模型流式响应未正常完成。',
+                                    0,
+                                    $streamException,
+                                );
                             }
+
+                            throw $streamException;
                         }
                         $providerReturned = $streamEnded;
                         $answer = trim((string) $stream->text) ?: trim($answer);
