@@ -324,7 +324,7 @@ final class SiteThemePackageGuard
             }
         }
         if ($checkCompatibility) {
-            $this->compatibility($package['requires']);
+            $this->compatibility($this->effectiveRequirements($package));
         }
 
         return $files;

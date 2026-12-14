@@ -1,4 +1,4 @@
-# GEOFlow 3.2.1
+# GEOFlow 3.3.0
 
 > Languages: [简体中文](README.md) | [English](docs/readme/README_en.md) | [日本語](docs/readme/README_ja.md) | [Español](docs/readme/README_es.md) | [Русский](docs/readme/README_ru.md) | [Português (BR)](docs/readme/README_pt_BR.md)
 
@@ -16,16 +16,16 @@ https://github.com/user-attachments/assets/8dbbf34e-e9c1-4139-977a-8e78394e34d9
 
 GEOFlow 把企业知识导入、AI 文章与专题生产、智能配图、质量门禁、人工审核、多站点分发和 AI 可见性分析接进一条运营链路。品牌、增长和内容团队可以用它建设企业官网、GEO 子频道、行业信源站或内部内容运营平台，在同一套后台管理资料来源、内容版本、发布结果和运营数据。
 
-[快速开始](#快速开始) · [界面预览](#界面预览) · [核心能力](#geoflow-321-核心能力) · [文档中心](docs/README.md) · [3.0 升级教程](docs/deployment/GEOFLOW_V3_UPGRADE.md) · [蓝绿部署与自动迁移](docs/blue-green-deployment-usage.md) · [更新日志](docs/CHANGELOG.md) · [官方网站](https://www.geoflow.me)
+[快速开始](#快速开始) · [界面预览](#界面预览) · [核心能力](#geoflow-330-核心能力) · [文档中心](docs/README.md) · [3.0 升级教程](docs/deployment/GEOFLOW_V3_UPGRADE.md) · [蓝绿部署与自动迁移](docs/blue-green-deployment-usage.md) · [更新日志](docs/CHANGELOG.md) · [官方网站](https://www.geoflow.me)
 
-[![Source version](https://img.shields.io/badge/source-3.2.1-2563eb)](version.json)
+[![Source version](https://img.shields.io/badge/source-3.3.0-2563eb)](version.json)
 [![Latest release](https://img.shields.io/github/v/release/yaojingang/GEOFlow?display_name=tag)](https://github.com/yaojingang/GEOFlow/releases/latest)
 [![PHP](https://img.shields.io/badge/PHP-8.3%2B-777bb4)](https://www.php.net/)
 [![CI](https://github.com/yaojingang/GEOFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/yaojingang/GEOFlow/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/yaojingang/GEOFlow?style=social)](https://github.com/yaojingang/GEOFlow/stargazers)
 
-> **版本说明：** 当前源码版本为正式版 `3.2.1`。精确版本见 [`version.json`](version.json)，发布包与对应升级说明见 [GitHub Releases](https://github.com/yaojingang/GEOFlow/releases)。`main` 持续接收后续更新，部署时请固定 Release 标签或经过审核的提交。
+> **版本说明：** 当前源码版本为正式版 `3.3.0`。精确版本见 [`version.json`](version.json)，发布包与对应升级说明见 [GitHub Releases](https://github.com/yaojingang/GEOFlow/releases)。`main` 持续接收后续更新，部署时请固定 Release 标签或经过审核的提交。
 
 ---
 
@@ -74,7 +74,7 @@ flowchart LR
 
 ---
 
-## GEOFlow 3.2.1 核心能力
+## GEOFlow 3.3.0 核心能力
 
 | 能力 | 当前提供的工作方式 |
 |------|-------------------|
@@ -91,7 +91,13 @@ flowchart LR
 
 `robots.txt` 会自动限制后台、API、运行时调试、上传存储、搜索参数和图片文件的抓取，并拒绝 Facebook 分享抓取器；这些规则只管理爬虫访问意向，敏感数据仍须使用认证、授权和服务器访问控制保护。
 
-### 3.2.1 汇总的近期更新
+### 3.3.0 汇总的近期更新
+
+- 多用户四级权限与项目管理（SaaS V1）：新增超级管理员、管理员、员工与客户四级角色、项目管理中心与全局项目切换器，支持托管站点项目绑定、快捷客户建号以及数据中心、线索、文章、任务与专题的项目级隔离。
+- 城市分站与任务仅生成草稿模式：新增城市分站管理与前台路由，任务支持仅生成草稿模式，便于先批量生成并人工审核后再发布。
+- AI 工作台 DeepSeek Harness Agent 融合：引入独立 Harness 运行时与 HMAC 签名通信，支持多轮工具协作、会话持久化、附件处理与受保护操作确认流程。
+- 站点模板 3.x 通用适配：模板包默认声明 `3.*`，统一直接校验与解包校验的历史主版本放宽规则，整个 3.x 系列保持通用适配，仅 4.0+ 大版本需重新适配。
+- 后台控件、稳定性与依赖安全：统一后台下拉框间距并修复版本提示误报，将正文请求超时提升至 600 秒、补充 GLM Preview 思考预算与安全诊断，修复质检调度与分类筛选，并完成 Composer（主应用 + CLI）与 npm（`dompurify`）安全依赖更新。
 
 - 专题管理与 AI 专题任务：支持文章二次组合、分组排序、批量创建、审核发布和定期维护，并接入首页、导航、文章回链与 Sitemap。
 - 链接池：支持链接导入预检、推荐活动、站点开关、主题适配与回滚，以及推荐输出、读者可见和点击统计。
@@ -142,7 +148,7 @@ GEOFlow 适合拥有真实业务资料、明确审核责任和持续运营计划
 
 | 组件 | 当前源码版本或状态 | 说明 |
 |------|-------------------|------|
-| GEOFlow Core | `3.2.1` | Laravel 应用、管理后台、前台、API、队列和分发系统 |
+| GEOFlow Core | `3.3.0` | Laravel 应用、管理后台、前台、API、队列和分发系统 |
 | GEOFlow CLI | `0.4.0-preview.2` | 内置命令与独立 PHAR 预览版；远程草稿可用，主题发布尚未开放 |
 | Chrome 运营助手 | `0.1.0` | 源码和打包产物位于 `browser-extension/` 与 `dist/browser-extension/` |
 | GEOFlow Updater | 独立组件 | 使用与目标 Release 明确兼容的签名版本，参见 [geoflow-updater](https://github.com/yaojingang/geoflow-updater) |

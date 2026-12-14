@@ -1,4 +1,4 @@
-# GEOFlow 3.2.1
+# GEOFlow 3.3.0
 
 > Languages: [简体中文](../../README.md) | [English](README_en.md) | [日本語](README_ja.md) | [Español](README_es.md) | [Русский](README_ru.md) | [Português (BR)](README_pt_BR.md)
 
@@ -16,16 +16,16 @@ https://github.com/user-attachments/assets/8dbbf34e-e9c1-4139-977a-8e78394e34d9
 
 GEOFlowは、企業ナレッジの取り込み、AIによる記事・特集の制作、画像選択、品質検査、人によるレビュー、複数サイトへの配信、AI可視性分析を一つの運用フローにつなぎます。ブランド、グロース、コンテンツの各チームは、企業サイト、GEOチャンネル、業界情報サイト、社内運用基盤を構築し、情報源、コンテンツの版、公開結果、運用データを同じ管理画面で扱えます。
 
-[クイックスタート](#クイックスタート) · [画面プレビュー](#画面プレビュー) · [主要機能](#geoflow-321の主要機能) · [デプロイガイド](../deployment/DEPLOYMENT.md) · [変更履歴](../CHANGELOG_en.md) · [公式サイト](https://www.geoflow.me)
+[クイックスタート](#クイックスタート) · [画面プレビュー](#画面プレビュー) · [主要機能](#geoflow-330の主要機能) · [デプロイガイド](../deployment/DEPLOYMENT.md) · [変更履歴](../CHANGELOG_en.md) · [公式サイト](https://www.geoflow.me)
 
-[![Source version](https://img.shields.io/badge/source-3.2.1-2563eb)](../../version.json)
+[![Source version](https://img.shields.io/badge/source-3.3.0-2563eb)](../../version.json)
 [![Latest release](https://img.shields.io/github/v/release/yaojingang/GEOFlow?display_name=tag)](https://github.com/yaojingang/GEOFlow/releases/latest)
 [![PHP](https://img.shields.io/badge/PHP-8.3%2B-777bb4)](https://www.php.net/)
 [![CI](https://github.com/yaojingang/GEOFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/yaojingang/GEOFlow/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](../../LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/yaojingang/GEOFlow?style=social)](https://github.com/yaojingang/GEOFlow/stargazers)
 
-> **バージョンについて：** 現在のソース版は安定版 `3.2.1` です。正確なバージョンは [`version.json`](../../version.json)、配布パッケージとアップグレード手順は [GitHub Releases](https://github.com/yaojingang/GEOFlow/releases) を参照してください。`main` には継続して更新が入るため、デプロイ時はリリースタグまたはレビュー済みコミットに固定してください。
+> **バージョンについて：** 現在のソース版は安定版 `3.3.0` です。正確なバージョンは [`version.json`](../../version.json)、配布パッケージとアップグレード手順は [GitHub Releases](https://github.com/yaojingang/GEOFlow/releases) を参照してください。`main` には継続して更新が入るため、デプロイ時はリリースタグまたはレビュー済みコミットに固定してください。
 
 ---
 
@@ -74,7 +74,7 @@ flowchart LR
 
 ---
 
-## GEOFlow 3.2.1の主要機能
+## GEOFlow 3.3.0の主要機能
 
 | 機能 | 現在の運用方法 |
 |------|----------------|
@@ -87,7 +87,13 @@ flowchart LR
 | AI可視性と運用保守 | キーワードのサンプル、特集、情報源、競合、ワードクラウド、アクセス、AIクローラーを分析します。Updaterが署名付き更新、完全バックアップ、環境検証、復元を担当します。 |
 | チームと開発者向け機能 | Admin UI V3 は 6 言語、レスポンシブ表示、PWA、画像付きヘルプに対応します。API v1、CLI、Agent Skillから既存のコンテンツ操作、リモートテーマ下書き、署名付きプレビューを利用できます。 |
 
-### 3.2.1 に含まれる最近の更新
+### 3.3.0 に含まれる最近の更新
+
+- 4階層ロール権限とプロジェクト管理（SaaS V1）：スーパー管理者・管理者・スタッフ・クライアントの4ロール、プロジェクト管理センターと全体切替、ホストサイトの排他的紐付け、クライアント即時作成、分析・リード・記事・タスク・特集のプロジェクト単位分離を追加しました。
+- 都市別サブサイトと下書き専用タスク：都市ごとのサブサイト管理とフロント配信、公開前にレビューできる下書き専用生成モードを追加しました。
+- AIワークスペースへの DeepSeek Harness Agent 統合：独立した Harness ランタイム、HMAC 署名通信、マルチターンツール実行、セッション永続化、添付ファイル、保護操作の確認フローを追加しました。
+- サイトテーマの 3.x 共通互換：テーマパッケージは引き続き `3.*` を既定とし、4.0 以上のメジャーアップデートを除き 3.x 全系列でアップロード互換性を維持します。
+- 管理画面・安定性・依存関係セキュリティ：ドロップダウン余白の統一と更新通知の修正、本文生成タイムアウトの 600 秒化、GLM Preview の思考予算と診断ログ、品質スケジュール修正、および Composer・npm（`dompurify`）のセキュリティ更新を実施しました。
 
 - 特集とAI特集タスクで記事のグループ化、並べ替え、一括作成、レビュー、公開、定期更新を行い、ホーム、ナビゲーション、記事からのリンク、Sitemapに接続できます。
 - リンクプールに取り込み前の検証、推薦キャンペーン、サイト設定、テーマ適応とロールバック、出力・読者表示・クリックの計測を追加しました。
@@ -138,7 +144,7 @@ GEOFlowは、実際の事業資料、明確なレビュー責任者、継続的�
 
 | コンポーネント | 現在のソースバージョンまたは状態 | 説明 |
 |----------------|----------------------------------|------|
-| GEOFlow Core | `3.2.1` | Laravelアプリ、管理画面、フロントエンド、API、キュー、配信システム |
+| GEOFlow Core | `3.3.0` | Laravelアプリ、管理画面、フロントエンド、API、キュー、配信システム |
 | GEOFlow CLI | `0.4.0-preview.2` | `bin/geoflow` を同梱し、macOS、Linux、WSLをサポート |
 | Chrome運用アシスタント | `0.1.0` | ソースと配布用ファイルは `browser-extension/` と `dist/browser-extension/` に配置 |
 | GEOFlow Updater | 独立コンポーネント | 対象リリースと明示的に互換性がある署名版を使用。詳細は [geoflow-updater](https://github.com/yaojingang/geoflow-updater) を参照 |

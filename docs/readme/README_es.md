@@ -1,4 +1,4 @@
-# GEOFlow 3.2.1
+# GEOFlow 3.3.0
 
 > Languages: [简体中文](../../README.md) | [English](README_en.md) | [日本語](README_ja.md) | [Español](README_es.md) | [Русский](README_ru.md) | [Português (BR)](README_pt_BR.md)
 
@@ -16,16 +16,16 @@ https://github.com/user-attachments/assets/8dbbf34e-e9c1-4139-977a-8e78394e34d9
 
 GEOFlow conecta la importación de conocimiento empresarial, la creación de artículos y temas con IA, la selección de imágenes, los controles de calidad, la revisión humana, la distribución multisitio y el análisis de visibilidad en IA. Los equipos de marca, crecimiento y contenido pueden gestionar sitios corporativos, canales GEO, sitios especializados o plataformas internas, con fuentes, versiones de contenido, publicaciones y datos operativos en un mismo panel.
 
-[Inicio rápido](#inicio-rápido) · [Vista de la interfaz](#vista-de-la-interfaz) · [Funciones principales](#funciones-principales-de-geoflow-321) · [Guía de despliegue](../deployment/DEPLOYMENT.md) · [Historial de cambios](../CHANGELOG_en.md) · [Sitio web](https://www.geoflow.me)
+[Inicio rápido](#inicio-rápido) · [Vista de la interfaz](#vista-de-la-interfaz) · [Funciones principales](#funciones-principales-de-geoflow-330) · [Guía de despliegue](../deployment/DEPLOYMENT.md) · [Historial de cambios](../CHANGELOG_en.md) · [Sitio web](https://www.geoflow.me)
 
-[![Source version](https://img.shields.io/badge/source-3.2.1-2563eb)](../../version.json)
+[![Source version](https://img.shields.io/badge/source-3.3.0-2563eb)](../../version.json)
 [![Latest release](https://img.shields.io/github/v/release/yaojingang/GEOFlow?display_name=tag)](https://github.com/yaojingang/GEOFlow/releases/latest)
 [![PHP](https://img.shields.io/badge/PHP-8.3%2B-777bb4)](https://www.php.net/)
 [![CI](https://github.com/yaojingang/GEOFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/yaojingang/GEOFlow/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](../../LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/yaojingang/GEOFlow?style=social)](https://github.com/yaojingang/GEOFlow/stargazers)
 
-> **Estado de la versión:** La versión actual del código fuente es la versión estable `3.2.1`. Consulta [`version.json`](../../version.json) para ver la versión exacta y [GitHub Releases](https://github.com/yaojingang/GEOFlow/releases) para los paquetes y las instrucciones de actualización. La rama `main` sigue recibiendo cambios; fija una etiqueta de versión o un commit revisado al desplegar.
+> **Estado de la versión:** La versión actual del código fuente es la versión estable `3.3.0`. Consulta [`version.json`](../../version.json) para ver la versión exacta y [GitHub Releases](https://github.com/yaojingang/GEOFlow/releases) para los paquetes y las instrucciones de actualización. La rama `main` sigue recibiendo cambios; fija una etiqueta de versión o un commit revisado al desplegar.
 
 ---
 
@@ -74,7 +74,7 @@ Estas pantallas anonimizadas forman parte de la ayuda incluida en 3.0 y cubren a
 
 ---
 
-## Funciones principales de GEOFlow 3.2.1
+## Funciones principales de GEOFlow 3.3.0
 
 | Función | Flujo actual |
 |---------|--------------|
@@ -87,7 +87,13 @@ Estas pantallas anonimizadas forman parte de la ayuda incluida en 3.0 y cubren a
 | Visibilidad en IA y operaciones | Analiza muestras de palabras clave, temas, fuentes, competidores, nubes de palabras, tráfico y rastreadores; Updater gestiona actualizaciones firmadas, copias completas, validación del entorno y restauración. |
 | Equipos y desarrolladores | Admin UI V3 ofrece seis idiomas, diseño adaptable, PWA y ayuda ilustrada; API v1, CLI y Agent Skill permiten automatizar las operaciones de contenido disponibles, editar borradores de temas visuales y obtener vistas previas firmadas. |
 
-### Actualizaciones recientes incluidas en 3.2.1
+### Actualizaciones recientes incluidas en 3.3.0
+
+- Control de acceso en cuatro niveles y gestión de proyectos (SaaS V1): añade roles de superadministrador, administrador, personal y cliente, centro de proyectos con selector global, vinculación exclusiva de sitios alojados, creación rápida de clientes y aislamiento por proyecto en analítica, leads, artículos, tareas y temas.
+- Subsitios por ciudad y tareas en modo solo borrador: incorpora gestión y enrutamiento por ciudad, así como generación de tareas únicamente como borrador antes de la revisión editorial.
+- Integración de DeepSeek Harness Agent en AI Workspace: añade un entorno Harness dedicado con comunicación firmada por HMAC, ejecución de herramientas en varios turnos, sesiones persistentes, adjuntos y confirmación de acciones protegidas.
+- Compatibilidad universal de temas 3.x: los paquetes de temas mantienen el rango `3.*` y permiten subir paquetes 3.x en toda la serie 3.x; solo los cambios mayores 4.0+ requieren readaptación.
+- Controles del panel, estabilidad y seguridad de dependencias: unifica los selectores del panel, corrige avisos de actualización, amplía a 600 s el tiempo de espera de generación, añade presupuesto de razonamiento para GLM Preview y resuelve avisos de seguridad en Composer y npm (`dompurify`).
 
 - Los temas y sus tareas de IA permiten agrupar, ordenar, crear por lotes, revisar, publicar y mantener artículos, con módulos de portada, navegación, enlaces de retorno y entradas en Sitemap.
 - El conjunto de enlaces añade comprobación de importaciones, campañas, controles por sitio, adaptación y reversión de temas visuales, y métricas de salida, visibilidad y clics.
@@ -138,7 +144,7 @@ La [guía de despliegue](../deployment/DEPLOYMENT.md) y las notas de la versión
 
 | Componente | Versión o estado actual del código | Descripción |
 |------------|------------------------------------|-------------|
-| GEOFlow Core | `3.2.1` | Aplicación Laravel, panel, frontend, API, colas y distribución |
+| GEOFlow Core | `3.3.0` | Aplicación Laravel, panel, frontend, API, colas y distribución |
 | GEOFlow CLI | `0.4.0-preview.2` | Incluido como `bin/geoflow`; compatible con macOS, Linux y WSL |
 | Asistente de Chrome | `0.1.0` | Código y paquete en `browser-extension/` y `dist/browser-extension/` |
 | GEOFlow Updater | Componente independiente | Usa una versión firmada compatible con la versión objetivo; consulta [geoflow-updater](https://github.com/yaojingang/geoflow-updater) |

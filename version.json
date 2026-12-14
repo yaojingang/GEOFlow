@@ -1,18 +1,18 @@
 {
-  "version": "3.2.1",
-  "tag": "v3.2.1",
-  "release_date": "2026-11-10",
+  "version": "3.3.0",
+  "tag": "v3.3.0",
+  "release_date": "2026-12-14",
   "release_type": "minor",
-  "archive_url": "https://github.com/yaojingang/GEOFlow/releases/download/v3.2.1/GEOFlow-v3.2.1.zip",
+  "archive_url": "https://github.com/yaojingang/GEOFlow/releases/download/v3.3.0/GEOFlow-v3.3.0.zip",
   "payload": {
-    "title_zh": "GEOFlow v3.2.1",
-    "title_en": "GEOFlow v3.2.1",
-    "summary_zh": "GEOFlow 3.2.1 汇总专题管理与 AI 专题任务、链接池、提示词实时测试、PDF/PPTX 知识导入、图片库智能配图、平台人工辅助发布和 AI 可见性分析，完善 3.x 模板兼容、文章发布流程及出站安全。",
-    "summary_en": "GEOFlow 3.2.1 brings together topics and AI topic tasks, link campaigns, live prompt testing, PDF/PPTX knowledge imports, library image selection, assisted platform publishing, and AI visibility analytics, with improved 3.x theme compatibility, article publishing, and outbound security.",
-    "upgrade_tip_zh": "升级前备份数据库、模板与配置，在维护窗口排空旧 worker，执行升级计划中的迁移、构建前端资源并重启运行进程。配套 CLI 0.4.0-preview.2、Skill 1.2.0-preview.2 保留各自的预览状态；受管升级须使用配套签名发布包和 Updater 0.5.0，发布资产以 GitHub Releases 为准。模板视频需要 ffprobe，PDF 导入需要 PHP CLI 与 proc_open，扫描件和纯图片文档需先完成 OCR。旧质检报告需重新检查，历史保留文章不会自动发布；API/CLI 创建普通文章任务须显式提供 need_review。已受管实例恢复后继续保持恢复限制，先查询原操作收据并完成逐业务对账；响应不确定时不要自动重发。主题草稿编辑与预览已开放，远程主题发布和回滚仍待后续版本。",
-    "upgrade_tip_en": "Back up the database, themes, and configuration before upgrading. Drain old workers during a maintenance window, apply the upgrade-plan migrations, build frontend assets, and restart runtime processes. CLI 0.4.0-preview.2 and Skill 1.2.0-preview.2 retain their preview status; managed upgrades require the paired signed packages and Updater 0.5.0, with published assets listed on GitHub Releases. Theme videos require ffprobe; PDF import requires PHP CLI and proc_open, and scans or image-only documents require OCR first. Recheck older AI quality reports; existing held articles stay held. API/CLI creation of article tasks requires an explicit need_review field. Keep managed instances held after recovery, query the original operation receipt, and reconcile each business domain; do not automatically resend uncertain requests. Theme draft editing and preview are available; remote theme publication and rollback remain pending.",
-    "release_url": "https://github.com/yaojingang/GEOFlow/releases/tag/v3.2.1",
-    "changelog_url_zh": "https://github.com/yaojingang/GEOFlow/blob/v3.2.1/docs/CHANGELOG.md",
-    "changelog_url_en": "https://github.com/yaojingang/GEOFlow/blob/v3.2.1/docs/CHANGELOG_en.md"
+    "title_zh": "GEOFlow v3.3.0",
+    "title_en": "GEOFlow v3.3.0",
+    "summary_zh": "GEOFlow 3.3.0 推出多用户四级角色权限（超管/管理员/员工/客户）、项目管理中心与全模块项目级数据隔离，新增城市分站、任务仅生成草稿模式与 AI 工作台 DeepSeek Harness Agent 能力（Phase 1–5），保持 3.x 站点模板上传通用适配，并完善后台控件、运行稳定性与依赖安全。",
+    "summary_en": "GEOFlow 3.3.0 introduces four-tier RBAC (super admin, admin, staff, client), a Project Management Center with project-scoped data isolation, city subsites, task draft-only mode, and AI Workspace DeepSeek Harness Agent integration (Phase 1–5), while maintaining universal 3.x theme upload compatibility and shipping runtime, admin UI, and dependency security fixes.",
+    "upgrade_tip_zh": "升级前备份数据库、模板与配置，在维护窗口排空旧 worker，执行升级计划中的 6 项新增迁移（城市分站、四级角色与项目管理、AI 管家 Harness 表）、构建前端资源并重启运行进程。3.x 站点模板包继续在 3.x 全系列通用适配，仅 4.0+ 大版本需重新适配。配套 CLI 0.4.0-preview.2、Skill 1.2.0-preview.2 保留各自的预览状态；受管升级须使用配套签名发布包和明确兼容的 Updater，发布资产以 GitHub Releases 为准。已受管实例恢复后继续保持恢复限制，先查询原操作收据并完成逐业务对账；响应不确定时不要自动重发。主题草稿编辑与预览已开放，远程主题发布和回滚仍待后续版本。",
+    "upgrade_tip_en": "Back up the database, themes, and configuration before upgrading. Drain old workers during a maintenance window, apply the 6 new upgrade-plan migrations (city subsites, RBAC and projects, and AI Butler Harness tables), build frontend assets, and restart runtime processes. Existing 3.x site theme packages remain universally compatible across the 3.x series; only 4.0+ major upgrades require adaptation. CLI 0.4.0-preview.2 and Skill 1.2.0-preview.2 retain their preview status; managed upgrades require the paired signed packages and a compatible Updater build, with published assets listed on GitHub Releases. Keep managed instances held after recovery, query the original operation receipt, and reconcile each business domain; do not automatically resend uncertain requests. Theme draft editing and preview are available; remote theme publication and rollback remain pending.",
+    "release_url": "https://github.com/yaojingang/GEOFlow/releases/tag/v3.3.0",
+    "changelog_url_zh": "https://github.com/yaojingang/GEOFlow/blob/v3.3.0/docs/CHANGELOG.md",
+    "changelog_url_en": "https://github.com/yaojingang/GEOFlow/blob/v3.3.0/docs/CHANGELOG_en.md"
   }
 }
