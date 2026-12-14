@@ -9,30 +9,32 @@ class SecurityReleaseMetadataTest extends TestCase
 {
     private const V321_RELEASE_DATE = '2026-11-10';
 
-    public function test_v321_manifest_uses_stable_version_and_preserves_upgrade_safety_guidance(): void
+    private const V330_RELEASE_DATE = '2026-12-14';
+
+    public function test_v330_manifest_uses_stable_version_and_preserves_upgrade_safety_guidance(): void
     {
         $manifest = json_decode((string) file_get_contents(base_path('version.json')), true, flags: JSON_THROW_ON_ERROR);
         $payload = $manifest['payload'];
 
-        $this->assertSame('3.2.1', $manifest['version']);
-        $this->assertSame('v3.2.1', $manifest['tag']);
-        $this->assertSame(self::V321_RELEASE_DATE, $manifest['release_date']);
+        $this->assertSame('3.3.0', $manifest['version']);
+        $this->assertSame('v3.3.0', $manifest['tag']);
+        $this->assertSame(self::V330_RELEASE_DATE, $manifest['release_date']);
         $this->assertSame('minor', $manifest['release_type']);
         $this->assertTrue(Semver::satisfies($manifest['version'], $manifest['version']));
         $this->assertSame(
-            'https://github.com/yaojingang/GEOFlow/releases/download/v3.2.1/GEOFlow-v3.2.1.zip',
+            'https://github.com/yaojingang/GEOFlow/releases/download/v3.3.0/GEOFlow-v3.3.0.zip',
             $manifest['archive_url'],
         );
         $this->assertSame(
-            'https://github.com/yaojingang/GEOFlow/releases/tag/v3.2.1',
+            'https://github.com/yaojingang/GEOFlow/releases/tag/v3.3.0',
             $payload['release_url'],
         );
         $this->assertSame(
-            'https://github.com/yaojingang/GEOFlow/blob/v3.2.1/docs/CHANGELOG.md',
+            'https://github.com/yaojingang/GEOFlow/blob/v3.3.0/docs/CHANGELOG.md',
             $payload['changelog_url_zh'],
         );
         $this->assertSame(
-            'https://github.com/yaojingang/GEOFlow/blob/v3.2.1/docs/CHANGELOG_en.md',
+            'https://github.com/yaojingang/GEOFlow/blob/v3.3.0/docs/CHANGELOG_en.md',
             $payload['changelog_url_en'],
         );
 
@@ -76,6 +78,9 @@ class SecurityReleaseMetadataTest extends TestCase
         $heading = '## '.self::V321_RELEASE_DATE."\n\n### v3.2.1";
         $this->assertStringContainsString($heading, $zh);
         $this->assertStringContainsString($heading, $en);
+        $latestHeading = '## '.self::V330_RELEASE_DATE."\n\n### v3.3.0";
+        $this->assertStringContainsString($latestHeading, $zh);
+        $this->assertStringContainsString($latestHeading, $en);
     }
 
     public function test_environment_examples_do_not_lock_the_application_version(): void

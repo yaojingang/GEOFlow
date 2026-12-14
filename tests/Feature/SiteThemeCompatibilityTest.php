@@ -43,6 +43,9 @@ class SiteThemeCompatibilityTest extends TestCase
         return [
             'patch update' => ['3.1.0', '3.1.9'],
             'minor update' => ['3.1.0', '3.3.0'],
+            '3.2.1 to 3.3.0' => ['3.2.1', '3.3.0'],
+            '3.3.0 to 3.5.1' => ['3.3.0', '3.5.1'],
+            '3.5.1 to 3.2.1' => ['3.5.1', '3.2.1'],
             'older minor' => ['3.3.2', '3.1.0'],
             'preview update' => ['3.2.0-beta.1', '3.2.0-beta.2'],
             'preview to stable' => ['3.2.0-beta.2', '3.3.0'],
@@ -124,6 +127,25 @@ class SiteThemeCompatibilityTest extends TestCase
 
         $this->assertNull(app(InstalledSiteThemeRepository::class)->find('fixture-theme'));
         $this->assertSame([], Storage::disk('local')->allFiles('geoflow-site-themes/staging'));
+    }
+
+    public function test_direct_package_validation_allows_legacy_same_major_versions_and_rejects_next_major(): void
+    {
+        $files = ThemePackageFixture::files();
+        $package = ThemePackageFixture::package($files);
+        $package['exported_with']['geoflow'] = '3.2.1';
+        $package['requires']['geoflow'] = '3.2.1';
+        $guard = app(SiteThemePackageGuard::class);
+
+        foreach (['3.3.0', '3.5.1'] as $targetVersion) {
+            config(['geoflow.app_version' => $targetVersion]);
+            $this->assertCount(count($package['files']), $guard->package($package));
+        }
+
+        config(['geoflow.app_version' => '4.0.0']);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(__('admin.theme_packages.error.incompatible_geoflow', ['required' => '3.*', 'current' => '4.0.0']));
+        $guard->package($package);
     }
 
     public function test_legacy_version_relaxation_keeps_missing_dependency_checks(): void

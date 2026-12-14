@@ -1,4 +1,4 @@
-# GEOFlow 3.2.1
+# GEOFlow 3.3.0
 
 > Languages: [简体中文](../../README.md) | [English](README_en.md) | [日本語](README_ja.md) | [Español](README_es.md) | [Русский](README_ru.md) | [Português (BR)](README_pt_BR.md)
 
@@ -16,16 +16,16 @@ https://github.com/user-attachments/assets/8dbbf34e-e9c1-4139-977a-8e78394e34d9
 
 GEOFlow connects enterprise knowledge imports, AI articles and topics, library image selection, quality gates, human review, multi-site delivery, and AI visibility analytics in one workflow. Brand, growth, and content teams can run enterprise websites, GEO content channels, industry source sites, or internal content operations while managing sources, content versions, publishing results, and operational data in the same admin system.
 
-[Quick start](#quick-start) · [Interface preview](#interface-preview) · [Core capabilities](#geoflow-321-core-capabilities) · [Deployment guide](../deployment/DEPLOYMENT.md) · [Blue/green deployment](../blue-green-deployment-usage_en.md) · [Changelog](../CHANGELOG_en.md) · [Website](https://www.geoflow.me)
+[Quick start](#quick-start) · [Interface preview](#interface-preview) · [Core capabilities](#geoflow-330-core-capabilities) · [Deployment guide](../deployment/DEPLOYMENT.md) · [Blue/green deployment](../blue-green-deployment-usage_en.md) · [Changelog](../CHANGELOG_en.md) · [Website](https://www.geoflow.me)
 
-[![Source version](https://img.shields.io/badge/source-3.2.1-2563eb)](../../version.json)
+[![Source version](https://img.shields.io/badge/source-3.3.0-2563eb)](../../version.json)
 [![Latest release](https://img.shields.io/github/v/release/yaojingang/GEOFlow?display_name=tag)](https://github.com/yaojingang/GEOFlow/releases/latest)
 [![PHP](https://img.shields.io/badge/PHP-8.3%2B-777bb4)](https://www.php.net/)
 [![CI](https://github.com/yaojingang/GEOFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/yaojingang/GEOFlow/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](../../LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/yaojingang/GEOFlow?style=social)](https://github.com/yaojingang/GEOFlow/stargazers)
 
-> **Version note:** The current source version is stable `3.2.1`. See [`version.json`](../../version.json) for the exact version and [GitHub Releases](https://github.com/yaojingang/GEOFlow/releases) for distribution packages and upgrade notes. The `main` branch continues to receive updates; pin a release tag or a reviewed commit for deployment.
+> **Version note:** The current source version is stable `3.3.0`. See [`version.json`](../../version.json) for the exact version and [GitHub Releases](https://github.com/yaojingang/GEOFlow/releases) for distribution packages and upgrade notes. The `main` branch continues to receive updates; pin a release tag or a reviewed commit for deployment.
 
 ---
 
@@ -74,7 +74,7 @@ These sanitized screens come from the built-in 3.0 help library and cover knowle
 
 ---
 
-## GEOFlow 3.2.1 core capabilities
+## GEOFlow 3.3.0 core capabilities
 
 | Capability | Current workflow |
 |------------|------------------|
@@ -87,7 +87,13 @@ These sanitized screens come from the built-in 3.0 help library and cover knowle
 | AI visibility and operations | Analyze keyword samples, topics, sources, competitors, word clouds, traffic, and AI crawlers; the independent Updater handles signed updates, full backups, environment validation, and restore-point rollback. |
 | Team and developer access | Admin UI V3 supports six languages, responsive layouts, PWA, and illustrated help; API v1, CLI, and Agent Skill provide existing content automation, remote theme drafts, and signed previews. |
 
-### Recent updates included in 3.2.1
+### Recent updates included in 3.3.0
+
+- Four-tier RBAC and project management (SaaS V1): add super admin, admin, staff, and client roles, a Project Management Center with a global project switcher, exclusive hosted-site bindings, quick client creation, and project-scoped data isolation across analytics, leads, articles, tasks, and topics.
+- City subsites and draft-only task mode: add city subsite management and storefront routing plus a draft-only publishing mode for batch generation prior to editorial review.
+- AI Workspace DeepSeek Harness Agent integration: add a dedicated Harness runtime with HMAC-signed internal communication, multi-turn tool execution, persistent sessions, attachments, and protected-action confirmations.
+- Universal 3.x theme compatibility: site theme packages default to `3.*` and keep legacy 3.x uploads compatible across the entire 3.x series, requiring adaptation only on 4.0+ major upgrades.
+- Admin controls, runtime stability, and dependency security: standardize select spacing, fix update-notice comparisons, extend article generation timeout to 600s, add GLM Preview thinking budgets and safety diagnostics, fix quality scheduling and category filtering, and resolve Composer and npm (`dompurify`) security advisories.
 
 - Topics and AI topic tasks combine articles with grouping, ordering, bulk creation, review, publication, and scheduled maintenance, with homepage modules, navigation, article backlinks, and Sitemap entries.
 - The link pool adds import preflight, recommendation campaigns, site controls, theme adaptation and rollback, and separate output, reader visibility, and click metrics.
@@ -138,7 +144,7 @@ The [deployment guide](../deployment/DEPLOYMENT.md) and the release notes for th
 
 | Component | Current source version or status | Notes |
 |-----------|----------------------------------|-------|
-| GEOFlow Core | `3.2.1` | Laravel application, admin, frontend, API, queues, and distribution system |
+| GEOFlow Core | `3.3.0` | Laravel application, admin, frontend, API, queues, and distribution system |
 | GEOFlow CLI | `0.4.0-preview.2` | Bundled as `bin/geoflow`; supports macOS, Linux, and WSL |
 | Chrome operations assistant | `0.1.0` | Source and packaged output live in `browser-extension/` and `dist/browser-extension/` |
 | GEOFlow Updater | Independent component | Use a signed version explicitly compatible with the target release; see [geoflow-updater](https://github.com/yaojingang/geoflow-updater) |

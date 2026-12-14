@@ -2,14 +2,39 @@
 
 This document tracks user-facing updates in the public repository. For future GitHub pushes, update this file together with the Chinese version in `CHANGELOG.md`.
 
-## 2026-11-12
+## 2026-12-14
 
-### Admin controls and version notices (unreleased)
+### v3.3.0
 
-- Standardize single-select arrows with a 16px trailing inset and 44px text reserve across both admin layouts, login, dialogs, and dynamically added fields; preserve dark filters, disabled states, listboxes, and forced-color controls.
-- Align user menus and disclosure spacing, remove duplicate arrows from article and lead-form editors, and add a standalone spacing comparison page.
-- Fix update notices comparing the introduction revision instead of the installed application version. Matching or newer local versions no longer advertise an upgrade; the introduction displays the installed version and covers topics, link campaigns, and live prompt testing.
-- Read release dates and types correctly and link changelogs to the release tag, preserving administrator acknowledgement and one-time notices for genuinely newer releases.
+Core moves to stable `3.3.0`, introducing four-tier RBAC, a Project Management Center with project-scoped data isolation, city subsites, task draft-only mode, AI Workspace DeepSeek Harness Agent integration (Phase 1–5), and runtime, admin UI, and dependency security fixes, with synchronized version metadata and READMEs in six languages; consult GitHub Releases for published assets and upgrade notes.
+
+- Upgrading from `3.2.1` applies 6 new migrations (city subsites, RBAC and projects, and AI Butler Harness tables) in a maintenance window, followed by building frontend assets and restarting runtime processes.
+
+#### Four-tier RBAC and project management (SaaS V1)
+
+- Add a four-tier role model (`super_admin`, `admin`, `staff`, `client`) and per-admin project scope (`all` vs. `assigned`), covering admin pages, API/CLI/AI boundaries, and read-only client isolation.
+- Add the Project Management Center directly above Data Center under Data along with a global project switcher, automatically managing the default primary-site project, exclusive hosted-site channel bindings, member assignments, quick client creation, and per-project lead export permissions.
+- Enforce project-scoped isolation across Data Center analytics, dashboard metrics, leads, articles, tasks, topics, and task monitoring, hardened against project-scoped admin API token escalation, cross-project AI visibility/topic/article optimization/image upload access, multi-project lead export bypasses, and concurrent channel binding races.
+
+#### City subsites and task draft-only mode
+
+- Add city subsite management and storefront routing to organize localized content, categories, and delivery settings by city.
+- Add a draft-only publishing mode to tasks so teams can batch-generate drafts for editorial review before publishing.
+
+#### AI Workspace DeepSeek Harness Agent integration (Phase 1–5)
+
+- Integrate the DeepSeek Harness Agent architecture into the admin AI Workspace with a dedicated Harness runtime (`packages/geoflow-harness`), HMAC-signed internal communication, multi-turn tool execution, persistent sessions, attachments, and protected-action confirmation flows.
+- Expose phased capability gateways for read-only diagnostics, content workflows, distribution/site management, and governance operations, plus scheduled pruning for historical workspace sessions.
+
+#### Universal 3.x site theme compatibility
+
+- Site theme packages continue defaulting to `3.*`, and `SiteThemePackageGuard::package()` now applies the same `effectiveRequirements()` major-version relaxation as `unpack()` so templates remain universally compatible across all `3.x` releases (`3.1`, `3.2`, `3.3`, `3.5`, etc.) and only require adaptation on `4.0+` major upgrades.
+
+#### Admin controls, runtime stability, and dependency security
+
+- Standardize single-select arrows (16px trailing inset and 44px text reserve), align user menus and disclosure spacing, and fix update notice version comparisons and release metadata display.
+- Increase article body generation timeout to 600 seconds, add GLM Preview thinking budget and safety diagnostics, and fix quality scheduling, category year filtering, and shared Blade compilation.
+- Resolve Composer security advisories in root (16 advisories across 8 packages) and `packages/geoflow-cli` (8 advisories across 3 packages), bump `laravel/ai` to `^0.11.3` with `StreamErrorException` compatibility, and upgrade `dompurify` in `package-lock.json` to clear `npm audit` high-severity advisories.
 
 ## 2026-11-10
 
