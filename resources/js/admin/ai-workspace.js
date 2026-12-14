@@ -1,6 +1,6 @@
 import { renderTaskCard, syncTaskCardActions, taskDraftContext } from './ai-workspace/task-card.js';
 import { createStreamingMarkdownRenderer, normalizeAnswerMarkdown, renderMarkdownInto } from './ai-workspace/markdown.js';
-import { createAgentTraceState, renderPersistedAgentMeta } from './ai-workspace/agent-blocks.js';
+import { createButlerBlocksState, renderPersistedAgentMeta } from './ai-workspace/agent-blocks.js';
 
 export function scrollTaskStepIntoView(scrollRoot, target) {
     if (!target) return;
@@ -654,7 +654,7 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
                 body: JSON.stringify(sensitivePayload),
             });
         };
-        const agentTrace = createAgentTraceState(documentRef, {
+        const butlerBlocks = createButlerBlocksState(documentRef, {
             onResolveInteraction: resolveInteraction,
             onExecuteProtectedAction: executeProtectedAction,
         });
@@ -662,7 +662,7 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
         answer.className = 'gf-ai-help__answer gf-ai-markdown';
         answer.setAttribute('aria-busy', 'true');
         answer.hidden = true;
-        body.append(status, agentTrace.container, answer);
+        body.append(status, butlerBlocks.container, answer);
         row.append(createAvatar('assistant'), body);
         refreshIcons(row);
 
@@ -672,7 +672,7 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
             status,
             statusIcon,
             statusText,
-            agentTrace,
+            butlerBlocks,
             answer,
             content: '',
             renderer: createStreamingMarkdownRenderer(answer, labels),
@@ -845,12 +845,12 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
                         body: JSON.stringify(sensitivePayload),
                     });
                 };
-                const pendingTrace = createAgentTraceState(documentRef, {
+                const pendingBlocks = createButlerBlocksState(documentRef, {
                     onResolveInteraction: resolvePending,
                     onExecuteProtectedAction: executePendingProtected,
                 });
-                payload.pending_interactions.forEach((item) => pendingTrace.appendInteraction(item));
-                messages.append(pendingTrace.container);
+                payload.pending_interactions.forEach((item) => pendingBlocks.appendInteraction(item));
+                messages.append(pendingBlocks.container);
             }
         }
         state.hasMore = Boolean(payload.message_page?.has_more);
@@ -935,10 +935,10 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
                 refreshIcons(pending.statusIcon);
             }
             if (event === 'reasoning') {
-                pending.agentTrace.appendReasoning(data?.delta ?? '');
+                pending.butlerBlocks.appendReasoning(data?.delta ?? '');
             }
             if (event === 'tool_call') {
-                pending.agentTrace.upsertToolCall({
+                pending.butlerBlocks.upsertToolCall({
                     call_id: data?.call_id,
                     tool: data?.tool,
                     label: data?.label,
@@ -947,7 +947,7 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
                 });
             }
             if (event === 'tool_result') {
-                pending.agentTrace.upsertToolCall({
+                pending.butlerBlocks.upsertToolCall({
                     call_id: data?.call_id,
                     tool: data?.tool,
                     label: data?.label,
@@ -956,22 +956,22 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
                 });
             }
             if (event === 'todo') {
-                pending.agentTrace.renderTodos(data?.items);
+                pending.butlerBlocks.renderTodos(data?.items);
             }
             if (event === 'chart') {
-                pending.agentTrace.appendChart(data?.chart);
+                pending.butlerBlocks.appendChart(data?.chart);
             }
             if (event === 'interaction') {
-                pending.agentTrace.appendInteraction(data?.interaction);
+                pending.butlerBlocks.appendInteraction(data?.interaction);
             }
             if (event === 'interaction_resolved') {
-                pending.agentTrace.markInteractionResolved(data?.interaction_id, data?.decision);
+                pending.butlerBlocks.markInteractionResolved(data?.interaction_id, data?.decision);
             }
             if (event === 'job_progress') {
-                pending.agentTrace.appendJobProgress(data?.job);
+                pending.butlerBlocks.appendJobProgress(data?.job);
             }
             if (event === 'download_card') {
-                pending.agentTrace.appendDownloadCard(data?.card);
+                pending.butlerBlocks.appendDownloadCard(data?.card);
             }
             if (event === 'delta') {
                 clearStatusTimers(pending);

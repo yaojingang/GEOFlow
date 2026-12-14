@@ -15,7 +15,7 @@ function svgEl(documentRef, tag, attrs = {}) {
     return el;
 }
 
-export function createAgentTraceState(documentRef, { onResolveInteraction = null, onExecuteProtectedAction = null } = {}) {
+export function createButlerBlocksState(documentRef, { onResolveInteraction = null, onExecuteProtectedAction = null } = {}) {
     const container = documentRef.createElement('div');
     container.className = 'gf-ai-butler__trace';
     container.hidden = true;
@@ -404,12 +404,12 @@ export function renderPersistedAgentMeta(documentRef, target, meta = {}) {
     const hasDownloads = Array.isArray(meta.download_cards) && meta.download_cards.length > 0;
     if (!hasReasoning && !hasTools && !hasTodos && !hasCharts && !hasJobs && !hasDownloads) return;
 
-    const trace = createAgentTraceState(documentRef);
-    if (hasReasoning) trace.appendReasoning(meta.reasoning);
-    if (hasTodos) trace.renderTodos(meta.todos);
+    const blocks = createButlerBlocksState(documentRef);
+    if (hasReasoning) blocks.appendReasoning(meta.reasoning);
+    if (hasTodos) blocks.renderTodos(meta.todos);
     if (hasTools) {
         meta.tool_calls.forEach((tc) =>
-            trace.upsertToolCall({
+            blocks.upsertToolCall({
                 call_id: tc.call_id,
                 tool: tc.tool,
                 label: tc.label,
@@ -419,15 +419,15 @@ export function renderPersistedAgentMeta(documentRef, target, meta = {}) {
         );
     }
     if (hasCharts) {
-        meta.charts.forEach((chart) => trace.appendChart(chart));
+        meta.charts.forEach((chart) => blocks.appendChart(chart));
     }
     if (hasJobs) {
-        meta.jobs.forEach((job) => trace.appendJobProgress(job));
+        meta.jobs.forEach((job) => blocks.appendJobProgress(job));
     }
     if (hasDownloads) {
-        meta.download_cards.forEach((card) => trace.appendDownloadCard(card));
+        meta.download_cards.forEach((card) => blocks.appendDownloadCard(card));
     }
-    target.prepend(trace.container);
+    target.prepend(blocks.container);
 }
 
 export function renderChartCard(documentRef, chart) {
