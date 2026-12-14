@@ -3,6 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Ai\Workspace\AiPayloadDigest;
+use App\Models\AiButlerInteraction;
+use App\Models\AiButlerSession;
+use App\Models\AiButlerSessionEvent;
 use App\Models\AiConversation;
 use App\Models\AiWorkspaceApproval;
 use App\Models\AiWorkspaceArtifact;
@@ -12,6 +15,7 @@ use App\Models\AiWorkspaceStep;
 use App\Models\ArticleDistribution;
 use App\Models\DistributionLog;
 use App\Models\KnowledgeMediaAsset;
+use App\Services\AiWorkspace\Harness\AiButlerAttachmentService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -43,10 +47,14 @@ final class PruneAiWorkspaceDataCommand extends Command
                 ->whereNull('payload_pruned_at')
                 ->count();
             $mediaCount = $this->pruneExpiredKnowledgeMedia($cutoff, true);
+            $butlerEventCount = Schema::hasTable('ai_butler_session_events')
+                ? AiButlerSessionEvent::query()->where('occurred_at', '<', $cutoff)->count()
+                : 0;
             $this->info(sprintf(
-                'Dry run: %d messages, %d run payloads, and %d inactive knowledge media assets are eligible.',
+                'Dry run: %d messages, %d run payloads, %d butler session events, and %d inactive knowledge media assets are eligible.',
                 $messageCount,
                 $runCount,
+                $butlerEventCount,
                 $mediaCount,
             ));
 
@@ -145,12 +153,42 @@ final class PruneAiWorkspaceDataCommand extends Command
             ->where('updated_at', '<', $cutoff)
             ->update(['title' => '已清理会话', 'updated_at' => now()]);
 
+        $butlerEventCount = 0;
+        if (Schema::hasTable('ai_butler_session_events') && Schema::hasTable('ai_butler_sessions')) {
+            $expiredSessionIds = AiButlerSession::query()
+                ->where(function ($query) use ($cutoff): void {
+                    $query->whereNotNull('last_event_at')->where('last_event_at', '<', $cutoff)
+                        ->orWhere(function ($inner) use ($cutoff): void {
+                            $inner->whereNull('last_event_at')->where('updated_at', '<', $cutoff);
+                        });
+                })
+                ->pluck('conversation_id')
+                ->all();
+            if ($expiredSessionIds !== []) {
+                $butlerEventCount = AiButlerSessionEvent::query()
+                    ->whereIn('conversation_id', $expiredSessionIds)
+                    ->delete();
+                AiButlerSession::query()
+                    ->whereIn('conversation_id', $expiredSessionIds)
+                    ->delete();
+            }
+        }
+        if (Schema::hasTable('ai_butler_interactions')) {
+            AiButlerInteraction::query()
+                ->where('expires_at', '<', $cutoff)
+                ->delete();
+        }
+        if (Schema::hasTable('ai_butler_attachments')) {
+            app(AiButlerAttachmentService::class)->pruneExpired();
+        }
+
         $mediaCount = $this->pruneExpiredKnowledgeMedia($cutoff);
 
         $this->info(sprintf(
-            'Pruned %d messages, %d run payloads, and %d inactive knowledge media assets.',
+            'Pruned %d messages, %d run payloads, %d butler session events, and %d inactive knowledge media assets.',
             $messageCount,
             $runCount,
+            $butlerEventCount,
             $mediaCount,
         ));
 

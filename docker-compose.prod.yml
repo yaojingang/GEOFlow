@@ -329,6 +329,31 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  harness:
+    image: ${GEOFLOW_APP_IMAGE:-${COMPOSE_PROJECT_NAME:-geoflow-laravel-prod}-app}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.prod
+      network: ${DOCKER_BUILD_NETWORK:-default}
+      args: *prod_app_build_args
+    profiles: ["harness"]
+    mem_limit: ${HARNESS_CONTAINER_MEMORY_LIMIT:-384m}
+    working_dir: /var/www/html
+    entrypoint: []
+    env_file:
+      - ./.env.prod
+    environment:
+      GEOFLOW_HARNESS_HOST: "0.0.0.0"
+      GEOFLOW_HARNESS_PORT: "${GEOFLOW_HARNESS_PORT:-3081}"
+      GEOFLOW_LARAVEL_INTERNAL_URL: "http://web"
+    command: ["node", "packages/geoflow-harness/dist/server.mjs"]
+    expose:
+      - "3081"
+    depends_on:
+      web:
+        condition: service_started
+    restart: unless-stopped
+
 networks:
   default:
     name: ${DOCKER_NETWORK_NAME:-geoflow-prod-net}

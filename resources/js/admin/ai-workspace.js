@@ -1,5 +1,6 @@
 import { renderTaskCard, syncTaskCardActions, taskDraftContext } from './ai-workspace/task-card.js';
 import { createStreamingMarkdownRenderer, normalizeAnswerMarkdown, renderMarkdownInto } from './ai-workspace/markdown.js';
+import { createAgentTraceState, renderPersistedAgentMeta } from './ai-workspace/agent-blocks.js';
 
 export function scrollTaskStepIntoView(scrollRoot, target) {
     if (!target) return;
@@ -590,6 +591,7 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
             answer.className = 'gf-ai-help__answer gf-ai-markdown';
             renderMarkdownInto(answer, content, labels);
             body.append(answer);
+            renderPersistedAgentMeta(documentRef, body, meta);
             if (content.trim() !== '') addCopyAction(body, content);
             renderRelatedMedia(body, meta.related_media);
             renderKnowledgeSources(body, meta.knowledge_sources);
@@ -630,11 +632,37 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
         dots.setAttribute('aria-hidden', 'true');
         dots.append(documentRef.createElement('i'), documentRef.createElement('i'), documentRef.createElement('i'));
         status.append(statusIcon, statusText, dots);
+        const resolveInteraction = async (interactionId, decision, payload = {}) => {
+            if (!state.conversationId || !root.dataset.interactionResolveUrlTemplate) return;
+            const url = String(root.dataset.interactionResolveUrlTemplate)
+                .replace('__ID__', encodeURIComponent(String(state.conversationId)))
+                .replace('__INTERACTION__', encodeURIComponent(String(interactionId)));
+            await fetchJson(url, {
+                method: 'POST',
+                body: JSON.stringify({ decision, payload }),
+            });
+        };
+        const executeProtectedAction = async (interactionId, sensitivePayload = {}) => {
+            if (!state.conversationId || !root.dataset.protectedActionUrlTemplate) {
+                throw new Error('Protected action endpoint unavailable.');
+            }
+            const url = String(root.dataset.protectedActionUrlTemplate)
+                .replace('__ID__', encodeURIComponent(String(state.conversationId)))
+                .replace('__INTERACTION__', encodeURIComponent(String(interactionId)));
+            return fetchJson(url, {
+                method: 'POST',
+                body: JSON.stringify(sensitivePayload),
+            });
+        };
+        const agentTrace = createAgentTraceState(documentRef, {
+            onResolveInteraction: resolveInteraction,
+            onExecuteProtectedAction: executeProtectedAction,
+        });
         const answer = documentRef.createElement('div');
         answer.className = 'gf-ai-help__answer gf-ai-markdown';
         answer.setAttribute('aria-busy', 'true');
         answer.hidden = true;
-        body.append(status, answer);
+        body.append(status, agentTrace.container, answer);
         row.append(createAvatar('assistant'), body);
         refreshIcons(row);
 
@@ -644,6 +672,7 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
             status,
             statusIcon,
             statusText,
+            agentTrace,
             answer,
             content: '',
             renderer: createStreamingMarkdownRenderer(answer, labels),
@@ -674,6 +703,10 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
     const renderCompletion = (pending, data) => {
         if (data?.task_card) state.taskCard = data.task_card;
         clearStatusTimers(pending);
+        if (pending.content === '' && typeof data?.content === 'string' && data.content.trim() !== '') {
+            pending.content = data.content;
+            pending.answer.hidden = false;
+        }
         pending.renderer.finish(pending.content);
         pending.row.classList.remove('is-pending');
         pending.answer.classList.remove('is-streaming');
@@ -787,7 +820,39 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
             { ...(message.meta ?? {}), ...(message.meta?.task_card?.id === payload.task_card?.id && message.meta?.task_card?.revision === payload.task_card?.revision ? { task_card: payload.task_card } : {}) },
         ));
         if (prepend) messages.prepend(...history);
-        else messages.replaceChildren(...history);
+        else {
+            messages.replaceChildren(...history);
+            if (Array.isArray(payload.pending_interactions) && payload.pending_interactions.length > 0) {
+                const resolvePending = async (interactionId, decision, decisionPayload = {}) => {
+                    if (!state.conversationId || !root.dataset.interactionResolveUrlTemplate) return;
+                    const url = String(root.dataset.interactionResolveUrlTemplate)
+                        .replace('__ID__', encodeURIComponent(String(state.conversationId)))
+                        .replace('__INTERACTION__', encodeURIComponent(String(interactionId)));
+                    await fetchJson(url, {
+                        method: 'POST',
+                        body: JSON.stringify({ decision, payload: decisionPayload }),
+                    });
+                };
+                const executePendingProtected = async (interactionId, sensitivePayload = {}) => {
+                    if (!state.conversationId || !root.dataset.protectedActionUrlTemplate) {
+                        throw new Error('Protected action endpoint unavailable.');
+                    }
+                    const url = String(root.dataset.protectedActionUrlTemplate)
+                        .replace('__ID__', encodeURIComponent(String(state.conversationId)))
+                        .replace('__INTERACTION__', encodeURIComponent(String(interactionId)));
+                    return fetchJson(url, {
+                        method: 'POST',
+                        body: JSON.stringify(sensitivePayload),
+                    });
+                };
+                const pendingTrace = createAgentTraceState(documentRef, {
+                    onResolveInteraction: resolvePending,
+                    onExecuteProtectedAction: executePendingProtected,
+                });
+                payload.pending_interactions.forEach((item) => pendingTrace.appendInteraction(item));
+                messages.append(pendingTrace.container);
+            }
+        }
         state.hasMore = Boolean(payload.message_page?.has_more);
         state.nextCursor = payload.message_page?.next_cursor ?? null;
         if (loadEarlier) loadEarlier.hidden = !state.hasMore;
@@ -868,6 +933,45 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
                 if (pending.content === '') pending.statusText.textContent = String(data?.label ?? '');
                 pending.statusIcon.replaceChildren(createIcon(data?.stage === 'retrieving' ? 'search' : data?.stage === 'composing' ? 'wand-sparkles' : 'message-circle-more'));
                 refreshIcons(pending.statusIcon);
+            }
+            if (event === 'reasoning') {
+                pending.agentTrace.appendReasoning(data?.delta ?? '');
+            }
+            if (event === 'tool_call') {
+                pending.agentTrace.upsertToolCall({
+                    call_id: data?.call_id,
+                    tool: data?.tool,
+                    label: data?.label,
+                    summary: data?.summary,
+                    status: 'running',
+                });
+            }
+            if (event === 'tool_result') {
+                pending.agentTrace.upsertToolCall({
+                    call_id: data?.call_id,
+                    tool: data?.tool,
+                    label: data?.label,
+                    summary: data?.summary,
+                    ok: Boolean(data?.ok),
+                });
+            }
+            if (event === 'todo') {
+                pending.agentTrace.renderTodos(data?.items);
+            }
+            if (event === 'chart') {
+                pending.agentTrace.appendChart(data?.chart);
+            }
+            if (event === 'interaction') {
+                pending.agentTrace.appendInteraction(data?.interaction);
+            }
+            if (event === 'interaction_resolved') {
+                pending.agentTrace.markInteractionResolved(data?.interaction_id, data?.decision);
+            }
+            if (event === 'job_progress') {
+                pending.agentTrace.appendJobProgress(data?.job);
+            }
+            if (event === 'download_card') {
+                pending.agentTrace.appendDownloadCard(data?.card);
             }
             if (event === 'delta') {
                 clearStatusTimers(pending);
@@ -1158,6 +1262,17 @@ function setupAiWorkspace(root, { documentRef = document, windowRef = window, fe
             if (!state.generating) showStart();
         });
     } else {
+        const initUrl = new URL(windowRef.location.href);
+        const prefill = initUrl.searchParams.get('prefill')?.trim() ?? '';
+        const contextRoute = initUrl.searchParams.get('context_route')?.trim() ?? '';
+        if (prefill !== '') {
+            input.value = contextRoute ? `[页面上下文: ${contextRoute}] ${prefill}` : prefill;
+            initUrl.searchParams.delete('prefill');
+            initUrl.searchParams.delete('context_route');
+            windowRef.history?.replaceState?.({}, '', initUrl.toString());
+            autoResize();
+            syncComposer();
+        }
         input.focus({ preventScroll: true });
     }
 
