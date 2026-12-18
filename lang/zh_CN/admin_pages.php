@@ -19,6 +19,7 @@ return [
     'theme_package_preview' => '预览模板',
 
     'ai_workspace' => 'AI 工作台',
+    'ai_agents' => 'AI 智能体',
     'projects' => '项目管理',
     'project_create' => '新建项目',
     'project_detail' => '项目详情',

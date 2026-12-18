@@ -61,6 +61,7 @@ class LogAdminActivity
         $fullAction = mb_substr($routeName !== '' ? $routeName.':'.$action : $action, 0, 120);
 
         $isAiWorkspace = Str::startsWith($routeName, 'admin.ai-workspace.');
+        $isAiAgents = Str::startsWith($routeName, 'admin.ai-agents.');
         $isKnowledgeFacts = Str::startsWith($routeName, 'admin.knowledge-bases.facts.')
             || Str::startsWith($routeName, 'admin.knowledge-bases.fact-values.')
             || Str::startsWith($routeName, 'admin.knowledge-bases.fact-evidences.')
@@ -73,12 +74,14 @@ class LogAdminActivity
             ? $this->knowledgeFactAuditSummary($request, $response)
             : ($isAiWorkspace
             ? $this->aiWorkspaceAuditSummary($request, $response)
+            : ($isAiAgents
+            ? $this->aiAgentsAuditSummary($request, $response)
             : $request->except([
                 'password', 'password_confirmation', 'package_password',
                 'current_password', 'current_admin_password', 'updater_authorization_code',
                 'new_password', 'confirm_password',
                 'credential', 'preview_credential', 'confirmation',
-            ])));
+            ]))));
         $explicitDetails = $request->attributes->get('admin_activity_details');
         if (is_array($explicitDetails) && ! $isKnowledgeFacts) {
             $details = array_replace($details, $explicitDetails);
@@ -132,6 +135,34 @@ class LogAdminActivity
                 $details[$field === 'id' ? 'result_id' : $field] = $data[$field];
             }
         }
+
+        return $details;
+    }
+
+    /** @return array<string,mixed> */
+    private function aiAgentsAuditSummary(Request $request, Response $response): array
+    {
+        $details = [];
+
+        $agent = $request->route('agent');
+        if (is_string($agent) && preg_match('/\A[a-z0-9-]{1,60}\z/', $agent) === 1) {
+            $details['agent'] = $agent;
+        }
+
+        // 只记录引用 ID 与数值参数，不记录 topic / keyword / question 等自由文本输入。
+        foreach (['ai_model_id', 'article_id', 'task_id', 'knowledge_base_id', 'days'] as $field) {
+            $value = $request->input($field);
+            if (is_numeric($value)) {
+                $details[$field] = (int) $value;
+            }
+        }
+
+        $payload = method_exists($response, 'getData') ? $response->getData(true) : null;
+        $errorCode = is_array($payload) ? ($payload['error_code'] ?? null) : null;
+        if (is_string($errorCode) && preg_match('/\A[a-z0-9_.-]{1,80}\z/i', $errorCode) === 1) {
+            $details['error_code'] = $errorCode;
+        }
+        $details['http_status'] = $response->getStatusCode();
 
         return $details;
     }

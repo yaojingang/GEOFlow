@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminRecentActivityController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\AdminWelcomeController;
+use App\Http\Controllers\Admin\AiAgentController;
 use App\Http\Controllers\Admin\AiButlerProtectedActionController;
 use App\Http\Controllers\Admin\AiModelController;
 use App\Http\Controllers\Admin\AiPromptController;
@@ -195,6 +196,11 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
                     Route::post('conversations/{conversation}/steer', [AiWorkspaceApiController::class, 'steerConversation'])->middleware('throttle:ai-workspace')->name('conversations.steer');
                     Route::post('conversations/{conversation}/messages', [AiWorkspaceApiController::class, 'sendMessage'])->middleware('throttle:ai-workspace-messages')->name('messages.store');
                 });
+                Route::get('ai-agents', [AiAgentController::class, 'index'])->name('ai-agents');
+                Route::post('ai-agents/{agent}', [AiAgentController::class, 'run'])
+                    ->middleware('throttle:ai-agents')
+                    ->name('ai-agents.run')
+                    ->where('agent', '[a-z0-9-]+');
             });
             Route::prefix('account')->name('account.')->group(function (): void {
                 Route::get('/', [AdminAccountController::class, 'show'])->name('show');

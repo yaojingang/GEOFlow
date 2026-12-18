@@ -52,6 +52,7 @@ final class AdminAuthorizationService
      */
     private const MODULE_PERMISSIONS = [
         'ai-workspace' => 'ai_workspace.access',
+        'ai_agents' => 'ai_workspace.access',
         'projects' => 'projects.view',
         'dashboard' => 'analytics.view',
         'tasks' => 'tasks.view',
