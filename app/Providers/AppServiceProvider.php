@@ -251,6 +251,14 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(240)->by('ai-workspace-read:ip:'.$request->ip()),
             ];
         });
+        RateLimiter::for('ai-agents', function (Request $request): array {
+            $adminId = (int) ($request->user('admin')?->getAuthIdentifier() ?? 0);
+
+            return [
+                Limit::perMinute(15)->by('ai-agents:admin:'.$adminId),
+                Limit::perMinute(30)->by('ai-agents:ip:'.$request->ip()),
+            ];
+        });
         RateLimiter::for('admin-recent-read', function (Request $request): array {
             $adminId = (int) ($request->user('admin')?->getAuthIdentifier() ?? 0);
 

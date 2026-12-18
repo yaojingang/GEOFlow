@@ -19,6 +19,7 @@ return [
     'theme_package_preview' => 'Preview theme',
 
     'ai_workspace' => 'AI Workspace',
+    'ai_agents' => 'AI Agents',
     'projects' => 'Projects',
     'project_create' => 'Create Project',
     'project_detail' => 'Project Details',

@@ -19,6 +19,7 @@ return [
     'project_detail' => '專案詳情',
     'project_edit' => '編輯專案',
     'ai_workspace' => 'AI 工作台',
+    'ai_agents' => 'AI 智慧體',
     'operations_dashboard' => '營運工作台',
     'analytics' => '資料中心',
     'content_analytics' => '內容分析',

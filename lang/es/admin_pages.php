@@ -23,6 +23,7 @@ return [
     'project_detail' => 'Detalle del proyecto',
     'project_edit' => 'Editar proyecto',
     'ai_workspace' => 'Espacio de IA',
+    'ai_agents' => 'Agentes de IA',
     'operations_dashboard' => 'Operaciones',
     'analytics' => 'Centro de datos',
     'content_analytics' => 'Análisis de contenido',

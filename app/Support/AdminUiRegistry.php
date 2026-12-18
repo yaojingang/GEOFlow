@@ -30,6 +30,11 @@ final class AdminUiRegistry
                 'patterns' => ['admin.ai-workspace', 'admin.ai-workspace.*'], 'recent_tone' => 'blue',
             ],
             [
+                'key' => 'ai_agents', 'group' => 'workspace', 'label_key' => 'admin_pages.ai_agents',
+                'icon' => 'bot', 'route' => 'admin.ai-agents', 'protected' => false,
+                'patterns' => ['admin.ai-agents', 'admin.ai-agents.*'], 'recent_tone' => 'violet',
+            ],
+            [
                 'key' => 'projects', 'group' => 'data', 'label_key' => 'admin.nav.projects',
                 'icon' => 'folder-kanban', 'route' => 'admin.projects.index', 'protected' => false,
                 'patterns' => ['admin.projects.*'], 'recent_tone' => 'blue',
@@ -140,6 +145,7 @@ final class AdminUiRegistry
     {
         return [
             'admin.ai-workspace' => ['key' => 'ai_workspace', 'icon' => 'sparkles', 'body_heading' => 'content'],
+            'admin.ai-agents' => ['key' => 'ai_agents', 'icon' => 'bot', 'body_heading' => 'content'],
             'admin.projects.index' => ['key' => 'projects', 'icon' => 'folder-kanban', 'body_heading' => 'hidden'],
             'admin.projects.create' => ['key' => 'project_create', 'icon' => 'folder-plus', 'body_heading' => 'hidden'],
             'admin.projects.show' => ['key' => 'project_detail', 'icon' => 'folder-kanban', 'body_heading' => 'content'],
