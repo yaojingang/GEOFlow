@@ -16,6 +16,9 @@ import requests
 from account_cluster import ADMIN, Cluster, docker, isolated_postgres, verify
 from bs4 import BeautifulSoup
 
+# A moving major tag can leave the restore host unable to load newer snapshots.
+REDIS_IMAGE = "redis:8.12.2-alpine"
+
 
 def digest(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -34,6 +37,8 @@ class Recovery(Cluster):
         self.started = time.monotonic()
 
     def container(self, name, image, entry, cmd, options=(), env=None):
+        if name == "redis":
+            image = REDIS_IMAGE
         if name == "redis" and self.state:
             options = ["-v", str(self.backup / "queue.rdb") + ":/restore.rdb:ro"]
             entry = "sh"
@@ -55,6 +60,25 @@ class Recovery(Cluster):
     def start(self, env, port):
         self.key = env["APP_KEY"]
         if self.state:
+            # Validate the RDB before replacing even the disposable database.
+            subprocess.run(
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "--pull=never",
+                    "--network",
+                    "none",
+                    "-v",
+                    str(self.backup / "queue.rdb") + ":/restore.rdb:ro",
+                    "--entrypoint",
+                    "redis-check-rdb",
+                    REDIS_IMAGE,
+                    "/restore.rdb",
+                ],
+                stdout=subprocess.DEVNULL,
+                check=True,
+            )
             self.key = env["APP_KEY"] = self.state["key"]
             self.pg.admin.execute("drop database batch_a")
             self.pg.admin.execute("create database batch_a")

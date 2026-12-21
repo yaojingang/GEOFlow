@@ -260,7 +260,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           source "$RUNNER_TEMP/venv/bin/activate"
           python -m pip install requests beautifulsoup4 'psycopg[binary]>=3,<4'
-          for image in pgvector/pgvector:pg18 redis:8-alpine nginx:1.27-alpine; do docker pull "$image"; done
+          for image in pgvector/pgvector:pg18 redis:8.12.2-alpine nginx:1.27-alpine; do docker pull "$image"; done
           # Hosted runners use upstream package mirrors.
           sed -E 's@sed -i .*mirrors.aliyun.com.*; @:; @' docker/Dockerfile.prod > "$RUNNER_TEMP/Dockerfile"
           docker build --build-arg PHP_FPM_IMAGE=php:8.4.25-fpm-bookworm -f "$RUNNER_TEMP/Dockerfile" -t geoflow:qa .
