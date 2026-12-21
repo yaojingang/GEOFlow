@@ -3106,7 +3106,7 @@ return [
                 'select_all_clear' => '取消本库选择',
                 'recently_sampled' => '最近已采',
                 'recently_sampled_hint' => '近 7 天已有成功采集，可勾选重新采集',
-                'select_all_recent_hint' => '全选默认跳过近 7 天已成功采集的关键词',
+                'select_all_recent_hint' => '全选优先选择近 7 天未成功采集的关键词，若本库全部最近已采，则选中这些关键词以便复采',
                 'selection_counter' => '已选 :count/:cap 个',
                 'select_all_hint_overflow' => '按列表顺序最多选择前 :cap 个可采集关键词',
                 'submit' => '开始采集',

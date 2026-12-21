@@ -25,10 +25,10 @@ function element(attributes = {}) {
     };
 }
 
-function fixture(librarySizes = [3, 3]) {
+function fixture(librarySizes = [3, 3], recentCounts = []) {
     const libraries = librarySizes.map((size, library) => {
         const boxes = Array.from({ length: size }, (_, index) => ({
-            ...element(index === 0 ? { 'data-ai-visibility-recent-success': '1' } : {}),
+            ...element(index < (recentCounts[library] ?? 1) ? { 'data-ai-visibility-recent-success': '1' } : {}),
             checked: false, disabled: false,
         }));
         const id = `library-${library}`;
@@ -91,11 +91,34 @@ test('checking an earlier checkbox at the cap rejects that click and preserves p
     assert.equal(page.globalCounter.textContent, 'Selected 50/50');
 });
 
-test('a library containing only recent successes remains available for explicit manual resampling', () => {
-    const page = fixture([1]);
-    page.libraries[0].button.trigger('click');
-    assert.equal(page.boxes[0].checked, false);
-    page.select(page.boxes[0]);
-    assert.equal(page.boxes[0].checked, true);
-    assert.equal(page.libraries[0].button.textContent, 'Clear selection');
+test('bulk selection selects a fully recently sampled library for resampling and can clear it again', () => {
+    const page = fixture([6], [6]);
+    const library = page.libraries[0];
+    library.button.trigger('click');
+    assert.equal(library.boxes.every(box => box.checked), true);
+    assert.equal(library.counter.textContent, 'Selected 6/50');
+    assert.equal(page.globalCounter.textContent, 'Selected 6/50');
+    assert.equal(library.button.textContent, 'Clear selection');
+
+    library.button.trigger('click');
+    assert.equal(library.boxes.some(box => box.checked), false);
+    assert.equal(library.counter.textContent, 'Selected 0/50');
+    assert.equal(page.globalCounter.textContent, 'Selected 0/50');
+    assert.equal(library.button.textContent, 'Select all');
+
+    page.select(library.boxes[0]);
+    assert.equal(library.boxes[0].checked, true);
+    assert.equal(library.button.textContent, 'Clear selection');
+});
+
+test('bulk resampling respects the remaining global cap and disabled keywords', () => {
+    const page = fixture([49, 6], [0, 6]);
+    const [first, second] = page.libraries;
+    first.button.trigger('click');
+    second.boxes[0].disabled = true;
+    second.button.trigger('click');
+    assert.equal(first.boxes.every(box => box.checked), true);
+    assert.deepEqual(second.boxes.map(box => box.checked), [false, true, false, false, false, false]);
+    assert.equal(second.counter.textContent, 'Selected 1/50');
+    assert.equal(page.globalCounter.textContent, 'Selected 50/50');
 });
