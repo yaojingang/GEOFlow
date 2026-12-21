@@ -239,7 +239,7 @@ class UrlChangeLocatorIntegrityTest extends TestCase
 
     public function test_related_publication_lookup_has_a_covering_sort_index(): void
     {
-        $this->assertTrue(Schema::hasIndex('articles', ['category_id', 'status', 'deleted_at', 'published_at', 'id']));
+        $this->assertTrue(Schema::hasIndex('articles', ['category_id', 'status', 'published_at', 'id']));
     }
 
     public function test_history_batches_resume_across_the_last_page_of_simple_locators(): void

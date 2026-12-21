@@ -95,7 +95,9 @@ python3 -B tests/Browser/test_account_preflight.py
 
 在隔离网络启动 WordPress 和 MySQL，使用一次性应用密码。每次发布后从 WordPress 回读标题、正文、状态和别名，同时核对 Agent 文件、数据库和任务回执。每次重建快照前仅清空本次运行创建的接收端。正式签名复验要求每个账号持续运行至少 300 秒，逐轮检查两项目访问结果、三种客户端的项目列表、个人设置写入和回执。单机多容器的结果只覆盖应用级故障切换。
 
-独立 Windows 运行器的 cli-wsl 工作流在 WSL 内用普通用户安装预览包，复验五类账号的四个入口。签名包仍需使用下节的正式命令核验。
+独立 Windows 运行器的 cli-wsl 工作流在 WSL 内用普通用户安装预览包，复验五类账号的四个入口。手动运行该工作流时指定主分支签名任务、归档摘要、公钥版本和提交，先在 Ubuntu 校验来源和签名，再把相同字节交给 WSL。完整平台验收仍需使用下节命令。
+
+另由 account_cluster.py 启动两个生产入口、共享存储、数据库会话、Redis、两个常驻队列进程和生产 Nginx 模板。仅把访问日志改为记录上游、方法和状态，使用本机回环端口及隔离数据。该阶段不挂载测试路由。
 
 ### 预览复验
 
@@ -103,6 +105,7 @@ python3 -B tests/Browser/test_account_preflight.py
 
 ```bash
 export GEOFLOW_PARITY_CLIENT=skill
+python3 -B tests/Browser/account_cluster.py --image "$IMAGE" --seconds 300 > "$QA_DIR/cluster.jsonl"
 python3 -B tests/Browser/account_replicas.py --image "$IMAGE" --model "$MODEL" --mixed-seconds 300 > "$QA_DIR/replicas.jsonl"
 python3 -B tests/Browser/account_scale.py > "$QA_DIR/scale.json"
 ```

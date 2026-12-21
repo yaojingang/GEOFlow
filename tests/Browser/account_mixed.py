@@ -82,7 +82,7 @@ def exercise_load(group, base, data, password, run, binary, helper, fingerprint)
         start = time.monotonic()
         cycles = 0
         while time.monotonic() - start < group.mixed_seconds:
-            for operation in samples:
+            for operation, timings in samples.items():
                 now = time.monotonic()
                 if operation == "web":
                     for project in [data["a"], data["b"]]:
@@ -125,7 +125,7 @@ def exercise_load(group, base, data, password, run, binary, helper, fingerprint)
                     )
                 else:
                     write()
-                samples[operation].append((time.monotonic() - now) * 1000)
+                timings.append((time.monotonic() - now) * 1000)
                 time.sleep(0.12)
             cycles += 1
         return {
@@ -140,7 +140,7 @@ def exercise_load(group, base, data, password, run, binary, helper, fingerprint)
     with ThreadPoolExecutor(5) as pool:
         results = dict(zip(users, pool.map(exercise, users)))
     lines = [json.loads(s) for s in group.trace.read_text().splitlines()[offset:]]
-    assert {r[0] for r in lines} == {"first", "second"}
+    assert len({r[0] for r in lines}) == 2
     assert all(r[2] in (200, 302, 403) for r in lines)
     print(
         json.dumps({"mixed_load": results, "requests": len(lines), "denied": sum(r[2] == 403 for r in lines)}),

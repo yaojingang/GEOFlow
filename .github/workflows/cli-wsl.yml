@@ -1,6 +1,21 @@
 name: CLI and Skill on WSL
 on:
   workflow_dispatch:
+    inputs:
+      signing_run:
+        description: Protected cli-sign run ID at the current main revision
+        required: true
+        type: string
+      archive_sha256:
+        description: Approved signed archive SHA-256
+        required: true
+        type: string
+      trust_version:
+        required: true
+        type: number
+      trust_commit:
+        required: true
+        type: string
   pull_request:
     paths:
       - '.github/workflows/cli-wsl.yml'
@@ -10,14 +25,71 @@ on:
       - 'tests/Browser/account_*'
 permissions:
   contents: read
+  actions: read
+  attestations: read
 jobs:
+  signed:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Validate protected signature, provenance, candidate and trust
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGN_RUN: ${{ inputs.signing_run }}
+          ARCHIVE: ${{ inputs.archive_sha256 }}
+          TRUST_VERSION: ${{ inputs.trust_version }}
+          TRUST_COMMIT: ${{ inputs.trust_commit }}
+        run: |
+          set -euo pipefail
+          [[ "$SIGN_RUN" =~ ^[1-9][0-9]*$ ]]
+          gh run download "$SIGN_RUN" --name "cli-signed-$SIGN_RUN" --dir "$RUNNER_TEMP/signed"
+          PYTHONPATH=tests/Browser python3 -B - <<'PY'
+          import os
+          from pathlib import Path
+          from types import SimpleNamespace
+          import account_signed as gate
+          root = Path(os.environ["RUNNER_TEMP"])
+          out = root / "verified"
+          out.mkdir()
+          args = SimpleNamespace(signed=root/"signed", sha256=os.environ["ARCHIVE"],
+                                 trust_commit=os.environ["TRUST_COMMIT"], trust_version=int(os.environ["TRUST_VERSION"]))
+          _, digest = gate.stage(args, out, gate.checkout())
+          print("Verified PHAR", digest)
+          PY
+          tar -cf "$RUNNER_TEMP/verified.tar" -C "$RUNNER_TEMP/verified" build trust.json
+          echo "digest=$(sha256sum "$RUNNER_TEMP/verified.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: verified-wsl-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified.tar
+          retention-days: 1
   wsl:
+    needs: signed
+    if: always() && !cancelled() && (github.event_name == 'pull_request' || needs.signed.result == 'success')
     runs-on: windows-2025
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Fetch verified artifact
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.signed.outputs.digest }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name "verified-wsl-$GITHUB_RUN_ATTEMPT" --dir "$RUNNER_TEMP/verified"
+          cp "$RUNNER_TEMP/verified/verified.tar" verified.tar
+          echo "$EXPECTED  verified.tar" | sha256sum -c -
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
@@ -43,12 +115,21 @@ jobs:
           mkdir /home/gfqa/source
           tar -xf source.tar -C /home/gfqa/source
           tar -xf assets.tar -C /home/gfqa/source
+          if [[ "${{ github.event_name }}" == workflow_dispatch ]]; then
+            mkdir /home/gfqa/verified
+            tar -xf verified.tar -C /home/gfqa/verified
+            chown -R gfqa:gfqa /home/gfqa/verified
+          fi
           chown -R gfqa:gfqa /home/gfqa/source
           runuser -u gfqa -- env HOME=/home/gfqa PATH=/usr/bin:/bin bash -euo pipefail <<'RUN'
           cd /home/gfqa/source
           python3 -B -c 'import sys; sys.path.insert(0,"tests/Browser"); import account_signed; print(account_signed.runtime("wsl"))'
           composer install --no-interaction --prefer-dist --no-progress
           composer install --working-dir=packages/geoflow-cli --no-interaction --prefer-dist --no-progress
+          if [[ "${{ github.event_name }}" == workflow_dispatch ]]; then
+            test -f /home/gfqa/verified/build/geoflow.phar
+            export GEOFLOW_TEST_CANDIDATE=/home/gfqa/verified
+          fi
           python3 -B tests/Browser/account_batch_g.py > ../roles.jsonl
           python3 -B - <<'PY'
           import json

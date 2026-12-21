@@ -11,7 +11,7 @@ return new class extends Migration
 
     private const NAME = 'articles_related_publication_idx';
 
-    private const COLUMNS = ['category_id', 'status', 'deleted_at', 'published_at', 'id'];
+    private const COLUMNS = ['category_id', 'status', 'published_at', 'id'];
 
     public function up(): void
     {
@@ -20,7 +20,7 @@ return new class extends Migration
             if ($invalid) {
                 $this->down();
             }
-            DB::statement('CREATE INDEX CONCURRENTLY IF NOT EXISTS '.self::NAME.' ON articles ('.implode(', ', self::COLUMNS).')');
+            DB::statement('CREATE INDEX CONCURRENTLY IF NOT EXISTS '.self::NAME.' ON articles ('.implode(', ', self::COLUMNS).') WHERE deleted_at IS NULL');
 
             return;
         }

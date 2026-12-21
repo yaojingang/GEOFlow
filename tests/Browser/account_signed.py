@@ -169,6 +169,14 @@ def main():
                 check=True,
             )
         compare_replicas(output / "cases", replicas, phar)
+        cluster = output / "cluster.jsonl"
+        with cluster.open("x") as log:
+            subprocess.run(
+                [sys.executable, "-B", HERE / "account_cluster.py", "--image", args.image],
+                env=env,
+                stdout=log,
+                check=True,
+            )
         load = output / "load.jsonl"
         scale = output / "scale.json"
         for path, script, flags in [(load, "account_load.py", ["--postgres"]), (scale, "account_scale.py", [])]:
@@ -190,6 +198,7 @@ def main():
             "matrix_sha256": distribution.digest(matrix),
             "replicas_sha256": distribution.digest(replicas),
             "load_sha256": distribution.digest(load),
+            "cluster_sha256": distribution.digest(cluster),
             "scale_sha256": distribution.digest(scale),
         }
         (output / "signed-acceptance.json").write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n")
