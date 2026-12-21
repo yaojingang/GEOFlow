@@ -8,6 +8,39 @@ use Symfony\Component\Process\Process;
 
 class DockerStoragePermissionsConfigurationTest extends TestCase
 {
+    public function test_production_boot_replaces_truncated_local_caches_before_artisan(): void
+    {
+        $script = file_get_contents(dirname(__DIR__, 2).'/docker/entrypoint.prod.sh');
+        $this->assertIsString($script);
+        $start = strpos($script, 'if [ "${AUTO_OPTIMIZE:-true}"');
+        $end = strpos($script, 'php artisan');
+        $this->assertNotFalse($start);
+        $this->assertNotFalse($end);
+        $this->assertLessThan($end, $start);
+        $cleanup = substr($script, $start, strpos($script, "\nfi", $start) + 3 - $start);
+        $scenario = <<<'SH'
+set -eu
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+mkdir -p bootstrap/cache
+touch bootstrap/cache/config.php bootstrap/cache/events.php bootstrap/cache/routes-v7.php
+echo keep > bootstrap/cache/packages.php
+AUTO_OPTIMIZE=false
+CLEANUP
+test -f bootstrap/cache/config.php
+AUTO_OPTIMIZE=true
+CLEANUP
+test ! -e bootstrap/cache/config.php
+test ! -e bootstrap/cache/events.php
+test ! -e bootstrap/cache/routes-v7.php
+test "$(cat bootstrap/cache/packages.php)" = keep
+SH;
+        $process = new Process(['sh', '-c', str_replace('CLEANUP', $cleanup, $scenario)]);
+        $process->run();
+        $this->assertTrue($process->isSuccessful(), $process->getErrorOutput());
+    }
+
     public function test_entrypoints_batch_storage_permission_changes(): void
     {
         $root = dirname(__DIR__, 2);

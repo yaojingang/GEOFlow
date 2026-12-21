@@ -12,6 +12,11 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
+# 异常断电可能留下截断的本地缓存。首次启动 Artisan 前移除将由 optimize 重建的文件。
+if [ "${AUTO_OPTIMIZE:-true}" = "true" ]; then
+  rm -f bootstrap/cache/config.php bootstrap/cache/events.php bootstrap/cache/routes-v7.php
+fi
+
 # Docker 环境变量优先级高于 .env。空值或无效 APP_KEY 会覆盖 .env 中的有效密钥，
 # 因此生产入口也需要先移除无效环境变量，再按需生成密钥。
 if [ -z "${APP_KEY:-}" ] || ! printf '%s' "${APP_KEY:-}" | grep -q '^base64:'; then

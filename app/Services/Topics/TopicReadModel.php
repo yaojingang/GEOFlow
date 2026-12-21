@@ -3,25 +3,54 @@
 namespace App\Services\Topics;
 
 use App\Models\Topic;
+use App\Support\Site\SiteSettingsBag;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
+use WeakReference;
 
 final class TopicReadModel
 {
     private array $requestViews = [];
 
+    private ?WeakReference $request = null;
+
+    private int $settingsRevision = -1;
+
+    private array $navigation = [];
+
     public function reset(): void
     {
         $this->requestViews = [];
+        $this->navigation = [];
     }
 
     public function __construct(private readonly TopicService $topics, private readonly TopicSiteSettings $settings) {}
 
+    private function enterRequest(): void
+    {
+        $request = request();
+        $revision = SiteSettingsBag::localRevision();
+        if ($this->request?->get() !== $request || $this->settingsRevision !== $revision) {
+            $this->reset();
+            $this->request = WeakReference::create($request);
+            $this->settingsRevision = $revision;
+        }
+    }
+
+    public function showNavigation(string $siteKey): bool
+    {
+        $this->enterRequest();
+
+        return $this->navigation[$siteKey] ??= $this->settings->get($siteKey)['navigation_enabled']
+            && $this->all($siteKey, [], 1)->isNotEmpty();
+    }
+
     /** @return Collection<int,array<string,mixed>> */
     public function all(string $siteKey, array $filters = [], ?int $limit = null): Collection
     {
-        $cacheKey = json_encode([spl_object_id(request()), $siteKey, $filters, $limit], JSON_THROW_ON_ERROR);
+        $this->enterRequest();
+        $cacheKey = json_encode([$siteKey, $filters, $limit], JSON_THROW_ON_ERROR);
         if (isset($this->requestViews[$cacheKey])) {
             return $this->requestViews[$cacheKey];
         }
