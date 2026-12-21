@@ -2,6 +2,8 @@
 
 namespace App\Console\GeoFlowCli;
 
+use App\Support\Api\ManagementOperationRegistry;
+
 final class ConfigLoginHandler
 {
     public function __construct(private readonly CommandRuntime $runtime) {}
@@ -137,6 +139,17 @@ final class ConfigLoginHandler
                 }
 
                 $loginBody = ['username' => $username, 'password' => $password];
+                $account = isset($this->runtime->context->options['permission-set']);
+                if ($account) {
+                    $set = $this->runtime->requiredOption('permission-set');
+                    if (! isset($this->runtime->context->options['profile']) && ! isset($this->runtime->context->options['config'])) {
+                        throw new CliException('账号模式需要显式指定 --profile 或 --config');
+                    }
+                    if (! in_array($set, ['account', 'tasks', 'read'], true) || isset($this->runtime->context->options['scopes']) || isset($this->runtime->context->options['password'])) {
+                        throw new CliException('账号模式请选择 account、tasks 或 read，使用安全密码输入且不混用 --scopes');
+                    }
+                    $loginBody['permission_set'] = $set;
+                }
                 if (isset($this->runtime->context->options['scopes'])) {
                     $loginBody['requested_scopes'] = array_values(array_unique(array_map('trim', explode(',', $this->runtime->requiredOption('scopes')))));
                 }
@@ -144,13 +157,16 @@ final class ConfigLoginHandler
                     $config['base_url'],
                     null,
                     $config['timeout'],
-                )->send('auth.login', body: $loginBody);
+                )->send($account ? 'account.login' : 'auth.login', body: $loginBody);
                 $returnedToken = $apiResult->payload['data']['token'] ?? null;
                 $token = is_string($returnedToken) ? trim($returnedToken) : '';
                 if ($token === '' || preg_match('/[\x00-\x1F\x7F]/', $token) === 1) {
                     throw new CliException('登录成功，但服务端没有返回 token');
                 }
                 try {
+                    if ($account && (($apiResult->payload['data']['account_contract'] ?? null) !== ManagementOperationRegistry::ACCOUNT_CONTRACT || ($apiResult->payload['data']['scopes'] ?? []) !== [$set])) {
+                        throw new CliException('账号契约或授权包不匹配');
+                    }
                     if (isset($loginBody['requested_scopes'])) {
                         $requested = $loginBody['requested_scopes'];
                         $granted = $apiResult->payload['data']['scopes'] ?? [];
@@ -167,7 +183,7 @@ final class ConfigLoginHandler
                     $adminId = $apiResult->payload['data']['admin']['id'] ?? null;
                     if (($instanceId !== null && (! is_string($instanceId) || trim($instanceId) === '' || strlen($instanceId) > 128))
                         || ($adminId !== null && ((! is_int($adminId) && ! is_string($adminId)) || filter_var($adminId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false))
-                        || (isset($loginBody['requested_scopes']) && ($instanceId === null || $adminId === null))) {
+                        || (($account || isset($loginBody['requested_scopes'])) && ($instanceId === null || $adminId === null))) {
                         throw new CliException('服务端没有返回有效的实例和账号身份，未保存登录');
                     }
                     $warnings = $this->runtime->configuration->saveLocked($lockedPath, [
@@ -185,9 +201,9 @@ final class ConfigLoginHandler
                             $cleanup = $this->runtime->client($config['base_url'], $token, $config['timeout'], ApiClient::recoveryEpoch($apiResult->payload['data'] ?? []));
                         } catch (CliException) {
                             $cleanup = $this->runtime->client($config['base_url'], $token, $config['timeout']);
-                            $cleanup->send('auth.session');
+                            $cleanup->send($account ? 'account.session' : 'auth.session');
                         }
-                        $revoked = ($cleanup->send('auth.logout')->payload['data']['revoked'] ?? false) === true;
+                        $revoked = ($cleanup->send($account ? 'account.logout' : 'auth.logout')->payload['data']['revoked'] ?? false) === true;
                     } catch (\Throwable) {
                         $revoked = false;
                     }

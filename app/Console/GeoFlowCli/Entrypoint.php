@@ -50,7 +50,7 @@ class Entrypoint
         );
         $hint = match ($exception->httpStatus) {
             401 => '认证失败，请检查 token 或重新运行 geoflow login。',
-            403 => '当前 token 缺少所需 API scope。',
+            403 => '访问被拒绝，请核对账号、项目、资源和授权范围。',
             423 => '目标资源已锁定，请稍后重试或检查资源状态。',
             429 => self::rateLimitHint($exception->payload),
             default => null,

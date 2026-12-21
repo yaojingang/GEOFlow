@@ -9,6 +9,7 @@ use App\Jobs\ProcessGeoFlowTaskJob;
 use App\Models\Article;
 use App\Models\Task;
 use App\Models\TaskRun;
+use App\Services\Api\AccountTaskOperations;
 use App\Services\SystemUpdater\RecoveryState;
 use App\Services\Topics\TopicTaskService;
 use App\Support\GeoFlow\AiExecutionErrorSanitizer;
@@ -35,7 +36,7 @@ class JobQueueService
 {
     private const ALLOWED_JOB_TYPES = ['generate_article', 'generate_topic', 'city_subsite_sync'];
 
-    private const ALLOWED_PAYLOAD_SOURCES = ['api_enqueue', 'api_manual_start', 'follow_up_generation'];
+    private const ALLOWED_PAYLOAD_SOURCES = ['account_enqueue', 'api_enqueue', 'api_manual_start', 'follow_up_generation'];
 
     public function __construct(
         private readonly AiExecutionContextFactory $aiExecutionContextFactory,
@@ -197,15 +198,15 @@ class JobQueueService
         ?string $claimLeaseToken = null,
     ): ?array {
         $claimedJob = DB::transaction(function () use ($jobId, $workerId, $claimLeaseToken): ?array {
-            $taskId = (int) (TaskRun::query()
-                ->whereKey($jobId)
-                ->where('status', 'pending')
-                ->value('task_id') ?? 0);
+            $candidate = TaskRun::query()->whereKey($jobId)->where('status', 'pending')->first(['id', 'task_id', 'meta']);
+            $taskId = (int) $candidate?->task_id;
             if ($taskId <= 0) {
                 return null;
             }
 
-            // 所有 Worker 写事务固定按 Task -> TaskRun -> Article 获取行锁。
+            // 试点采用和提交相同的账号、成员、渠道锁顺序，再按 Task -> TaskRun -> Article 获取行锁。
+            $accountRequest = ($this->normalizeMeta($candidate->meta)['payload']['source'] ?? null) === 'account_enqueue';
+            $authorized = $accountRequest && app(AccountTaskOperations::class)->canClaim($candidate);
             $task = $this->lockTaskForClaim($taskId);
             $run = $this->lockRunForClaim($jobId, $taskId);
 
@@ -228,6 +229,11 @@ class JobQueueService
             }
 
             $meta = $this->normalizeMeta($run->meta);
+            if (($meta['payload']['source'] ?? null) === 'account_enqueue' && ! $authorized) {
+                $run->update(['status' => 'cancelled', 'finished_at' => now(), 'execution_lease_token' => null, 'error_message' => '任务授权或配置已变化，已取消执行']);
+
+                return null;
+            }
             $availableAt = (string) ($meta['available_at'] ?? '');
             // 尚未到可执行时间，直接跳过（由队列 delay 机制在后续触发）。
             if ($availableAt !== '' && Carbon::parse($availableAt)->greaterThan(now())) {

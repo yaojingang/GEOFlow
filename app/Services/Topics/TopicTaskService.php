@@ -5,6 +5,7 @@ namespace App\Services\Topics;
 use App\Data\Ai\AiExecutionContext;
 use App\Models\Admin;
 use App\Models\AiModel;
+use App\Models\Project;
 use App\Models\Task;
 use App\Models\TaskRun;
 use App\Models\Title;
@@ -28,7 +29,7 @@ final class TopicTaskService
     public function __construct(private readonly TopicService $topics, private readonly TopicGenerationService $generation, private readonly AiExecutionContextFactory $identities, private readonly AiExecutionAccessGuard $access, private readonly TaskActivationGuard $activation, private readonly AdminAiModelAccessResolver $models, private readonly JobQueueService $queue) {}
 
     /** @param array<string,mixed> $data */
-    public function save(array $data, Admin $actor, ?Task $existing = null): Task
+    public function validateSave(array $data, Admin $actor, ?Task $existing = null): array
     {
         if (is_array($data['topic_settings']['matching_rules'] ?? null)) {
             $data['topic_settings']['matching_rules'] = app(TopicMatchingRules::class)->parse($data['topic_settings']['matching_rules']);
@@ -99,7 +100,18 @@ final class TopicTaskService
             abort(403);
         }
 
-        return DB::transaction(function () use ($input, $existing, $actor): Task {
+        if ($existing && (int) $existing->model_access_admin_id !== $actor->id && ! $actor->isSuperAdmin()) {
+            abort(403);
+        }
+
+        return $input;
+    }
+
+    public function save(array $data, Admin $actor, ?Task $existing = null, ?int $projectId = null): Task
+    {
+        $input = $this->validateSave($data, $actor, $existing);
+
+        return DB::transaction(function () use ($input, $existing, $actor, $projectId): Task {
             $task = $existing ? Task::query()->lockForUpdate()->findOrFail($existing->id) : new Task;
             if ($existing) {
                 if ($task->content_type !== 'topic') {
@@ -116,10 +128,16 @@ final class TopicTaskService
                 }
             }
             $settings = array_replace(['after' => 'auto_publish', 'template_key' => 'default', 'target_count' => 8, 'rules' => ''], $input['topic_settings'] ?? []);
+            $settings['rules'] ??= '';
             $task->fill(['name' => $input['name'], 'content_type' => 'topic', 'target_site_key' => $input['target_site_key'], 'title_library_id' => $input['title_library_id'] ?? null, 'ai_model_id' => $input['ai_model_id'] ?? null, 'topic_limit' => $input['topic_limit'], 'topic_settings' => $settings, 'publish_interval' => $input['publish_interval'], 'publish_scope' => 'local_only', 'model_selection_mode' => 'fixed', 'ai_quality_enabled' => false, 'need_review' => $settings['after'] === 'review_then_publish', 'is_loop' => false, 'article_limit' => 1, 'draft_limit' => 1, 'topic_config_version' => $existing ? (int) $task->topic_config_version + 1 : 1]);
             if (! $existing) {
                 $task->fill(['status' => 'paused', 'schedule_enabled' => 0]);
                 $task->forceFill($this->identities->identityForTaskCreation((int) $actor->id) ?? []);
+            }
+            if (! $existing && $projectId !== null) {
+                $project = Project::query()->findOrFail($projectId);
+                abort_unless(app(ProjectContextResolver::class)->canAccessProject($actor, $project) && in_array($input['target_site_key'], $project->siteKeys(), true), 403);
+                $task->project_id = $projectId;
             }
             $task->save();
             if ($existing) {
@@ -145,24 +163,29 @@ final class TopicTaskService
         });
     }
 
+    public function assertStartable(Task $fresh, Admin $actor): void
+    {
+        if ((int) $fresh->model_access_admin_id !== $actor->id && ! $actor->isSuperAdmin()) {
+            abort(403);
+        }
+        if ($fresh->target_site_key !== 'primary' && ! $actor->isSuperAdmin()) {
+            abort(403);
+        }
+        $this->topics->assertValidSite($fresh->target_site_key);
+        $this->topics->assertPublishingEnabled($fresh->target_site_key);
+        try {
+            app(TopicFreshnessService::class)->assertConfiguration($fresh->topic_settings['freshness'] ?? []);
+        } catch (ValidationException $failure) {
+            throw ValidationException::withMessages(collect($failure->errors())->mapWithKeys(fn ($messages, $key) => ['topic_settings.'.$key => $messages])->all());
+        }
+        $this->activation->assertCanActivate($fresh, $actor);
+    }
+
     public function start(Task $task, Admin $actor, bool $enqueue = true): Task
     {
         return DB::transaction(function () use ($task, $actor, $enqueue): Task {
             $fresh = Task::query()->lockForUpdate()->findOrFail($task->id);
-            if ((int) $fresh->model_access_admin_id !== $actor->id && ! $actor->isSuperAdmin()) {
-                abort(403);
-            }
-            if ($fresh->target_site_key !== 'primary' && ! $actor->isSuperAdmin()) {
-                abort(403);
-            }
-            $this->topics->assertValidSite($fresh->target_site_key);
-            $this->topics->assertPublishingEnabled($fresh->target_site_key);
-            try {
-                app(TopicFreshnessService::class)->assertConfiguration($fresh->topic_settings['freshness'] ?? []);
-            } catch (ValidationException $failure) {
-                throw ValidationException::withMessages(collect($failure->errors())->mapWithKeys(fn ($messages, $key) => ['topic_settings.'.$key => $messages])->all());
-            }
-            $this->activation->assertCanActivate($fresh, $actor);
+            $this->assertStartable($fresh, $actor);
             $fresh->update(['status' => 'active', 'schedule_enabled' => 1, 'next_run_at' => now(), 'next_publish_at' => $fresh->next_publish_at ?? now()]);
             if ($enqueue) {
                 $this->queue->enqueueTaskJob((int) $fresh->id, 'generate_topic');

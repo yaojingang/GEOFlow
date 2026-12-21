@@ -6,6 +6,53 @@ final class ManagementOperationRegistry
 {
     public const PROTOCOL_VERSION = '1.0';
 
+    public static function knowledgeDocument(string $action): bool
+    {
+        return str_starts_with($action, 'content.knowledge-bases.') || str_starts_with($action, 'content.enterprise-knowledge.');
+    }
+
+    public const MULTIPLE_UPLOADS = ['content.image-libraries.items.upload', 'content.enterprise-knowledge.create', 'content.knowledge-bases.create', 'content.knowledge-bases.files.upload'];
+
+    public const CREDENTIALS = [
+        'content.admins.create' => ['password', 'confirm_password'],
+        'content.admins.update' => ['password', 'confirm_password'],
+        'content.security-settings.password.update' => ['current_password', 'new_password', 'confirm_password'],
+        'content.tokens.create' => ['current_password'],
+        'content.updater.operations.create' => ['password', 'authorization_code'],
+    ];
+
+    public const SITE_DOWNLOADS = [
+        'content.updater.bootstrap.download',
+        'content.site.permalinks.migration-map', 'content.theme-packages.exports.download', 'content.theme-replications.package.download',
+        'content.themes.installed.preview-frame', 'content.themes.builtin.preview-frame', 'content.theme-replications.preview',
+    ];
+
+    public const PRIVATE_FILES = ['content.channels.package.download', 'content.link-pool.imports.errors'];
+
+    public const PRIVATE_OUTPUT = ['content.tokens.create', ...self::PRIVATE_FILES, 'content.workspace.protected-actions.execute', 'content.channels.create', 'content.channels.secret.rotate', 'content.channels.secret.reveal'];
+
+    public const UPLOADS = ['content.theme-packages.imports.create', 'content.link-pool.imports.errors', 'content.link-pool.imports.create', 'content.link-pool.imports.preflight', ...self::MULTIPLE_UPLOADS, 'content.articles.editor.images.upload', 'content.topic-batches.preview', 'content.enterprise-knowledge.images.upload', 'content.knowledge-media.create', 'content.knowledge-media.replace', 'content.workspace.attachments.upload'];
+
+    public const ACCOUNT_CONTRACT = 'account-g-1';
+
+    /** Isolated from the v1 token capability catalogue. */
+    public static function account(): array
+    {
+        $operations = [];
+        foreach ([
+            'action' => ['POST', 'actions'], 'login' => ['POST', 'sessions'], 'session' => ['GET', 'session'], 'logout' => ['POST', 'logout'],
+            'regions' => ['GET', 'regions'], 'projects' => ['GET', 'projects'], 'tasks' => ['GET', 'tasks'], 'show' => ['GET', 'tasks/{taskId}'],
+            'review' => ['POST', 'tasks/{taskId}/access-review'], 'preview' => ['POST', 'tasks/{taskId}/preview'],
+            'update' => ['POST', 'tasks/{taskId}/update'], 'enqueue' => ['POST', 'tasks/{taskId}/enqueue'],
+            'receipt' => ['GET', 'receipts/{requestId}'],
+        ] as $key => [$method,$path]) {
+            $name = 'account.'.$key;
+            $operations[$name] = ['name' => $name, 'method' => $method, 'path' => 'management/account/'.$path, 'auth' => $key !== 'login', 'idempotent' => false];
+        }
+
+        return $operations;
+    }
+
     /** @return array<string, array<string, mixed>> */
     public static function all(): array
     {

@@ -29,13 +29,15 @@ final class ProjectContextResolver
     /**
      * @return Collection<int, Project>
      */
-    public function visibleProjects(Admin $admin, bool $includeArchived = false): Collection
+    public function visibleProjects(Admin $admin, bool $includeArchived = false, bool $initialize = true): Collection
     {
         if (! $this->tablesReady()) {
             return collect();
         }
 
-        $this->projectService->ensureDefaultProject();
+        if ($initialize) {
+            $this->projectService->ensureDefaultProject();
+        }
 
         $query = Project::query()
             ->with(['siteBindings.channel', 'siteBindings.hostedSiteProfile'])
@@ -107,13 +109,13 @@ final class ProjectContextResolver
      * Resolve the active ProjectScope for the current request, strictly enforcing authorization.
      * A tampered `?project_id=` outside the actor's visible projects always aborts with 403.
      */
-    public function resolveScope(Admin $admin, Request $request, bool $rememberInSession = true): ProjectScope
+    public function resolveScope(Admin $admin, Request $request, bool $rememberInSession = true, bool $initialize = true): ProjectScope
     {
         if (! $this->tablesReady()) {
             return ProjectScope::unrestrictedAll(collect());
         }
 
-        $visibleProjects = $this->visibleProjects($admin, true);
+        $visibleProjects = $this->visibleProjects($admin, true, $initialize);
         $canSelectAllOption = ! $admin->usesAssignedProjectScope();
 
         $rawQueryProject = $request->query('project_id');
@@ -222,9 +224,9 @@ final class ProjectContextResolver
      * Resolve the project scope strictly permitted for CSV lead exports.
      * For multi-project assigned users, excludes projects where `can_export_leads = false`.
      */
-    public function resolveExportableLeadsScope(Admin $admin, Request $request): ProjectScope
+    public function resolveExportableLeadsScope(Admin $admin, Request $request, bool $initialize = true): ProjectScope
     {
-        $scope = $this->resolveScope($admin, $request);
+        $scope = $this->resolveScope($admin, $request, $initialize, $initialize);
         if (! $admin->usesAssignedProjectScope()) {
             return $scope;
         }

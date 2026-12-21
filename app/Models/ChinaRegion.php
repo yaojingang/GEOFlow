@@ -108,4 +108,20 @@ class ChinaRegion extends Model
             default => '区域',
         };
     }
+
+    public function scopeMatchingSubsites(Builder $query, string $search): Builder
+    {
+        $like = '%'.mb_strtolower($search, 'UTF-8').'%';
+
+        return $query
+            ->selectableSubsiteNodes()
+            ->where(function ($q) use ($like): void {
+                $q->whereRaw('LOWER(name) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(short_name) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(pinyin) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(pinyin_short) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(default_slug) LIKE ?', [$like])
+                    ->orWhere('adcode', 'like', $like);
+            });
+    }
 }

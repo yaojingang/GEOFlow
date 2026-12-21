@@ -1,0 +1,786 @@
+{
+  "title": "GEOFlow E 批账号操作验收",
+  "date": "2026-12-21",
+  "verdict": "两套隔离数据库各完成 290 组角色与动作对照，105 组获准执行，185 组按预期被拒。另有 45 组边界检查和回读。两套结果一致，适用范围见 limitations。",
+  "verified_against": "A、B、C、D 批本地交付基线和当前 E 批文件。验证时按上一批验收文件摘要还原，未包含其他并行改动。",
+  "base_commit": "d5b1bccd1090d5677bdb5bb46e4de0b97f983695",
+  "core_version": "3.3.0",
+  "cli_version": "0.4.0-preview.2",
+  "skill_version": "1.2.0-preview.2",
+  "account_contract": "account-e-1",
+  "enabled_by_default": false,
+  "opt_in": "兼容的 Core、CLI 和 Skill 需配套更新。仍由 GEOFLOW_ACCOUNT_PILOT_ADMIN_IDS 按账号开放，使用 account 权限包重新登录。未部署、发布或替换用户已安装的工具。",
+  "plan": "docs/plans/2026-12-21-geoflow-admin-parity-coverage.json",
+  "plan_sha256": "a4b61153dfe257028cb440d789cb0e26001bf92076e46e17319cbd4dbfd52956",
+  "scope": {
+    "routes": 57,
+    "proposed_actions": 58,
+    "reads": 25,
+    "writes": 33,
+    "actions_by_cli_group": {
+      "site": 16,
+      "workspace": 1,
+      "security": 4,
+      "theme-packages": 7,
+      "themes": 4,
+      "theme-replications": 12,
+      "analytics": 5,
+      "visibility": 8,
+      "dashboard": 1
+    },
+    "actions_by_route_group": {
+      "site-settings": 44,
+      "analytics": 13,
+      "dashboard": 1
+    },
+    "role_action_pairs_per_engine": 290,
+    "additional_scenarios_per_engine": 45
+  },
+  "method": [
+    "同一账号分别登录后台 Web、账号 API 和临时目录中的签名 CLI。Skill 通过已安装的 CLI 调用，三条路径各自从同一数据库快照开始。Web 使用真实 HTTP 登录、CSRF、路由、中间件与控制器。",
+    "逐项核对账号目录、路由名、HTTP 方法、处理器和中间件。写操作分别预演和提交，以 Skill 提交后通过收据回读，比较站点设置、敏感词、URL 变更、可见度主题与采样及竞品、主题复刻和队列这 8 张表的选定字段。拒绝写入前后比较相同快照。首页模块自动生成的 ID 不纳入比较。",
+    "测试通过临时 View composer 获取同一次 Web 请求实际传入看板与各统计视图的核心指标，同 API 和 Skill 经签名 CLI 返回的对应字段逐值对照。核对项目集合、当前范围、两项目独有文章、52 条主站线索、一次访问和一条分发记录。另查 project_id=all。",
+    "迁移表逐字节比较。主题包和复刻审查包核对 ZIP 完整性、文件清单，预览 HTML 对照标题或有效内容。核对导入、文件审查、安装、绑定和切回内置主题，复刻生成与迭代至第二版、复制与重试、打包、归档、清除草稿。对同一版本重复生成审查包，验证条目时间戳与归档 SHA-256 一致。复刻工作进程按 theme_id 选中原始任务，另断言副本处于重试队列。",
+    "补充测试覆盖预演后配置被修改、跨账号访问导入收据、跨用途请求号、只读权限包、固定操作参数和预览路径。检查回执不含上传句柄、返回主题字段不含本机存储路径。",
+    "actions 省略 content. 前缀。ok 表示该角色的样例通过。denied 表示后台与 API 拒绝，Skill 按目录停止。additional 单列跨项目查询、已安装主题启用与恢复、广告回读、URL 变更详情和 AI 采样等。403 表示对具体目标的访问被拒。"
+  ],
+  "scope_notes": [
+    "两类普通管理员可修改站点基础设置并切换内置主题。统计代码可见，只有超级管理员可改。导入主题启用、主题库归档恢复、主题复刻、链接迁移、敏感词变更、工作台运行开关、AI 可见度写操作及分发统计受超级管理员权限控制。",
+    "客户具有五项统计读取权限。员工另有看板权限。后台的会话选择不会自动传入 CLI，比较时显式选定相同项目、时间和筛选条件。指定项目用户请求 all 仍仅限授权项目。",
+    "主题包导入与导出仅以本账号请求号继续操作，服务端复核实例、权限、范围与有效期。复刻打包生成审查包，安装和实际切换主题分别授权。"
+  ],
+  "limitations": [
+    "运行在隔离测试实例，未部署到生产。Web 路径使用真实 HTTP 表单或 JSON 请求，没有执行浏览器点击和视觉回归。按列举的输入、选定字段和指标验收，不覆盖全部参数、所有时间戳、所有并发情况或所有文件字节。",
+    "外部搜索和参考站使用本地响应，域名解析使用测试替身。未验证生产域名、第三方模型、实际费用或生产队列。显式执行 URL 检查与主题生成、迭代，重试注入失败状态；采集、竞品检测和重试核对请求与队列记录。权限矩阵使用隔离的限流缓存。",
+    "预演校验权限、目标、范围与版本，业务表单仍由提交阶段的后台控制器校验。"
+  ],
+  "summary": {
+    "pilot_super_admin": {
+      "role": "超级管理员",
+      "ok": 58,
+      "denied": 0,
+      "additional": 14
+    },
+    "pilot_owner": {
+      "role": "全项目管理员",
+      "ok": 18,
+      "denied": 40,
+      "additional": 9
+    },
+    "pilot_member": {
+      "role": "指定项目管理员",
+      "ok": 18,
+      "denied": 40,
+      "additional": 9
+    },
+    "pilot_staff": {
+      "role": "员工",
+      "ok": 6,
+      "denied": 52,
+      "additional": 7
+    },
+    "pilot_client": {
+      "role": "客户",
+      "ok": 5,
+      "denied": 53,
+      "additional": 6
+    }
+  },
+  "outcomes_by_role": {
+    "pilot_client": {
+      "actions": {
+        "analytics.content": "ok",
+        "analytics.distribution": "denied",
+        "analytics.leads": "ok",
+        "analytics.overview": "ok",
+        "analytics.traffic": "ok",
+        "dashboard.list": "denied",
+        "security.sensitive-words.create": "denied",
+        "security.sensitive-words.delete": "denied",
+        "security.sensitive-words.list": "denied",
+        "security.sensitive-words.update": "denied",
+        "site.ads.update": "denied",
+        "site.friend-links.show": "denied",
+        "site.friend-links.update": "denied",
+        "site.homepage.import": "denied",
+        "site.homepage.preset.apply": "denied",
+        "site.homepage.show": "denied",
+        "site.homepage.update": "denied",
+        "site.permalinks.activate": "denied",
+        "site.permalinks.migration-map": "denied",
+        "site.permalinks.preview": "denied",
+        "site.settings.show": "denied",
+        "site.settings.update": "denied",
+        "site.text-ads.update": "denied",
+        "site.theme.bind": "denied",
+        "site.themes.archive": "denied",
+        "site.themes.restore": "denied",
+        "theme-packages.exports.create": "denied",
+        "theme-packages.exports.download": "denied",
+        "theme-packages.imports.create": "denied",
+        "theme-packages.imports.create-schema": "denied",
+        "theme-packages.imports.file": "denied",
+        "theme-packages.imports.inspect": "denied",
+        "theme-packages.imports.install": "denied",
+        "theme-replications.archive": "denied",
+        "theme-replications.copy": "denied",
+        "theme-replications.create": "denied",
+        "theme-replications.create-schema": "denied",
+        "theme-replications.drafts.delete": "denied",
+        "theme-replications.iterate": "denied",
+        "theme-replications.package.build": "denied",
+        "theme-replications.package.download": "denied",
+        "theme-replications.preview": "denied",
+        "theme-replications.retry": "denied",
+        "theme-replications.show": "denied",
+        "theme-replications.status": "denied",
+        "themes.builtin.preview": "denied",
+        "themes.builtin.preview-frame": "denied",
+        "themes.installed.preview": "denied",
+        "themes.installed.preview-frame": "denied",
+        "visibility.collect": "denied",
+        "visibility.competitors.create": "denied",
+        "visibility.competitors.delete": "denied",
+        "visibility.competitors.detect": "denied",
+        "visibility.overview": "ok",
+        "visibility.search": "denied",
+        "visibility.terms.assign-topic": "denied",
+        "visibility.terms.refresh": "denied",
+        "workspace.runtime.update": "denied"
+      },
+      "additional": {
+        "analytics.content-all": "ok",
+        "analytics.content-beta": "403",
+        "analytics.leads-beta": "403",
+        "analytics.overview-beta": "403",
+        "analytics.traffic-beta": "403",
+        "visibility.overview-beta": "403"
+      }
+    },
+    "pilot_member": {
+      "actions": {
+        "analytics.content": "ok",
+        "analytics.distribution": "denied",
+        "analytics.leads": "ok",
+        "analytics.overview": "ok",
+        "analytics.traffic": "ok",
+        "dashboard.list": "ok",
+        "security.sensitive-words.create": "denied",
+        "security.sensitive-words.delete": "denied",
+        "security.sensitive-words.list": "ok",
+        "security.sensitive-words.update": "denied",
+        "site.ads.update": "ok",
+        "site.friend-links.show": "ok",
+        "site.friend-links.update": "ok",
+        "site.homepage.import": "ok",
+        "site.homepage.preset.apply": "ok",
+        "site.homepage.show": "ok",
+        "site.homepage.update": "ok",
+        "site.permalinks.activate": "denied",
+        "site.permalinks.migration-map": "denied",
+        "site.permalinks.preview": "denied",
+        "site.settings.show": "ok",
+        "site.settings.update": "ok",
+        "site.text-ads.update": "ok",
+        "site.theme.bind": "ok",
+        "site.themes.archive": "denied",
+        "site.themes.restore": "denied",
+        "theme-packages.exports.create": "denied",
+        "theme-packages.exports.download": "denied",
+        "theme-packages.imports.create": "denied",
+        "theme-packages.imports.create-schema": "denied",
+        "theme-packages.imports.file": "denied",
+        "theme-packages.imports.inspect": "denied",
+        "theme-packages.imports.install": "denied",
+        "theme-replications.archive": "denied",
+        "theme-replications.copy": "denied",
+        "theme-replications.create": "denied",
+        "theme-replications.create-schema": "denied",
+        "theme-replications.drafts.delete": "denied",
+        "theme-replications.iterate": "denied",
+        "theme-replications.package.build": "denied",
+        "theme-replications.package.download": "denied",
+        "theme-replications.preview": "denied",
+        "theme-replications.retry": "denied",
+        "theme-replications.show": "denied",
+        "theme-replications.status": "denied",
+        "themes.builtin.preview": "denied",
+        "themes.builtin.preview-frame": "denied",
+        "themes.installed.preview": "denied",
+        "themes.installed.preview-frame": "denied",
+        "visibility.collect": "denied",
+        "visibility.competitors.create": "denied",
+        "visibility.competitors.delete": "denied",
+        "visibility.competitors.detect": "denied",
+        "visibility.overview": "ok",
+        "visibility.search": "denied",
+        "visibility.terms.assign-topic": "denied",
+        "visibility.terms.refresh": "denied",
+        "workspace.runtime.update": "denied"
+      },
+      "additional": {
+        "analytics.content-all": "ok",
+        "analytics.content-beta": "403",
+        "analytics.leads-beta": "403",
+        "analytics.overview-beta": "403",
+        "analytics.traffic-beta": "403",
+        "check-ads": "ok",
+        "dashboard.list-beta": "403",
+        "installed-bind": "403",
+        "visibility.overview-beta": "403"
+      }
+    },
+    "pilot_owner": {
+      "actions": {
+        "analytics.content": "ok",
+        "analytics.distribution": "denied",
+        "analytics.leads": "ok",
+        "analytics.overview": "ok",
+        "analytics.traffic": "ok",
+        "dashboard.list": "ok",
+        "security.sensitive-words.create": "denied",
+        "security.sensitive-words.delete": "denied",
+        "security.sensitive-words.list": "ok",
+        "security.sensitive-words.update": "denied",
+        "site.ads.update": "ok",
+        "site.friend-links.show": "ok",
+        "site.friend-links.update": "ok",
+        "site.homepage.import": "ok",
+        "site.homepage.preset.apply": "ok",
+        "site.homepage.show": "ok",
+        "site.homepage.update": "ok",
+        "site.permalinks.activate": "denied",
+        "site.permalinks.migration-map": "denied",
+        "site.permalinks.preview": "denied",
+        "site.settings.show": "ok",
+        "site.settings.update": "ok",
+        "site.text-ads.update": "ok",
+        "site.theme.bind": "ok",
+        "site.themes.archive": "denied",
+        "site.themes.restore": "denied",
+        "theme-packages.exports.create": "denied",
+        "theme-packages.exports.download": "denied",
+        "theme-packages.imports.create": "denied",
+        "theme-packages.imports.create-schema": "denied",
+        "theme-packages.imports.file": "denied",
+        "theme-packages.imports.inspect": "denied",
+        "theme-packages.imports.install": "denied",
+        "theme-replications.archive": "denied",
+        "theme-replications.copy": "denied",
+        "theme-replications.create": "denied",
+        "theme-replications.create-schema": "denied",
+        "theme-replications.drafts.delete": "denied",
+        "theme-replications.iterate": "denied",
+        "theme-replications.package.build": "denied",
+        "theme-replications.package.download": "denied",
+        "theme-replications.preview": "denied",
+        "theme-replications.retry": "denied",
+        "theme-replications.show": "denied",
+        "theme-replications.status": "denied",
+        "themes.builtin.preview": "denied",
+        "themes.builtin.preview-frame": "denied",
+        "themes.installed.preview": "denied",
+        "themes.installed.preview-frame": "denied",
+        "visibility.collect": "denied",
+        "visibility.competitors.create": "denied",
+        "visibility.competitors.delete": "denied",
+        "visibility.competitors.detect": "denied",
+        "visibility.overview": "ok",
+        "visibility.search": "denied",
+        "visibility.terms.assign-topic": "denied",
+        "visibility.terms.refresh": "denied",
+        "workspace.runtime.update": "denied"
+      },
+      "additional": {
+        "analytics.content-all": "ok",
+        "analytics.content-beta": "ok",
+        "analytics.leads-beta": "ok",
+        "analytics.overview-beta": "ok",
+        "analytics.traffic-beta": "ok",
+        "check-ads": "ok",
+        "dashboard.list-beta": "ok",
+        "installed-bind": "403",
+        "visibility.overview-beta": "ok"
+      }
+    },
+    "pilot_staff": {
+      "actions": {
+        "analytics.content": "ok",
+        "analytics.distribution": "denied",
+        "analytics.leads": "ok",
+        "analytics.overview": "ok",
+        "analytics.traffic": "ok",
+        "dashboard.list": "ok",
+        "security.sensitive-words.create": "denied",
+        "security.sensitive-words.delete": "denied",
+        "security.sensitive-words.list": "denied",
+        "security.sensitive-words.update": "denied",
+        "site.ads.update": "denied",
+        "site.friend-links.show": "denied",
+        "site.friend-links.update": "denied",
+        "site.homepage.import": "denied",
+        "site.homepage.preset.apply": "denied",
+        "site.homepage.show": "denied",
+        "site.homepage.update": "denied",
+        "site.permalinks.activate": "denied",
+        "site.permalinks.migration-map": "denied",
+        "site.permalinks.preview": "denied",
+        "site.settings.show": "denied",
+        "site.settings.update": "denied",
+        "site.text-ads.update": "denied",
+        "site.theme.bind": "denied",
+        "site.themes.archive": "denied",
+        "site.themes.restore": "denied",
+        "theme-packages.exports.create": "denied",
+        "theme-packages.exports.download": "denied",
+        "theme-packages.imports.create": "denied",
+        "theme-packages.imports.create-schema": "denied",
+        "theme-packages.imports.file": "denied",
+        "theme-packages.imports.inspect": "denied",
+        "theme-packages.imports.install": "denied",
+        "theme-replications.archive": "denied",
+        "theme-replications.copy": "denied",
+        "theme-replications.create": "denied",
+        "theme-replications.create-schema": "denied",
+        "theme-replications.drafts.delete": "denied",
+        "theme-replications.iterate": "denied",
+        "theme-replications.package.build": "denied",
+        "theme-replications.package.download": "denied",
+        "theme-replications.preview": "denied",
+        "theme-replications.retry": "denied",
+        "theme-replications.show": "denied",
+        "theme-replications.status": "denied",
+        "themes.builtin.preview": "denied",
+        "themes.builtin.preview-frame": "denied",
+        "themes.installed.preview": "denied",
+        "themes.installed.preview-frame": "denied",
+        "visibility.collect": "denied",
+        "visibility.competitors.create": "denied",
+        "visibility.competitors.delete": "denied",
+        "visibility.competitors.detect": "denied",
+        "visibility.overview": "ok",
+        "visibility.search": "denied",
+        "visibility.terms.assign-topic": "denied",
+        "visibility.terms.refresh": "denied",
+        "workspace.runtime.update": "denied"
+      },
+      "additional": {
+        "analytics.content-all": "ok",
+        "analytics.content-beta": "403",
+        "analytics.leads-beta": "403",
+        "analytics.overview-beta": "403",
+        "analytics.traffic-beta": "403",
+        "dashboard.list-beta": "403",
+        "visibility.overview-beta": "403"
+      }
+    },
+    "pilot_super_admin": {
+      "actions": {
+        "analytics.content": "ok",
+        "analytics.distribution": "ok",
+        "analytics.leads": "ok",
+        "analytics.overview": "ok",
+        "analytics.traffic": "ok",
+        "dashboard.list": "ok",
+        "security.sensitive-words.create": "ok",
+        "security.sensitive-words.delete": "ok",
+        "security.sensitive-words.list": "ok",
+        "security.sensitive-words.update": "ok",
+        "site.ads.update": "ok",
+        "site.friend-links.show": "ok",
+        "site.friend-links.update": "ok",
+        "site.homepage.import": "ok",
+        "site.homepage.preset.apply": "ok",
+        "site.homepage.show": "ok",
+        "site.homepage.update": "ok",
+        "site.permalinks.activate": "ok",
+        "site.permalinks.migration-map": "ok",
+        "site.permalinks.preview": "ok",
+        "site.settings.show": "ok",
+        "site.settings.update": "ok",
+        "site.text-ads.update": "ok",
+        "site.theme.bind": "ok",
+        "site.themes.archive": "ok",
+        "site.themes.restore": "ok",
+        "theme-packages.exports.create": "ok",
+        "theme-packages.exports.download": "ok",
+        "theme-packages.imports.create": "ok",
+        "theme-packages.imports.create-schema": "ok",
+        "theme-packages.imports.file": "ok",
+        "theme-packages.imports.inspect": "ok",
+        "theme-packages.imports.install": "ok",
+        "theme-replications.archive": "ok",
+        "theme-replications.copy": "ok",
+        "theme-replications.create": "ok",
+        "theme-replications.create-schema": "ok",
+        "theme-replications.drafts.delete": "ok",
+        "theme-replications.iterate": "ok",
+        "theme-replications.package.build": "ok",
+        "theme-replications.package.download": "ok",
+        "theme-replications.preview": "ok",
+        "theme-replications.retry": "ok",
+        "theme-replications.show": "ok",
+        "theme-replications.status": "ok",
+        "themes.builtin.preview": "ok",
+        "themes.builtin.preview-frame": "ok",
+        "themes.installed.preview": "ok",
+        "themes.installed.preview-frame": "ok",
+        "visibility.collect": "ok",
+        "visibility.competitors.create": "ok",
+        "visibility.competitors.delete": "ok",
+        "visibility.competitors.detect": "ok",
+        "visibility.overview": "ok",
+        "visibility.search": "ok",
+        "visibility.terms.assign-topic": "ok",
+        "visibility.terms.refresh": "ok",
+        "workspace.runtime.update": "ok"
+      },
+      "additional": {
+        "analytics.content-all": "ok",
+        "analytics.content-beta": "ok",
+        "analytics.distribution-beta": "ok",
+        "analytics.leads-beta": "ok",
+        "analytics.overview-beta": "ok",
+        "analytics.traffic-beta": "ok",
+        "builtin-restore": "ok",
+        "check-ads": "ok",
+        "dashboard.list-beta": "ok",
+        "installed-bind": "ok",
+        "installed-library": "ok",
+        "selected-run": "ok",
+        "url-changes.show": "ok",
+        "visibility.overview-beta": "ok"
+      }
+    }
+  },
+  "route_mapping": {
+    "site.ads.update": [
+      "admin.site-settings.ads",
+      "POST"
+    ],
+    "workspace.runtime.update": [
+      "admin.site-settings.ai-workspace.update",
+      "POST"
+    ],
+    "site.permalinks.activate": [
+      "admin.site-settings.article-permalink.activate",
+      "POST"
+    ],
+    "site.permalinks.migration-map": [
+      "admin.site-settings.article-permalink.migration-map",
+      "GET"
+    ],
+    "site.permalinks.preview": [
+      "admin.site-settings.article-permalink.preview",
+      "POST"
+    ],
+    "site.friend-links.show": [
+      "admin.site-settings.friend-links.edit",
+      "GET"
+    ],
+    "site.friend-links.update": [
+      "admin.site-settings.friend-links.update",
+      "POST"
+    ],
+    "site.homepage.update": [
+      "admin.site-settings.homepage-modules",
+      "POST"
+    ],
+    "site.homepage.show": [
+      "admin.site-settings.homepage-modules.edit",
+      "GET"
+    ],
+    "site.homepage.import": [
+      "admin.site-settings.homepage-modules.import",
+      "POST"
+    ],
+    "site.homepage.preset.apply": [
+      "admin.site-settings.homepage-modules.preset",
+      "POST"
+    ],
+    "site.settings.show": [
+      "admin.site-settings.index",
+      "GET"
+    ],
+    "security.sensitive-words.list": [
+      "admin.site-settings.sensitive-words",
+      "GET"
+    ],
+    "security.sensitive-words.delete": [
+      "admin.site-settings.sensitive-words.delete",
+      "POST"
+    ],
+    "security.sensitive-words.create": [
+      "admin.site-settings.sensitive-words.store",
+      "POST"
+    ],
+    "security.sensitive-words.update": [
+      "admin.site-settings.sensitive-words.update",
+      "PUT"
+    ],
+    "site.text-ads.update": [
+      "admin.site-settings.text-ads",
+      "POST"
+    ],
+    "site.theme.bind": [
+      "admin.site-settings.theme",
+      "POST"
+    ],
+    "theme-packages.exports.download": [
+      "admin.site-settings.theme-packages.exports.download",
+      "GET"
+    ],
+    "theme-packages.exports.create": [
+      "admin.site-settings.theme-packages.exports.store",
+      "POST"
+    ],
+    "theme-packages.imports.create-schema": [
+      "admin.site-settings.theme-packages.imports.create",
+      "GET"
+    ],
+    "theme-packages.imports.file": [
+      "admin.site-settings.theme-packages.imports.file",
+      "GET"
+    ],
+    "theme-packages.imports.install": [
+      "admin.site-settings.theme-packages.imports.install",
+      "POST"
+    ],
+    "theme-packages.imports.inspect": [
+      "admin.site-settings.theme-packages.imports.show",
+      "GET"
+    ],
+    "theme-packages.imports.create": [
+      "admin.site-settings.theme-packages.imports.store",
+      "POST"
+    ],
+    "themes.installed.preview": [
+      "admin.site-settings.theme-packages.preview",
+      "GET"
+    ],
+    "themes.installed.preview-frame": [
+      "admin.site-settings.theme-packages.preview.frame",
+      "GET"
+    ],
+    "theme-replications.archive": [
+      "admin.site-settings.theme-replications.archive",
+      "POST"
+    ],
+    "theme-replications.copy": [
+      "admin.site-settings.theme-replications.copy",
+      "POST"
+    ],
+    "theme-replications.create-schema": [
+      "admin.site-settings.theme-replications.create",
+      "GET"
+    ],
+    "theme-replications.drafts.delete": [
+      "admin.site-settings.theme-replications.delete-drafts",
+      "POST"
+    ],
+    "theme-replications.iterate": [
+      "admin.site-settings.theme-replications.iterate",
+      "POST"
+    ],
+    "theme-replications.package.download": [
+      "admin.site-settings.theme-replications.package",
+      "GET"
+    ],
+    "theme-replications.preview": [
+      "admin.site-settings.theme-replications.preview",
+      "GET"
+    ],
+    "theme-replications.package.build": [
+      "admin.site-settings.theme-replications.publish",
+      "POST"
+    ],
+    "theme-replications.retry": [
+      "admin.site-settings.theme-replications.retry",
+      "POST"
+    ],
+    "theme-replications.show": [
+      "admin.site-settings.theme-replications.show",
+      "GET"
+    ],
+    "theme-replications.status": [
+      "admin.site-settings.theme-replications.status",
+      "GET"
+    ],
+    "theme-replications.create": [
+      "admin.site-settings.theme-replications.store",
+      "POST"
+    ],
+    "site.themes.archive": [
+      "admin.site-settings.themes.library",
+      "POST"
+    ],
+    "site.themes.restore": [
+      "admin.site-settings.themes.library",
+      "POST"
+    ],
+    "themes.builtin.preview": [
+      "admin.site-settings.themes.preview",
+      "GET"
+    ],
+    "themes.builtin.preview-frame": [
+      "admin.site-settings.themes.preview.frame",
+      "GET"
+    ],
+    "site.settings.update": [
+      "admin.site-settings.update",
+      "POST"
+    ],
+    "analytics.overview": [
+      "admin.analytics",
+      "GET"
+    ],
+    "visibility.overview": [
+      "admin.analytics.ai-visibility",
+      "GET"
+    ],
+    "visibility.terms.assign-topic": [
+      "admin.analytics.ai-visibility.assign-topic",
+      "POST"
+    ],
+    "visibility.collect": [
+      "admin.analytics.ai-visibility.collect",
+      "POST"
+    ],
+    "visibility.competitors.delete": [
+      "admin.analytics.ai-visibility.competitors.destroy",
+      "DELETE"
+    ],
+    "visibility.competitors.detect": [
+      "admin.analytics.ai-visibility.competitors.detect",
+      "POST"
+    ],
+    "visibility.competitors.create": [
+      "admin.analytics.ai-visibility.competitors.store",
+      "POST"
+    ],
+    "visibility.terms.refresh": [
+      "admin.analytics.ai-visibility.refresh-terms",
+      "POST"
+    ],
+    "visibility.search": [
+      "admin.analytics.ai-visibility.search",
+      "POST"
+    ],
+    "analytics.content": [
+      "admin.analytics.content",
+      "GET"
+    ],
+    "analytics.distribution": [
+      "admin.analytics.distribution",
+      "GET"
+    ],
+    "analytics.leads": [
+      "admin.analytics.leads",
+      "GET"
+    ],
+    "analytics.traffic": [
+      "admin.analytics.traffic",
+      "GET"
+    ],
+    "dashboard.list": [
+      "admin.dashboard",
+      "GET"
+    ]
+  },
+  "runs": {
+    "sqlite": {
+      "outcomes_sha256": "5d7e2864de407ae92666f36ba572ba815b28a55ec3c3892d863af0b0a74083a1",
+      "log_sha256": {
+        "sql-member.log": "de172cffcb908f6902931016cd8ed0bea76fdecfbae62624d7df0ba67e1207b5",
+        "sql-owner.log": "09e1d144ec613932ea30ff95f5d0168b402df11ff535060c6a71d280cd7da689",
+        "sql-staff-client.log": "23e484865966a94ed6fe9a5d796a9492b028482b4b1a379e1ad0de6ad37d4018",
+        "sql-super_admin.log": "b0d7bb6a7afd9bb05fd4cc0c1f57b04598c1311504d687aa1daa93672777ed5b"
+      }
+    },
+    "postgresql_18_pgvector": {
+      "outcomes_sha256": "5d7e2864de407ae92666f36ba572ba815b28a55ec3c3892d863af0b0a74083a1",
+      "log_sha256": {
+        "pg-member.log": "de172cffcb908f6902931016cd8ed0bea76fdecfbae62624d7df0ba67e1207b5",
+        "pg-owner.log": "09e1d144ec613932ea30ff95f5d0168b402df11ff535060c6a71d280cd7da689",
+        "pg-staff-client.log": "23e484865966a94ed6fe9a5d796a9492b028482b4b1a379e1ad0de6ad37d4018",
+        "pg-super_admin.log": "b0d7bb6a7afd9bb05fd4cc0c1f57b04598c1311504d687aa1daa93672777ed5b"
+      }
+    }
+  },
+  "automated_checks": {
+    "isolated_phpunit": {
+      "tests": 730,
+      "assertions": 11965
+    },
+    "workspace_phpunit": {
+      "tests": 67,
+      "assertions": 7127
+    },
+    "workspace_routes_and_guards": 57,
+    "browser_matrix_ruff": "passed",
+    "skill_tests": 55,
+    "skill_validation": "passed",
+    "cli_smoke": [
+      "signed-build",
+      "verified-install",
+      "version",
+      "help",
+      "verified-update",
+      "login-scopes",
+      "profile-bind",
+      "whoami",
+      "site-list",
+      "logout",
+      "credential-cleanup"
+    ],
+    "coverage_check": {
+      "admin_routes": 457,
+      "legacy_operations": 41,
+      "management_operations": 24,
+      "mode": "checked"
+    },
+    "pint": "passed",
+    "git_diff_check": "passed"
+  },
+  "repeat": [
+    "python3 tests/Browser/account_batch_e.py > sqlite.log",
+    "python3 tests/Browser/account_batch_e.py --postgres > pg.log",
+    "python3 tests/Browser/account_batch_e.py --check-results sqlite.log > sqlite-results.json",
+    "python3 tests/Browser/account_batch_e.py --check-results pg.log > pg-results.json",
+    "cmp sqlite-results.json pg-results.json",
+    "vendor/bin/phpunit tests/Feature/Account*Test.php tests/Feature/AdminSite*Test.php tests/Feature/AdminTheme*Test.php tests/Feature/AdminAiVisibility*Test.php tests/Feature/AdminDashboard*Test.php tests/Feature/AdminAiWorkspaceRuntime*Test.php tests/Feature/*Analytics*Test.php tests/Feature/AdminArticlePermalinkSettingsTest.php tests/Feature/FriendLinkSettingsTest.php tests/Feature/SiteTheme*Test.php tests/Feature/InstalledSiteThemeTest.php tests/Feature/ThemeRecoveryContractTest.php tests/Unit/GeoFlowCli",
+    "vendor/bin/phpunit --do-not-cache-result tests/Feature/AccountSiteTest.php tests/Feature/AccountDistributionTest.php tests/Feature/AccountContentTest.php tests/Feature/AccountIntelligenceTest.php tests/Feature/AccountTaskPilotTest.php tests/Unit/GeoFlowCli/ApiClientTest.php",
+    "python3 -B -m unittest discover -s .agents/skills/geoflow/evals -p 'test_*.py'",
+    "php packages/geoflow-cli/smoke.php",
+    "ADMIN_BASE_PATH=geo_admin php scripts/export-management-coverage.php --check"
+  ],
+  "verified_sha256": {
+    ".agents/skills/geoflow/SKILL.md": "a586a0c3dcbbf27f68a532df078c3f4bd3d698a2294a8b2cc21e26728937a571",
+    ".agents/skills/geoflow/agents/interface.yaml": "fcf3418db37ca719ae3a0f06318460e13ad84733579f708acdec876f1e452ddf",
+    ".agents/skills/geoflow/agents/openai.yaml": "40c445a39a045d2c38ac59637aaec08b3c46991995a96d4778ff9ad8a72163e2",
+    ".agents/skills/geoflow/evals/test_account_contract.py": "c7f8211c23257eb38fe8df0960f51fa820f94a1a3ca4fd502a3b9dda0261e25a",
+    ".agents/skills/geoflow/evals/trigger_cases.json": "c40cc8719653bc0664c2a890b3a32cb869deffe8d78d510366cb675b3bedc2de",
+    ".agents/skills/geoflow/manifest.json": "1ef23ed08d4ce93958c44ff1c99686d2e74af430a88aba4f2c9e9e4dc67c4e8b",
+    ".agents/skills/geoflow/references/account-task.md": "8a0229383dba03a4ac6f365dc5517442ea435ccdc0cc4b170bf0677c98042778",
+    ".agents/skills/geoflow/reports/security_trust_report.md": "17b758fbafee107abc75816934a7facd631da96ec56e11dfb59f40ce2879cb97",
+    ".agents/skills/geoflow/reports/skill-ir.json": "d1a474432c182d5e2ef97d482560bb52776d295344e77a442145b0febc21ed0a",
+    ".agents/skills/geoflow/scripts/account_task.py": "e62866b6b80341cc7fe6a182a45a1c8b69c26aeddf91cef0f60534c88180ec7f",
+    ".agents/skills/geoflow/security/network_policy.json": "5f9da33fc420db1750c94a2e3e69afbff246b73992a640c397a7733929555f30",
+    "app/Console/GeoFlowCli/AccountHandler.php": "abe4ae6910be5782f74ca223858e0175508aaa5a2e4057d7994d9afeee025ba9",
+    "app/Services/Admin/SiteThemeReplication/ThemeReplicationPackageService.php": "ce78164a47a7c6d8281895c579937c9a8fd5e06a6ede71bf52884529bebd34ac",
+    "app/Services/Api/AccountContent.php": "5933db72f1be66748953a82b5b83fc3f70a2895647c55671600a0ee021dc729e",
+    "app/Services/Api/AccountManagement.php": "01bcae923929c96201e3a1b23e3b94a7327ccec85e83a5a7c1240872a876ee31",
+    "app/Services/Api/ContentAction.php": "cf6213a3e95a36b9c78db3343368149bf6632077aaaf29d188f1fac6dd2a3568",
+    "app/Services/Api/ContentResult.php": "c7700b5de68ef2c4e460ca29eef0d8385f27e22697650bf36d14bc68a5f30352",
+    "app/Services/Api/SiteTargets.php": "c4cf87f98111e083f2d32c361f5e1faf1a3b1df0df8e9e02532ed62297d13ff8",
+    "app/Support/Api/ContentCatalog.php": "f37a3ec4675bd9347154b65c5f517976896702a62e6091f5bf5b2e65b73caf78",
+    "app/Support/Api/ManagementOperationRegistry.php": "14da9f323b58b63e676b685933f7d0cfc111a535a2c81f563958f3addff58477",
+    "app/Support/Api/SiteCatalog.php": "81f6befd8ab86013c94c44d1dfc689915bb2cd4ed74ea7c8721a685c04d08779",
+    "tests/Browser/account_batch_e.py": "6ed51f4cdd75132eb2f9467a91fed1622720026beb63eb69bceef8683d631420",
+    "tests/Browser/account_site.php": "f8b2c3240d277183a8c23436864353aa662cb3280bcf03880c4b7e62334f6f00",
+    "tests/Browser/account_task_pilot.php": "53c8a39bd4d75de9772656592b75dc04a6d51ffc427455cf6dd5d7ef0abc7330",
+    "tests/Browser/account_task_pilot.py": "a3eb8962ed1de1cb73c4e9f2c937a24c13f9e33c1d87eeec1253be7355741711",
+    "tests/Feature/AccountSiteTest.php": "349b165085cbfd0f4d6ab0384b65c6cb7c564a556087dbb0d5d3983e1d51fd88",
+    "tests/Feature/AdminSiteThemeReplicationTest.php": "8bf3b29afcb84465b1e9b3c37176a61a2f5a3b9ff41bcfb237de2363bf58ca13"
+  }
+}

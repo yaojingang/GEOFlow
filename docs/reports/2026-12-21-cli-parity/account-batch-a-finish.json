@@ -1,0 +1,870 @@
+{
+  "title": "GEOFlow A 批收尾与按次优化验收",
+  "date": "2026-12-21",
+  "verdict": "两种数据库的五类账号主流程均通过。每库记录 123 个后台与账号入口对照点，另有 7 个原有接口兼容性检查。合计 246 个对照点和 14 个兼容性检查，按角色和数据库分别计数。",
+  "scope": "覆盖 A 批剩余的个人设置与线索表单，以及提前接入的文章按次优化。项目、成员和任务本次追加 SQLite 回归。路由映射用于追溯入口，检查点含多个动作或状态断言，数量不能等同于独立功能数。",
+  "base_commit": "d5b1bccd1090d5677bdb5bb46e4de0b97f983695",
+  "core_version": "3.3.0",
+  "cli_version": "0.4.0-preview.2",
+  "skill_version": "1.2.0-preview.2",
+  "account_contract": "account-a-3",
+  "enabled_by_default": false,
+  "opt_in": "服务端按 GEOFLOW_ACCOUNT_PILOT_ADMIN_IDS 启用。客户端和服务端契约须同步升级，旧会话需重新登录。V3 页面和优化功能仍受各自功能开关控制。语言使用会话级缓存，部署需配置跨请求共享的缓存。",
+  "method": [
+    "从相同种子快照分别进行 Web HTTP 登录、CSRF 表单操作和独立安装的 Skill 调用。CLI 用临时密钥签名并验证安装。比较业务字段、角色拒绝结果、列表与详情、CSV 字节、运行状态和正文。未使用生产数据或执行生产部署，未验证浏览器像素与自然语言选路。",
+    "线索种子包含 52 条记录。超级管理员、全项目管理员和本例获授权的员工可导出。指定项目管理员和客户在本例中无导出权。导出按项目成员配置单独验证，不能按角色推断。表单管理沿用后台全站范围。无可用拉丁别名时采用表单名称摘要生成稳定的默认 slug。",
+    "四类获准管理文章的账号依次启动、取消、再次启动、查候选、应用、回滚。客户被拒绝。Laravel 队列工作进程在隔离数据库消费优化作业，模型输出与候选复检为固定样本。未接入外部模型、实际计费或生产 Redis。",
+    "旧版 API 仅在允许签发旧令牌的两类管理员下验证指定运行候选、别名、回滚和幂等重放。其余三类账号验证拒发。账号入口不依赖旧令牌。",
+    "主流程完成后补测同一进程内两个会话的语言恢复，并在两库追加每人 3 条、每页 2 条的最近访问翻页验证。账号回执仅说明操作受理或执行结果，优化是否完成应核对运行状态。"
+  ],
+  "route_mapping": {
+    "source": "docs/plans/2026-12-21-geoflow-admin-parity-coverage.json",
+    "sha256": "a4b61153dfe257028cb440d789cb0e26001bf92076e46e17319cbd4dbfd52956",
+    "usage": "未标注命令前缀的操作通过 account manage 和 Skill query 或 plan、commit 调用。leads.export 使用 account leads export 和 Skill export。批量启停按后台逐个目标处理。",
+    "routes": {
+      "admin.account.browser-clients.destroy": [
+        "browser-clients.revoke"
+      ],
+      "admin.account.browser-clients.index": [
+        "browser-clients.list"
+      ],
+      "admin.account.password.update": [
+        "account.password.update"
+      ],
+      "admin.account.profile.update": [
+        "account.profile.update"
+      ],
+      "admin.account.show": [
+        "account.show"
+      ],
+      "admin.entry": [
+        "account whoami → home_route"
+      ],
+      "admin.locale.switch": [
+        "account.locale.update"
+      ],
+      "admin.login": [
+        "account info → login"
+      ],
+      "admin.login.attempt": [
+        "login --permission-set account"
+      ],
+      "admin.logout": [
+        "account logout"
+      ],
+      "admin.recent.index": [
+        "account.recent.list"
+      ],
+      "admin.welcome.dismiss": [
+        "account.welcome.dismiss"
+      ],
+      "admin.projects.create": [
+        "projects.options"
+      ],
+      "admin.projects.edit": [
+        "projects.get",
+        "projects.options"
+      ],
+      "admin.projects.index": [
+        "projects.index"
+      ],
+      "admin.projects.members.destroy": [
+        "members.remove"
+      ],
+      "admin.projects.members.quick-client": [
+        "members.quick-client"
+      ],
+      "admin.projects.members.store": [
+        "members.add"
+      ],
+      "admin.projects.members.update": [
+        "members.export"
+      ],
+      "admin.projects.show": [
+        "projects.get",
+        "members.list"
+      ],
+      "admin.projects.store": [
+        "projects.create"
+      ],
+      "admin.projects.toggle-status": [
+        "projects.archive",
+        "projects.restore"
+      ],
+      "admin.projects.update": [
+        "projects.update"
+      ],
+      "admin.tasks.batch": [
+        "tasks.start",
+        "tasks.stop"
+      ],
+      "admin.tasks.create": [
+        "tasks.options"
+      ],
+      "admin.tasks.delete": [
+        "tasks.delete"
+      ],
+      "admin.tasks.edit": [
+        "tasks.form",
+        "tasks.options"
+      ],
+      "admin.tasks.health": [
+        "tasks.health"
+      ],
+      "admin.tasks.index": [
+        "account task list",
+        "tasks.trash"
+      ],
+      "admin.tasks.jobs": [
+        "tasks.jobs"
+      ],
+      "admin.tasks.restore": [
+        "tasks.restore"
+      ],
+      "admin.tasks.store": [
+        "tasks.create",
+        "topics.create"
+      ],
+      "admin.tasks.title-readiness": [
+        "tasks.readiness"
+      ],
+      "admin.tasks.toggle-status": [
+        "tasks.start",
+        "tasks.stop"
+      ],
+      "admin.tasks.update": [
+        "tasks.edit",
+        "topics.edit"
+      ],
+      "admin.tasks.workers": [
+        "tasks.workers"
+      ],
+      "admin.lead-forms.create": [
+        "lead-forms.create-schema"
+      ],
+      "admin.lead-forms.delete": [
+        "lead-forms.delete"
+      ],
+      "admin.lead-forms.edit": [
+        "lead-forms.show",
+        "lead-forms.edit-schema"
+      ],
+      "admin.lead-forms.index": [
+        "lead-forms.list"
+      ],
+      "admin.lead-forms.store": [
+        "lead-forms.create"
+      ],
+      "admin.lead-forms.toggle-status": [
+        "lead-forms.status.update"
+      ],
+      "admin.lead-forms.update": [
+        "lead-forms.update"
+      ],
+      "admin.leads.export": [
+        "leads.export"
+      ],
+      "admin.leads.index": [
+        "leads.list"
+      ],
+      "admin.leads.show": [
+        "leads.show"
+      ],
+      "admin.leads.update": [
+        "leads.update"
+      ],
+      "admin.articles.ai-quality.optimization.apply": [
+        "optimization.apply"
+      ],
+      "admin.articles.ai-quality.optimization.cancel": [
+        "optimization.cancel"
+      ],
+      "admin.articles.ai-quality.optimization.candidate": [
+        "optimization.candidate"
+      ],
+      "admin.articles.ai-quality.optimization.rollback": [
+        "optimization.rollback"
+      ],
+      "admin.articles.ai-quality.optimization.store": [
+        "optimization.start",
+        "optimization.status"
+      ]
+    }
+  },
+  "runs": [
+    {
+      "engine": "postgresql",
+      "cli_sha256": "9703d443290f4273d52f61c0e8c72567b47dd6c903c4a20d57cc15b8f3ee35cc",
+      "skill_helper_sha256": "f7308ac72d8e353c515945bbf69f7e0fb76cef4f28bd6b5d61d09043abd9525c",
+      "accounts": [
+        {
+          "role": "全项目管理员",
+          "permissions": 24,
+          "checkpoints": 29,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.welcome.dismiss",
+            "account.profile.update",
+            "browser-clients.list",
+            "browser-clients.revoke",
+            "lead-forms.list.schema.delete-guard.create",
+            "lead-forms.update",
+            "lead-forms.status.update",
+            "lead-forms.delete",
+            "leads.list.show.export",
+            "leads.update",
+            "account.locale.update",
+            "account.password.update",
+            "account.reauthenticated",
+            "optimization.start.1",
+            "optimization.start.1.storage",
+            "optimization.cancel.1",
+            "optimization.cancel.1.storage",
+            "optimization.start.2",
+            "optimization.start.2.storage",
+            "optimization.candidate",
+            "optimization.apply.2",
+            "optimization.apply.2.storage",
+            "optimization.rollback.2",
+            "optimization.rollback.2.storage",
+            "account.logout",
+            "legacy.run-candidate",
+            "legacy.rollback.replay"
+          ]
+        },
+        {
+          "role": "指定项目管理员",
+          "permissions": 24,
+          "checkpoints": 28,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.welcome.dismiss",
+            "account.profile.update",
+            "browser-clients.list",
+            "browser-clients.revoke",
+            "lead-forms.list.schema.delete-guard.create",
+            "lead-forms.update",
+            "lead-forms.status.update",
+            "lead-forms.delete",
+            "leads.list.show.export",
+            "leads.update",
+            "account.locale.update",
+            "account.password.update",
+            "account.reauthenticated",
+            "optimization.start.1",
+            "optimization.start.1.storage",
+            "optimization.cancel.1",
+            "optimization.cancel.1.storage",
+            "optimization.start.2",
+            "optimization.start.2.storage",
+            "optimization.candidate",
+            "optimization.apply.2",
+            "optimization.apply.2.storage",
+            "optimization.rollback.2",
+            "optimization.rollback.2.storage",
+            "account.logout",
+            "legacy.denied"
+          ]
+        },
+        {
+          "role": "超级管理员",
+          "permissions": 31,
+          "checkpoints": 29,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.welcome.dismiss",
+            "account.profile.update",
+            "browser-clients.list",
+            "browser-clients.revoke",
+            "lead-forms.list.schema.delete-guard.create",
+            "lead-forms.update",
+            "lead-forms.status.update",
+            "lead-forms.delete",
+            "leads.list.show.export",
+            "leads.update",
+            "account.locale.update",
+            "account.password.update",
+            "account.reauthenticated",
+            "optimization.start.1",
+            "optimization.start.1.storage",
+            "optimization.cancel.1",
+            "optimization.cancel.1.storage",
+            "optimization.start.2",
+            "optimization.start.2.storage",
+            "optimization.candidate",
+            "optimization.apply.2",
+            "optimization.apply.2.storage",
+            "optimization.rollback.2",
+            "optimization.rollback.2.storage",
+            "account.logout",
+            "legacy.run-candidate",
+            "legacy.rollback.replay"
+          ]
+        },
+        {
+          "role": "员工",
+          "permissions": 15,
+          "checkpoints": 27,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.welcome.dismiss",
+            "account.profile.update",
+            "browser-clients.list",
+            "browser-clients.revoke",
+            "lead-forms.list.schema.delete-guard.create",
+            "lead-forms.update",
+            "lead-forms.status.update",
+            "leads.list.show.export",
+            "leads.update",
+            "account.locale.update",
+            "account.password.update",
+            "account.reauthenticated",
+            "optimization.start.1",
+            "optimization.start.1.storage",
+            "optimization.cancel.1",
+            "optimization.cancel.1.storage",
+            "optimization.start.2",
+            "optimization.start.2.storage",
+            "optimization.candidate",
+            "optimization.apply.2",
+            "optimization.apply.2.storage",
+            "optimization.rollback.2",
+            "optimization.rollback.2.storage",
+            "account.logout",
+            "legacy.denied"
+          ]
+        },
+        {
+          "role": "客户",
+          "permissions": 5,
+          "checkpoints": 17,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.welcome.dismiss",
+            "account.profile.update",
+            "browser-clients.list",
+            "browser-clients.revoke",
+            "lead-forms.list.schema.delete-guard.create",
+            "lead-forms.update",
+            "lead-forms.status.update",
+            "leads.list.show.export",
+            "leads.update",
+            "account.locale.update",
+            "account.password.update",
+            "account.reauthenticated",
+            "optimization.denied",
+            "account.logout",
+            "legacy.denied"
+          ]
+        }
+      ]
+    },
+    {
+      "engine": "sqlite",
+      "cli_sha256": "32774e5f86242427cc866017a0dccc7695708cc3c539b0e3f878e001a285b592",
+      "skill_helper_sha256": "f7308ac72d8e353c515945bbf69f7e0fb76cef4f28bd6b5d61d09043abd9525c",
+      "accounts": [
+        {
+          "role": "全项目管理员",
+          "permissions": 24,
+          "checkpoints": 29,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.welcome.dismiss",
+            "account.profile.update",
+            "browser-clients.list",
+            "browser-clients.revoke",
+            "lead-forms.list.schema.delete-guard.create",
+            "lead-forms.update",
+            "lead-forms.status.update",
+            "lead-forms.delete",
+            "leads.list.show.export",
+            "leads.update",
+            "account.locale.update",
+            "account.password.update",
+            "account.reauthenticated",
+            "optimization.start.1",
+            "optimization.start.1.storage",
+            "optimization.cancel.1",
+            "optimization.cancel.1.storage",
+            "optimization.start.2",
+            "optimization.start.2.storage",
+            "optimization.candidate",
+            "optimization.apply.2",
+            "optimization.apply.2.storage",
+            "optimization.rollback.2",
+            "optimization.rollback.2.storage",
+            "account.logout",
+            "legacy.run-candidate",
+            "legacy.rollback.replay"
+          ]
+        },
+        {
+          "role": "指定项目管理员",
+          "permissions": 24,
+          "checkpoints": 28,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.welcome.dismiss",
+            "account.profile.update",
+            "browser-clients.list",
+            "browser-clients.revoke",
+            "lead-forms.list.schema.delete-guard.create",
+            "lead-forms.update",
+            "lead-forms.status.update",
+            "lead-forms.delete",
+            "leads.list.show.export",
+            "leads.update",
+            "account.locale.update",
+            "account.password.update",
+            "account.reauthenticated",
+            "optimization.start.1",
+            "optimization.start.1.storage",
+            "optimization.cancel.1",
+            "optimization.cancel.1.storage",
+            "optimization.start.2",
+            "optimization.start.2.storage",
+            "optimization.candidate",
+            "optimization.apply.2",
+            "optimization.apply.2.storage",
+            "optimization.rollback.2",
+            "optimization.rollback.2.storage",
+            "account.logout",
+            "legacy.denied"
+          ]
+        },
+        {
+          "role": "超级管理员",
+          "permissions": 31,
+          "checkpoints": 29,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.welcome.dismiss",
+            "account.profile.update",
+            "browser-clients.list",
+            "browser-clients.revoke",
+            "lead-forms.list.schema.delete-guard.create",
+            "lead-forms.update",
+            "lead-forms.status.update",
+            "lead-forms.delete",
+            "leads.list.show.export",
+            "leads.update",
+            "account.locale.update",
+            "account.password.update",
+            "account.reauthenticated",
+            "optimization.start.1",
+            "optimization.start.1.storage",
+            "optimization.cancel.1",
+            "optimization.cancel.1.storage",
+            "optimization.start.2",
+            "optimization.start.2.storage",
+            "optimization.candidate",
+            "optimization.apply.2",
+            "optimization.apply.2.storage",
+            "optimization.rollback.2",
+            "optimization.rollback.2.storage",
+            "account.logout",
+            "legacy.run-candidate",
+            "legacy.rollback.replay"
+          ]
+        },
+        {
+          "role": "员工",
+          "permissions": 15,
+          "checkpoints": 27,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.welcome.dismiss",
+            "account.profile.update",
+            "browser-clients.list",
+            "browser-clients.revoke",
+            "lead-forms.list.schema.delete-guard.create",
+            "lead-forms.update",
+            "lead-forms.status.update",
+            "leads.list.show.export",
+            "leads.update",
+            "account.locale.update",
+            "account.password.update",
+            "account.reauthenticated",
+            "optimization.start.1",
+            "optimization.start.1.storage",
+            "optimization.cancel.1",
+            "optimization.cancel.1.storage",
+            "optimization.start.2",
+            "optimization.start.2.storage",
+            "optimization.candidate",
+            "optimization.apply.2",
+            "optimization.apply.2.storage",
+            "optimization.rollback.2",
+            "optimization.rollback.2.storage",
+            "account.logout",
+            "legacy.denied"
+          ]
+        },
+        {
+          "role": "客户",
+          "permissions": 5,
+          "checkpoints": 17,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.welcome.dismiss",
+            "account.profile.update",
+            "browser-clients.list",
+            "browser-clients.revoke",
+            "lead-forms.list.schema.delete-guard.create",
+            "lead-forms.update",
+            "lead-forms.status.update",
+            "leads.list.show.export",
+            "leads.update",
+            "account.locale.update",
+            "account.password.update",
+            "account.reauthenticated",
+            "optimization.denied",
+            "account.logout",
+            "legacy.denied"
+          ]
+        }
+      ]
+    }
+  ],
+  "session_regression": [
+    {
+      "engine": "postgresql",
+      "cli_sha256": "65e6a177a82f41ab71254848ad4ae319d0a591113978bc3f1615512aee3837fb",
+      "skill_helper_sha256": "f7308ac72d8e353c515945bbf69f7e0fb76cef4f28bd6b5d61d09043abd9525c",
+      "accounts": [
+        {
+          "role": "全项目管理员",
+          "permissions": 24,
+          "checkpoints": 3,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.locale.update"
+          ]
+        },
+        {
+          "role": "指定项目管理员",
+          "permissions": 24,
+          "checkpoints": 3,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.locale.update"
+          ]
+        },
+        {
+          "role": "超级管理员",
+          "permissions": 31,
+          "checkpoints": 3,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.locale.update"
+          ]
+        },
+        {
+          "role": "员工",
+          "permissions": 15,
+          "checkpoints": 3,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.locale.update"
+          ]
+        },
+        {
+          "role": "客户",
+          "permissions": 5,
+          "checkpoints": 3,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.locale.update"
+          ]
+        }
+      ]
+    },
+    {
+      "engine": "sqlite",
+      "cli_sha256": "92f5b2051152d0160c06b9687826d9ab3102d13e40016dcddf98478602c0f6f5",
+      "skill_helper_sha256": "f7308ac72d8e353c515945bbf69f7e0fb76cef4f28bd6b5d61d09043abd9525c",
+      "accounts": [
+        {
+          "role": "全项目管理员",
+          "permissions": 24,
+          "checkpoints": 3,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.locale.update"
+          ]
+        },
+        {
+          "role": "指定项目管理员",
+          "permissions": 24,
+          "checkpoints": 3,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.locale.update"
+          ]
+        },
+        {
+          "role": "超级管理员",
+          "permissions": 31,
+          "checkpoints": 3,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.locale.update"
+          ]
+        },
+        {
+          "role": "员工",
+          "permissions": 15,
+          "checkpoints": 3,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.locale.update"
+          ]
+        },
+        {
+          "role": "客户",
+          "permissions": 5,
+          "checkpoints": 3,
+          "passed": [
+            "account.recent.list",
+            "account.show",
+            "account.locale.update"
+          ]
+        }
+      ]
+    }
+  ],
+  "project_and_task_regression": {
+    "engine": "sqlite",
+    "cli_sha256": "3619df294f2706b95dc4f5e1ffa4a963b3edcbd9d548b39214dd01441044a87d",
+    "skill_helper_sha256": "f7308ac72d8e353c515945bbf69f7e0fb76cef4f28bd6b5d61d09043abd9525c",
+    "accounts": [
+      {
+        "role": "全项目管理员",
+        "permissions": 24,
+        "checkpoints": 25,
+        "passed": [
+          "leads.export",
+          "permissions",
+          "projects.create",
+          "members.add",
+          "projects.archive",
+          "projects.restore",
+          "projects.update",
+          "members.quick-client",
+          "members.export",
+          "members.remove",
+          "tasks.monitoring",
+          "tasks.create",
+          "tasks.edit",
+          "tasks.start",
+          "tasks.run",
+          "tasks.stop",
+          "tasks.delete",
+          "tasks.restore",
+          "topics.create",
+          "topics.edit",
+          "topics.start",
+          "topics.run",
+          "topics.stop",
+          "topics.delete",
+          "topics.restore"
+        ]
+      },
+      {
+        "role": "指定项目管理员",
+        "permissions": 24,
+        "checkpoints": 21,
+        "passed": [
+          "leads.denied",
+          "permissions",
+          "projects.update",
+          "members.quick-client",
+          "members.export",
+          "members.remove",
+          "tasks.monitoring",
+          "tasks.create",
+          "tasks.edit",
+          "tasks.start",
+          "tasks.run",
+          "tasks.stop",
+          "tasks.delete",
+          "tasks.restore",
+          "topics.create",
+          "topics.edit",
+          "topics.start",
+          "topics.run",
+          "topics.stop",
+          "topics.delete",
+          "topics.restore"
+        ]
+      },
+      {
+        "role": "超级管理员",
+        "permissions": 31,
+        "checkpoints": 25,
+        "passed": [
+          "leads.export",
+          "permissions",
+          "projects.create",
+          "members.add",
+          "projects.archive",
+          "projects.restore",
+          "projects.update",
+          "members.quick-client",
+          "members.export",
+          "members.remove",
+          "tasks.monitoring",
+          "tasks.create",
+          "tasks.edit",
+          "tasks.start",
+          "tasks.run",
+          "tasks.stop",
+          "tasks.delete",
+          "tasks.restore",
+          "topics.create",
+          "topics.edit",
+          "topics.start",
+          "topics.run",
+          "topics.stop",
+          "topics.delete",
+          "topics.restore"
+        ]
+      },
+      {
+        "role": "员工",
+        "permissions": 15,
+        "checkpoints": 17,
+        "passed": [
+          "leads.export",
+          "permissions",
+          "tasks.monitoring",
+          "tasks.create",
+          "tasks.edit",
+          "tasks.start",
+          "tasks.run",
+          "tasks.stop",
+          "tasks.delete",
+          "tasks.restore",
+          "topics.create",
+          "topics.edit",
+          "topics.start",
+          "topics.run",
+          "topics.stop",
+          "topics.delete",
+          "topics.restore"
+        ]
+      },
+      {
+        "role": "客户",
+        "permissions": 5,
+        "checkpoints": 2,
+        "passed": [
+          "leads.denied",
+          "permissions"
+        ]
+      }
+    ]
+  },
+  "automated_checks": {
+    "phpunit_tests": 1169,
+    "phpunit_assertions": 8058,
+    "skill_tests": 51,
+    "cli_smoke": [
+      "signed-build",
+      "verified-install",
+      "version",
+      "help",
+      "verified-update",
+      "login-scopes",
+      "profile-bind",
+      "whoami",
+      "site-list",
+      "logout",
+      "credential-cleanup"
+    ],
+    "coverage": {
+      "admin_routes": 457,
+      "legacy_operations": 41,
+      "management_operations": 24,
+      "mode": "checked"
+    },
+    "pint": "passed",
+    "git_diff_check": "passed"
+  },
+  "repeat": [
+    "python3 tests/Browser/account_batch_finish.py",
+    "python3 tests/Browser/account_batch_finish.py --postgres",
+    "python3 tests/Browser/account_batch_finish.py --sessions-only",
+    "python3 tests/Browser/account_batch_finish.py --sessions-only --postgres",
+    "python3 tests/Browser/account_batch_a.py",
+    "vendor/bin/phpunit tests/Feature/{AccountTaskPilotTest,AdminProjectScopingTest,AdminProjectManagementTest,AdminLeadFormsTest,LeadAnalyticsServiceTest,SiteLeadSubmissionTest,ApiManagementOperationTest,AdminTasksPageTest,ApiV1ContractTest,ApiManagementConnectionTest,ApiManagementSiteTest,TaskTransactionSafetyTest,TaskTitleReadinessLifecycleTest,TaskTitleReadinessQueueTest,AdminTaskTitleReadinessTest,TaskDraftOnlyPublishScopeTest,RecoveryAuthenticationTest,RecoveryBackgroundGuardTest,DistributionChannelDeletionServiceTest,AdminDistributionChannelDeletionTest,DistributionSendTransactionTest,WorkerArticleRiskWorkflowTest,AiQualityTaskConfigurationTest,ArticlePublicationIntentTest,ArticlePublicationDeliveryTest}.php tests/Feature/CitySubsites tests/Feature/Topics tests/Unit/GeoFlowCli tests/Unit/ApiTaskModelProjectionArchitectureTest.php tests/Feature/{TaskTrashMigrationTest,TaskTitleReadinessServiceTest,TaskMonitoringMemoryBoundTest,TaskDLibraryHardeningTest,AiWorkspaceTaskCreationTest,HistoricalTaskExecutionIdentityBackfillTest}.php tests/Feature/{AdminWelcomeModalTest,AdminRecentActivityTest,AdminUiV3AccountTest,BrowserOperationsApiTest,ArticleAiOptimizationCoordinatorTest,ArticleAiOptimizationPatchValidatorTest}.php",
+    "python3 -m unittest discover -s .agents/skills/geoflow/evals -p 'test_*.py'",
+    "php packages/geoflow-cli/smoke.php",
+    "ADMIN_BASE_PATH=geo_admin php scripts/export-management-coverage.php --check"
+  ],
+  "requires": "构建前端并安装两个 Composer 依赖树。Python 需 requests 和 beautifulsoup4。PostgreSQL 验证另需 psycopg 3、Docker 和本地 pgvector/pgvector:pg18 镜像。",
+  "verified_sha256": {
+    ".agents/skills/geoflow/SKILL.md": "ba4a14deb6ed58f52dac04de8f5f1b96d77a9392e629b80076a43804813183c5",
+    ".agents/skills/geoflow/agents/interface.yaml": "e914b062f008335acc3ce77e29452918af099d61c886634d90c00637d28bcf03",
+    ".agents/skills/geoflow/agents/openai.yaml": "aea0d7d1a1249d06129ce027803adc99acc6ccaab0569baaef68d2108c1a3339",
+    ".agents/skills/geoflow/evals/expected_artifacts.json": "95f00e7c9466f02f88b0f854a3fe423a49f6fe794b7d87e257740c4c2d3c01f5",
+    ".agents/skills/geoflow/evals/test_account_contract.py": "37129c506cf6042f473bb012f616ca8a3c25f5116f764c912df400f55e7d74e5",
+    ".agents/skills/geoflow/evals/trigger_cases.json": "c19c038bdfbb34ccefc829805f35e7f632a6ea4db5ef5e9c23773e9db22eac1e",
+    ".agents/skills/geoflow/manifest.json": "1e050c1fe3baa129673033f2afb868fa4ae2d69215d3759ebfca0d8344ecf65d",
+    ".agents/skills/geoflow/references/account-task.md": "73394a1baa1bfaca97b81c228af798b113a05baeb5ced7fefc94a10fbecdc284",
+    ".agents/skills/geoflow/references/remote-cli-workflow.md": "9290ed2844225a6959683b87e128540141b182b1e5c8d3a3d165461ff9b1a3ad",
+    ".agents/skills/geoflow/reports/security_trust_report.md": "3d7680b7eee7de9c55e852a088d16cf8cba547a054842180fe02dff6b6e578b7",
+    ".agents/skills/geoflow/reports/skill-ir.json": "adb639aa34a5f462e2b20401e1a27dcb596608f59948f1fc0e9b5db926ba6f14",
+    ".agents/skills/geoflow/scripts/account_task.py": "f7308ac72d8e353c515945bbf69f7e0fb76cef4f28bd6b5d61d09043abd9525c",
+    ".agents/skills/geoflow/security/network_policy.json": "eb80330d291b4aa2e6b44a1522391af40135b8f47ac0961eade02a6dbdedbc36",
+    "app/Console/GeoFlowCli/AccountHandler.php": "2df967dec2ae6b03372dd128e9fce4b565f522d50f7ff0945d5a0cf323712b86",
+    "app/Console/GeoFlowCli/ArticleHandler.php": "f49fe3e3159b6107874599f6945e82eff7a02c3a85078e44affb848a4933edb2",
+    "app/Console/GeoFlowCli/CommandSpec.php": "df07787ff9ec8edd2ea4df75d65b3bcadb7d1e68d409c0e6482fc9390368f4e9",
+    "app/Console/GeoFlowCli/OperationRegistry.php": "3df02620065a8715776d44460da408a630ff77e419f0f1cd2032a50f75887777",
+    "app/Http/Controllers/Admin/AdminAccountController.php": "944b4d9c0fb1d22549401e48d175cf36e3862b7ca0ef3170896dcdb053b557dd",
+    "app/Http/Controllers/Admin/AdminWelcomeController.php": "be19f95b03989888ecfdc461eb6761aadc500da7a733cc6432be9b8c24d0b9cf",
+    "app/Http/Controllers/Admin/ArticleAiOptimizationController.php": "866c7bc63fc3550e0640e23c0aa34d19331d6fca3dccb521f49afc9f4196d187",
+    "app/Http/Controllers/Admin/LeadController.php": "99f57a09e68bdaaf1030dc924df2471902da293800c5b69df9a807599c4db461",
+    "app/Http/Controllers/Admin/LeadFormController.php": "9d055ca2ddabfe0023bb367306247f1b51077198418564343cb0f4aee31ec4fb",
+    "app/Http/Controllers/Api/V1/AccountTaskController.php": "40ea5efd717510e4ae2acf801a602d3d95e38852f9e6b22f1390c03f172bf8d7",
+    "app/Http/Middleware/AuthenticateAccountSession.php": "582823ba750e40f643c11590b971aff29505aae555ed283c4ea571726a7b3b64",
+    "app/Providers/AppServiceProvider.php": "d364d5b9091c5bcff87e914dde37cea0fa5f0203d55242ec3766da711e2b8ffd",
+    "app/Services/Admin/AccountSettings.php": "431595f3bdba69c5b024ccc37e000eada6ac7fbd2ce8554a367ca288e20880b2",
+    "app/Services/Admin/LeadExport.php": "10d712017dd9aede86779357933d50b91dacd805afcebcb7af14271230efce8d",
+    "app/Services/Admin/LeadForms.php": "d3db5b8183586010e2cf7b6574012d4a8ac0aa836743d0e52bfd090f50f97323",
+    "app/Services/Api/AccountLeads.php": "a01d361962a068f3f8aa7cd10eeacdd4700cfc035496f902bcc1b63105e22274",
+    "app/Services/Api/AccountManagement.php": "8eba6fc99b1b1c699e6fc90fc0198c42cc674bcf2d8d71a3c9eab704da258b56",
+    "app/Services/Api/AccountOptimizations.php": "dcb4b5cf45fa43abcd8baaa0db44759bfcbcb41ae01be2fe2c046201536180bf",
+    "app/Services/Api/AccountPersonal.php": "ae6eb2f296627d7eea1568dc372e1112a0d7c56bd706515a7f68f43aab440626",
+    "app/Support/Api/ManagementOperationRegistry.php": "b2d644854a560dfb04b78a07d5275b7d5dbedf68fb09f4d61923a8d4a224f879",
+    "docs/api/management-coverage.json": "4bf13240ba544b97b236bebde7b8e8d2cbac1c649b1e5361e2a8c2cb4439ef75",
+    "tests/Browser/AccountOptimizationFixture.php": "a4c8ba5b5767584be2026df048047db505f0624e89f12b1e117b879e2d6247b1",
+    "tests/Browser/account_batch_finish.py": "df5540a43e4bc21fabf5d6420c3192284afe4c905df917cdfa7ba7ecae24ac21",
+    "tests/Browser/account_task_pilot.php": "1c7f9593a21503b6a301cd913cf146f29d1bad5abb1dca5e9d1f168d134f03e5",
+    "tests/Browser/account_task_pilot.py": "cc794afee0b4a491c3ad2813d73eeb21665021e3c43f56b2a480fa5fae2932da",
+    "tests/Feature/AccountTaskPilotTest.php": "f55d539ff97d2a27b532241ab3a73ed57bf27484b3ce73bec3b6c9fc1ad626b3",
+    "tests/Feature/ArticleAiOptimizationCoordinatorTest.php": "624f8ae69c59f0fc4f24620a7c8e4949d73b5d7f17a9010f355cb70cb13bd2c2",
+    "tests/Unit/GeoFlowCli/CommandMatrixTest.php": "aae4980626dce84d55a9c643c09885ab026957cfcc1b2ae1ab3bb9e95b1d596d",
+    "tests/Unit/GeoFlowCli/OperationRegistryTest.php": "a1b4d20af74361cb0e6af2d13f9c0cce5c40e3b8f2493707dc513b1abe16ceb4"
+  }
+}

@@ -23,10 +23,7 @@ class OperationRegistryTest extends TestCase
         $apiRoutes = $v1Routes
             ->reject(fn (Route $route): bool => str_starts_with($route->uri(), 'api/v1/browser-operations')
                 || str_starts_with($route->uri(), 'api/v1/manual-publications'))
-            // The CLI reads the latest candidate and keeps rollback in the authenticated API and Admin surfaces.
             ->reject(fn (Route $route): bool => in_array($route->getName(), [
-                'api.v1.articles.ai-quality.optimization.candidate',
-                'api.v1.articles.ai-quality.optimization.rollback',
                 'api.v1.theme-preview',
                 'api.v1.theme-preview-asset',
             ], true))
@@ -40,7 +37,7 @@ class OperationRegistryTest extends TestCase
             ->all();
 
         $this->assertCount(10, $browserRoutes);
-        $managementRoutes = array_map(fn (array $operation): string => $operation['method'].' '.$operation['path'], ManagementOperationRegistry::all());
+        $managementRoutes = array_map(fn (array $operation): string => $operation['method'].' '.$operation['path'], ManagementOperationRegistry::all() + ManagementOperationRegistry::account());
         $expected = array_values(array_unique(array_merge(OperationRegistry::routeSignatures(), $managementRoutes)));
         sort($expected);
         $this->assertSame($apiRoutes, $expected);

@@ -46,6 +46,19 @@
       "custom_url_policy": "the helper reads a cached report first, allows HTTPS endpoints or loopback HTTP only, rejects userinfo/query/fragment, and blocks live mode unless signedGetJson explicitly disables redirects",
       "timeout_seconds": "enforced by the GEOFlow application HTTP client",
       "auth": "signed or configured channel request handled by the GEOFlow application"
+    },
+    "scripts/account_task.py": {
+      "purpose": "Use the bound CLI to manage administrators, tokens, activity logs, security settings, system updates, site settings, theme packages and replications, dashboards, analytics, AI visibility, distribution channels and jobs, hosted sites, city subsites and content, link pool campaigns, knowledge bases, evidence, model settings, prompts, providers, workspace conversations, attachments, articles, topics, media, authors, libraries, categories, manual publications, URL workflows, projects, members, tasks, leads, forms, optimization runs, devices and personal settings, upload selected images, documents, workspace attachments or CSV, save issued credentials and packages in new private files, export authorized articles, reports, publications and leads to a private local file and reconcile operations.",
+      "allowed_hosts": [
+        "operator-selected-geoflow-host"
+      ],
+      "allowed_path_prefixes": [
+        "/api/v1/management/account/"
+      ],
+      "requires_https": "required outside loopback",
+      "custom_url_policy": "The installed CLI uses its bound profile and verifies instance and account identity.",
+      "timeout_seconds": 315,
+      "auth": "Bound CLI profile. Selected operations pass a private local credentials file path to the CLI. Account secrets stay out of arguments and standard output."
     }
   },
   "listeners": {

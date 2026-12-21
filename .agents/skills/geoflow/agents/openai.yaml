@@ -1,4 +1,4 @@
 interface:
   display_name: "GEOFlow"
-  short_description: "Manage GEOFlow topics, themes, tasks and planned updates"
-  default_prompt: "Use $geoflow with a selected CLI profile. Discover identity/capabilities, verify topic/theme contracts, retain Updater plans/stable request IDs, draft versions and receipt checks; report gaps."
+  short_description: "Manage GEOFlow projects, members, tasks, themes and updates"
+  default_prompt: "Use $geoflow with a selected CLI profile. For admin accounts, audit logs, API tokens, security settings, system updates, site settings, theme packages and replications, dashboards, analytics, AI visibility, distribution, hosted sites, city subsites, link pools, knowledge governance, AI configuration, prompt tests, AI workspace, articles, topics, libraries, categories, manual publication, URL workflows, project, member, task, lead, form, optimization, device and personal operations use the account CLI only. Verify the CLI digest, identity and live account catalog, verify topic/theme contracts, retain Updater plans/stable request IDs, draft versions and receipt checks. Report gaps."

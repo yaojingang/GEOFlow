@@ -1,0 +1,1223 @@
+{
+  "status": "blocked",
+  "recorded_at": "2026-12-21T15:59:30+08:00",
+  "blockers": [
+    "protected CLI trust and signing",
+    "WSL",
+    "target cluster and rollout window",
+    "provider-specific acceptance",
+    "sustained production load and performance budget"
+  ],
+  "base_commit": "d5b1bccd1090d5677bdb5bb46e4de0b97f983695",
+  "source": "previous A through G verified file set plus preflight changes",
+  "contract": "account-g-1",
+  "preview_cli_sha256": "19f5d539752df61310ec5c16cd1ff5d001310fc47dd7d249c80086cf3507d765",
+  "skill_helper_sha256": "57d60ff5423aa1176a413f906348aff79d762a9bf016ee922c23bde5789785b7",
+  "preview_zip_sha256": "a1dfbb8b6c69a5eb1bb2f8549e68198dbf13a6f23b24c897b0a7499a34493c7b",
+  "formal_signature": false,
+  "wsl_verified": false,
+  "images": {
+    "application": "sha256:2ce4f2b4985571d3bb661c1cbc96b8f543d5225345a7b2729c425c0845a320f3",
+    "nginx:1.27-alpine": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+    "redis:8-alpine": "sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0",
+    "pgvector/pgvector:pg18": "sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d"
+  },
+  "dockerfile_sha256": "ce03ef89a33a21c5bbe7c1c97e44c111a5adf3504b8adba86e3da9cc08d19c40",
+  "dockerfile_change": "Official Debian HTTPS package mirror in place of Aliyun, PHP 8.4.25 FPM bookworm",
+  "multi_replica": {
+    "replicas": {
+      "first": 859,
+      "second": 977
+    },
+    "fpm_image": "sha256:2ce4f2b4985571d3bb661c1cbc96b8f543d5225345a7b2729c425c0845a320f3",
+    "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+    "inference_image": "ghcr.io/ggml-org/llama.cpp@sha256:2819eb6e66a3748779389ee00ad9fa3b70671db6f066fa259931b732b5e72c10"
+  },
+  "roles": {
+    "pilot_owner": {
+      "scope": {
+        "projects": [
+          1,
+          2
+        ],
+        "welcome": "intro:3.0"
+      },
+      "allowed_catalog": 316,
+      "read_only_catalog": 132,
+      "catalog_sha256": "e6665e04f00a2ca07deb391a42012a3177e797de70009c61a58e76afc32e3627",
+      "channels": {
+        "web": {
+          "user": "pilot_owner",
+          "transport": "web",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 1,
+                "article_id": 3,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 3,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 3,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                3,
+                "geoflow-3"
+              ]
+            ]
+          },
+          "ai_events": [
+            {
+              "ai_model_id": 1,
+              "execution_admin_id": 1,
+              "status": "succeeded",
+              "operation": "governance.model_connection_test"
+            }
+          ],
+          "export": {
+            "rows": 5002,
+            "sha256": "3002f5f693e01c730396267cc5b48aa26331f9747ef5cd69716de23cb72d7f07"
+          },
+          "export_ms": 209.0,
+          "failover": null,
+          "replica_requests": {
+            "second": 7,
+            "first": 6
+          },
+          "agent_health": "forbidden"
+        },
+        "api": {
+          "user": "pilot_owner",
+          "transport": "api",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 1,
+                "article_id": 3,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 3,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 3,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                3,
+                "geoflow-3"
+              ]
+            ]
+          },
+          "ai_events": [
+            {
+              "ai_model_id": 1,
+              "execution_admin_id": 1,
+              "status": "succeeded",
+              "operation": "governance.model_connection_test"
+            }
+          ],
+          "export": {
+            "rows": 5002,
+            "sha256": "3002f5f693e01c730396267cc5b48aa26331f9747ef5cd69716de23cb72d7f07"
+          },
+          "export_ms": 7549.7,
+          "failover": {
+            "single": {
+              "requests": 24,
+              "p95_ms": 1107.1
+            },
+            "recovered": {
+              "requests": 24,
+              "p95_ms": 108.8
+            }
+          },
+          "replica_requests": {
+            "first": 77,
+            "second": 101
+          },
+          "agent_health": "forbidden"
+        },
+        "cli": {
+          "user": "pilot_owner",
+          "transport": "cli",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 1,
+                "article_id": 3,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 3,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 3,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                3,
+                "geoflow-3"
+              ]
+            ]
+          },
+          "ai_events": [
+            {
+              "ai_model_id": 1,
+              "execution_admin_id": 1,
+              "status": "succeeded",
+              "operation": "governance.model_connection_test"
+            }
+          ],
+          "export": {
+            "rows": 5002,
+            "sha256": "3002f5f693e01c730396267cc5b48aa26331f9747ef5cd69716de23cb72d7f07"
+          },
+          "export_ms": 8023.5,
+          "failover": null,
+          "replica_requests": {
+            "first": 72,
+            "second": 71
+          },
+          "agent_health": "forbidden"
+        },
+        "skill": {
+          "user": "pilot_owner",
+          "transport": "skill",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 1,
+                "article_id": 3,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 3,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 3,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                3,
+                "geoflow-3"
+              ]
+            ]
+          },
+          "ai_events": [
+            {
+              "ai_model_id": 1,
+              "execution_admin_id": 1,
+              "status": "succeeded",
+              "operation": "governance.model_connection_test"
+            }
+          ],
+          "export": {
+            "rows": 5002,
+            "sha256": "3002f5f693e01c730396267cc5b48aa26331f9747ef5cd69716de23cb72d7f07"
+          },
+          "export_ms": 7960.4,
+          "failover": null,
+          "replica_requests": {
+            "second": 79,
+            "first": 78
+          },
+          "agent_health": "forbidden"
+        }
+      }
+    },
+    "pilot_member": {
+      "scope": {
+        "projects": [
+          1
+        ],
+        "welcome": "intro:3.0"
+      },
+      "allowed_catalog": 314,
+      "read_only_catalog": 132,
+      "catalog_sha256": "23265369fc77c072253b14e4523d9221519d9802c6bb375485a87808dec6ea97",
+      "channels": {
+        "web": {
+          "user": "pilot_member",
+          "transport": "web",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 2,
+                "article_id": 4,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 4,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 4,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                4,
+                "geoflow-4"
+              ]
+            ]
+          },
+          "ai_events": [
+            {
+              "ai_model_id": 2,
+              "execution_admin_id": 2,
+              "status": "succeeded",
+              "operation": "governance.model_connection_test"
+            }
+          ],
+          "export": {
+            "rows": 0,
+            "sha256": null
+          },
+          "export_ms": 226.3,
+          "failover": null,
+          "replica_requests": {
+            "first": 7,
+            "second": 6
+          },
+          "agent_health": "forbidden"
+        },
+        "api": {
+          "user": "pilot_member",
+          "transport": "api",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 2,
+                "article_id": 4,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 4,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 4,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                4,
+                "geoflow-4"
+              ]
+            ]
+          },
+          "ai_events": [
+            {
+              "ai_model_id": 2,
+              "execution_admin_id": 2,
+              "status": "succeeded",
+              "operation": "governance.model_connection_test"
+            }
+          ],
+          "export": {
+            "rows": 0,
+            "sha256": null
+          },
+          "export_ms": 112.6,
+          "failover": {
+            "single": {
+              "requests": 24,
+              "p95_ms": 1260.4
+            },
+            "recovered": {
+              "requests": 24,
+              "p95_ms": 381.7
+            }
+          },
+          "replica_requests": {
+            "second": 51,
+            "first": 27
+          },
+          "agent_health": "forbidden"
+        },
+        "cli": {
+          "user": "pilot_member",
+          "transport": "cli",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 2,
+                "article_id": 4,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 4,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 4,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                4,
+                "geoflow-4"
+              ]
+            ]
+          },
+          "ai_events": [
+            {
+              "ai_model_id": 2,
+              "execution_admin_id": 2,
+              "status": "succeeded",
+              "operation": "governance.model_connection_test"
+            }
+          ],
+          "export": {
+            "rows": 0,
+            "sha256": null
+          },
+          "export_ms": 391.4,
+          "failover": null,
+          "replica_requests": {
+            "first": 22,
+            "second": 21
+          },
+          "agent_health": "forbidden"
+        },
+        "skill": {
+          "user": "pilot_member",
+          "transport": "skill",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 2,
+                "article_id": 4,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 4,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 4,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                4,
+                "geoflow-4"
+              ]
+            ]
+          },
+          "ai_events": [
+            {
+              "ai_model_id": 2,
+              "execution_admin_id": 2,
+              "status": "succeeded",
+              "operation": "governance.model_connection_test"
+            }
+          ],
+          "export": {
+            "rows": 0,
+            "sha256": null
+          },
+          "export_ms": 746.2,
+          "failover": null,
+          "replica_requests": {
+            "second": 29,
+            "first": 28
+          },
+          "agent_health": "forbidden"
+        }
+      }
+    },
+    "pilot_super_admin": {
+      "scope": {
+        "projects": [
+          1,
+          2
+        ],
+        "welcome": "intro:3.0"
+      },
+      "allowed_catalog": 490,
+      "read_only_catalog": 174,
+      "catalog_sha256": "4588dbd4fc4f52f7559e535790787b28c1b5cf2e054a025b9b3bb5851e1d0486",
+      "channels": {
+        "web": {
+          "user": "pilot_super_admin",
+          "transport": "web",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 3,
+                "article_id": 5,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 5,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 5,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                5,
+                "geoflow-5"
+              ]
+            ]
+          },
+          "ai_events": [
+            {
+              "ai_model_id": 3,
+              "execution_admin_id": 3,
+              "status": "succeeded",
+              "operation": "governance.model_connection_test"
+            }
+          ],
+          "export": {
+            "rows": 5002,
+            "sha256": "3002f5f693e01c730396267cc5b48aa26331f9747ef5cd69716de23cb72d7f07"
+          },
+          "export_ms": 263.3,
+          "failover": null,
+          "replica_requests": {
+            "first": 7,
+            "second": 6
+          },
+          "agent_health": "ok"
+        },
+        "api": {
+          "user": "pilot_super_admin",
+          "transport": "api",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 3,
+                "article_id": 5,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 5,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 5,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                5,
+                "geoflow-5"
+              ]
+            ]
+          },
+          "ai_events": [
+            {
+              "ai_model_id": 3,
+              "execution_admin_id": 3,
+              "status": "succeeded",
+              "operation": "governance.model_connection_test"
+            }
+          ],
+          "export": {
+            "rows": 5002,
+            "sha256": "3002f5f693e01c730396267cc5b48aa26331f9747ef5cd69716de23cb72d7f07"
+          },
+          "export_ms": 6775.3,
+          "failover": {
+            "single": {
+              "requests": 24,
+              "p95_ms": 1118.1
+            },
+            "recovered": {
+              "requests": 24,
+              "p95_ms": 124.2
+            }
+          },
+          "replica_requests": {
+            "second": 101,
+            "first": 78
+          },
+          "agent_health": "ok"
+        },
+        "cli": {
+          "user": "pilot_super_admin",
+          "transport": "cli",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 3,
+                "article_id": 5,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 5,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 5,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                5,
+                "geoflow-5"
+              ]
+            ]
+          },
+          "ai_events": [
+            {
+              "ai_model_id": 3,
+              "execution_admin_id": 3,
+              "status": "succeeded",
+              "operation": "governance.model_connection_test"
+            }
+          ],
+          "export": {
+            "rows": 5002,
+            "sha256": "3002f5f693e01c730396267cc5b48aa26331f9747ef5cd69716de23cb72d7f07"
+          },
+          "export_ms": 6996.5,
+          "failover": null,
+          "replica_requests": {
+            "second": 73,
+            "first": 73
+          },
+          "agent_health": "ok"
+        },
+        "skill": {
+          "user": "pilot_super_admin",
+          "transport": "skill",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 3,
+                "article_id": 5,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 5,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 5,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                5,
+                "geoflow-5"
+              ]
+            ]
+          },
+          "ai_events": [
+            {
+              "ai_model_id": 3,
+              "execution_admin_id": 3,
+              "status": "succeeded",
+              "operation": "governance.model_connection_test"
+            }
+          ],
+          "export": {
+            "rows": 5002,
+            "sha256": "3002f5f693e01c730396267cc5b48aa26331f9747ef5cd69716de23cb72d7f07"
+          },
+          "export_ms": 12519.8,
+          "failover": null,
+          "replica_requests": {
+            "second": 81,
+            "first": 81
+          },
+          "agent_health": "ok"
+        }
+      }
+    },
+    "pilot_staff": {
+      "scope": {
+        "projects": [
+          1
+        ],
+        "welcome": "intro:3.0"
+      },
+      "allowed_catalog": 228,
+      "read_only_catalog": 96,
+      "catalog_sha256": "9f9084d336beebabbdfd291fdf576aecc64e52f0d41478f537ead2affb672417",
+      "channels": {
+        "web": {
+          "user": "pilot_staff",
+          "transport": "web",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 4,
+                "article_id": 6,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 6,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 6,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                6,
+                "geoflow-6"
+              ]
+            ]
+          },
+          "ai_events": [],
+          "export": {
+            "rows": 5002,
+            "sha256": "3002f5f693e01c730396267cc5b48aa26331f9747ef5cd69716de23cb72d7f07"
+          },
+          "export_ms": 700.9,
+          "failover": null,
+          "replica_requests": {
+            "second": 7,
+            "first": 6
+          },
+          "agent_health": "forbidden"
+        },
+        "api": {
+          "user": "pilot_staff",
+          "transport": "api",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 4,
+                "article_id": 6,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 6,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 6,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                6,
+                "geoflow-6"
+              ]
+            ]
+          },
+          "ai_events": [],
+          "export": {
+            "rows": 5002,
+            "sha256": "3002f5f693e01c730396267cc5b48aa26331f9747ef5cd69716de23cb72d7f07"
+          },
+          "export_ms": 23993.2,
+          "failover": {
+            "single": {
+              "requests": 24,
+              "p95_ms": 1284.7
+            },
+            "recovered": {
+              "requests": 24,
+              "p95_ms": 362.3
+            }
+          },
+          "replica_requests": {
+            "first": 77,
+            "second": 101
+          },
+          "agent_health": "forbidden"
+        },
+        "cli": {
+          "user": "pilot_staff",
+          "transport": "cli",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 4,
+                "article_id": 6,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 6,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 6,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                6,
+                "geoflow-6"
+              ]
+            ]
+          },
+          "ai_events": [],
+          "export": {
+            "rows": 5002,
+            "sha256": "3002f5f693e01c730396267cc5b48aa26331f9747ef5cd69716de23cb72d7f07"
+          },
+          "export_ms": 13525.3,
+          "failover": null,
+          "replica_requests": {
+            "second": 70,
+            "first": 70
+          },
+          "agent_health": "forbidden"
+        },
+        "skill": {
+          "user": "pilot_staff",
+          "transport": "skill",
+          "outcome": {
+            "runs": [
+              {
+                "task_id": 4,
+                "article_id": 6,
+                "status": "completed"
+              }
+            ],
+            "deliveries": [
+              {
+                "article_id": 6,
+                "distribution_channel_id": 1,
+                "status": "synced"
+              }
+            ],
+            "articles": [
+              {
+                "id": 6,
+                "status": "published"
+              }
+            ],
+            "received": [
+              [
+                6,
+                "geoflow-6"
+              ]
+            ]
+          },
+          "ai_events": [],
+          "export": {
+            "rows": 5002,
+            "sha256": "3002f5f693e01c730396267cc5b48aa26331f9747ef5cd69716de23cb72d7f07"
+          },
+          "export_ms": 12453.6,
+          "failover": null,
+          "replica_requests": {
+            "second": 76,
+            "first": 76
+          },
+          "agent_health": "forbidden"
+        }
+      }
+    },
+    "pilot_client": {
+      "scope": {
+        "projects": [
+          1
+        ],
+        "welcome": "intro:3.0"
+      },
+      "allowed_catalog": 24,
+      "read_only_catalog": 17,
+      "catalog_sha256": "adb1f10437ef1cdc0e676cb01e64bd948a2ac95bd5005dd3f78b8272c6498310",
+      "channels": {
+        "web": {
+          "user": "pilot_client",
+          "transport": "web",
+          "outcome": {
+            "runs": [],
+            "deliveries": [],
+            "articles": [
+              {
+                "id": 3,
+                "status": "draft"
+              }
+            ],
+            "received": []
+          },
+          "ai_events": [],
+          "export": {
+            "rows": 0,
+            "sha256": null
+          },
+          "export_ms": 78.7,
+          "failover": null,
+          "replica_requests": {
+            "second": 7,
+            "first": 6
+          },
+          "agent_health": "forbidden"
+        },
+        "api": {
+          "user": "pilot_client",
+          "transport": "api",
+          "outcome": {
+            "runs": [],
+            "deliveries": [],
+            "articles": [
+              {
+                "id": 3,
+                "status": "draft"
+              }
+            ],
+            "received": []
+          },
+          "ai_events": [],
+          "export": {
+            "rows": 0,
+            "sha256": null
+          },
+          "export_ms": 111.0,
+          "failover": {
+            "single": {
+              "requests": 24,
+              "p95_ms": 1113.7
+            },
+            "recovered": {
+              "requests": 24,
+              "p95_ms": 141.2
+            }
+          },
+          "replica_requests": {
+            "first": 26,
+            "second": 49
+          },
+          "agent_health": "forbidden"
+        },
+        "cli": {
+          "user": "pilot_client",
+          "transport": "cli",
+          "outcome": {
+            "runs": [],
+            "deliveries": [],
+            "articles": [
+              {
+                "id": 3,
+                "status": "draft"
+              }
+            ],
+            "received": []
+          },
+          "ai_events": [],
+          "export": {
+            "rows": 0,
+            "sha256": null
+          },
+          "export_ms": 426.2,
+          "failover": null,
+          "replica_requests": {
+            "second": 18,
+            "first": 18
+          },
+          "agent_health": "forbidden"
+        },
+        "skill": {
+          "user": "pilot_client",
+          "transport": "skill",
+          "outcome": {
+            "runs": [],
+            "deliveries": [],
+            "articles": [
+              {
+                "id": 3,
+                "status": "draft"
+              }
+            ],
+            "received": []
+          },
+          "ai_events": [],
+          "export": {
+            "rows": 0,
+            "sha256": null
+          },
+          "export_ms": 817.9,
+          "failover": null,
+          "replica_requests": {
+            "second": 23,
+            "first": 23
+          },
+          "agent_health": "forbidden"
+        }
+      }
+    }
+  },
+  "scale": {
+    "URL_CATEGORY_SCALE": [
+      {
+        "articles": 100000,
+        "target_articles": 10000,
+        "category_rules": 1,
+        "hosted_records": 0,
+        "check_seconds": 1.97,
+        "batch_max_ms": 140.66,
+        "apply_service_ms": 36.63,
+        "refresh_seconds": 1.94,
+        "memory_delta_mib": 8
+      },
+      {
+        "articles": 300000,
+        "target_articles": 200000,
+        "category_rules": 10,
+        "hosted_records": 50000,
+        "check_seconds": 99.06,
+        "batch_max_ms": 471.8,
+        "apply_service_ms": 135.19,
+        "refresh_seconds": 86.89,
+        "memory_delta_mib": 4
+      }
+    ],
+    "URL_SCALE": [
+      {
+        "articles": 100000,
+        "rules": 1,
+        "slug_histories": 0,
+        "start_http_ms": 151.91,
+        "status_http_p95_ms": 12.45,
+        "check_seconds": 18.37,
+        "segments": 205,
+        "batch_max_ms": 190.98,
+        "memory_delta_mib": 2,
+        "apply_http_ms": 49.52,
+        "refresh_seconds": 26.26,
+        "front_baseline_p95_ms": 602.93,
+        "front_loaded_p95_ms": 502.75,
+        "lock_wait_samples": 0
+      },
+      {
+        "articles": 300000,
+        "rules": 10,
+        "slug_histories": 0,
+        "start_http_ms": 132.24,
+        "status_http_p95_ms": 14.1,
+        "check_seconds": 67.2,
+        "segments": 605,
+        "batch_max_ms": 473.17,
+        "memory_delta_mib": 0,
+        "apply_http_ms": 81.35,
+        "refresh_seconds": 6.04,
+        "front_baseline_p95_ms": 1297.74,
+        "front_loaded_p95_ms": 822.67,
+        "lock_wait_samples": 0
+      },
+      {
+        "articles": 500000,
+        "rules": 30,
+        "slug_histories": 2510000,
+        "start_http_ms": 80.37,
+        "status_http_p95_ms": 12.04,
+        "check_seconds": 754.18,
+        "segments": 26105,
+        "batch_max_ms": 1063.16,
+        "memory_delta_mib": 2,
+        "apply_http_ms": 77.22,
+        "refresh_seconds": 11.28,
+        "front_baseline_p95_ms": 941.8,
+        "front_loaded_p95_ms": 1857.64,
+        "lock_wait_samples": 0
+      }
+    ]
+  },
+  "projects": [
+    {
+      "projects": 2,
+      "clients": {
+        "web": {
+          "samples": 20,
+          "p95_ms": 122.7,
+          "max_queries": 29,
+          "peak_php_bytes": 4194304
+        },
+        "api": {
+          "samples": 20,
+          "p95_ms": 164.6,
+          "max_queries": 31,
+          "peak_php_bytes": 4194304
+        },
+        "cli": {
+          "samples": 20,
+          "p95_ms": 438.8,
+          "max_queries": 38,
+          "peak_php_bytes": 4194304
+        },
+        "skill": {
+          "samples": 20,
+          "p95_ms": 1035.9,
+          "max_queries": 45,
+          "peak_php_bytes": 4194304
+        }
+      }
+    },
+    {
+      "projects": 20,
+      "clients": {
+        "web": {
+          "samples": 20,
+          "p95_ms": 162.5,
+          "max_queries": 29,
+          "peak_php_bytes": 4194304
+        },
+        "api": {
+          "samples": 20,
+          "p95_ms": 148.2,
+          "max_queries": 31,
+          "peak_php_bytes": 4194304
+        },
+        "cli": {
+          "samples": 20,
+          "p95_ms": 438.3,
+          "max_queries": 38,
+          "peak_php_bytes": 4194304
+        },
+        "skill": {
+          "samples": 20,
+          "p95_ms": 1023.3,
+          "max_queries": 45,
+          "peak_php_bytes": 4194304
+        }
+      }
+    }
+  ],
+  "tests": {
+    "account_php": [
+      62,
+      8162
+    ],
+    "scale_php": [
+      2,
+      550194
+    ],
+    "cli_release": 24,
+    "skill": 58,
+    "preflight": 9,
+    "management_coverage": {
+      "admin_routes": 457,
+      "legacy_operations": 41,
+      "management_operations": 24,
+      "mode": "checked"
+    }
+  },
+  "matrix_log_sha256": {
+    "roll/skill-rollpg.log": "8410276633c69d59ba68751dd8bdbcbbd26c7689b0da362d7eea726fceff427c",
+    "roll/skill-roll.log": "8410276633c69d59ba68751dd8bdbcbbd26c7689b0da362d7eea726fceff427c",
+    "linux5.log": "8410276633c69d59ba68751dd8bdbcbbd26c7689b0da362d7eea726fceff427c",
+    "rep12.log": "67ee654b281b6dda03268986654ac7381c5850dbfb764fa47c6c74614ec7b811",
+    "rep13.log": "bf8139b386929d593d758ddbe54f8cc6b166a7a3cfab86b0ba25247ae44e89d9",
+    "loadg.log": "bb96718ced2eb5717ed08f6212fdd425d7bff00843a2a0bae3965b5efa33c03d",
+    "scale.log": "a67c9120cc2ad8b240678b9ec68b01409f6f71d5dceb9e087a66babc07423e0c"
+  },
+  "files": {
+    ".github/workflows/ci.yml": "f175067a703ce95f9b47934a1f5b69c3101766cd52e154c22b0189e5bbc50a29",
+    "docs/api/account-rollout.md": "044643329c2b9cea40e27b9a2b085f57f17707a083a612716f27f558ebedf928",
+    "tests/Browser/account_acceptance.py": "6ddeb9ea06c5647f8569550127a2df79d8704c401af7110189f3d224237ae87c",
+    "tests/Browser/account_batch_a.py": "4d08b88fab0bcc0a81c44a7f14de1bacd51972118d6ca6045e6ed51411ef35e1",
+    "tests/Browser/account_batch_g.py": "3b83f2bb39cb6f36cdebd6df55abbb2a0281713de25666317c1207e7f80b1477",
+    "tests/Browser/account_task_pilot.py": "17fadcccefb05900692eb492c0a55c4d0e847b5b16f014488448142b9d1c03c3",
+    "tests/Browser/account_task_pilot.php": "c87d60bac524addf27e48663be92ff92c212b9616faeba42b6328affd02d8ed5",
+    "tests/Browser/account_replicas.py": "634b32ed8352ecf13bb0fb68d0065fd08292568f46171b87df27042188264527",
+    "tests/Browser/account_signed.py": "58e9e4faf860f3914dd8ec2058535484d1b8cca1771d58499fb56616fd1891e7",
+    "tests/Browser/account_scale.py": "ccae5a22b194ad4d7b0178075cd837cc84f61165f56807dc59be1f800437b5c5",
+    "tests/Browser/test_account_preflight.py": "9207db31af14b7e821ef7cd3ffe55c37a3927d8950b54f517caee1b3e59cde3a"
+  }
+}

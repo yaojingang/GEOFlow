@@ -258,17 +258,7 @@ class CitySubsiteController extends Controller
 
         $search = trim((string) $request->query('search', ''));
         if ($search !== '') {
-            $like = '%'.mb_strtolower($search, 'UTF-8').'%';
-            $matches = ChinaRegion::query()
-                ->selectableSubsiteNodes()
-                ->where(function ($q) use ($like): void {
-                    $q->whereRaw('LOWER(name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(short_name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(pinyin) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(pinyin_short) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(default_slug) LIKE ?', [$like])
-                        ->orWhere('adcode', 'like', $like);
-                })
+            $matches = ChinaRegion::query()->matchingSubsites($search)
                 ->when($onlyActiveSubsites, fn ($q) => $q->whereIn('adcode', array_keys($activeAdcodes) ?: ['__none__']))
                 ->orderBy('level')
                 ->orderBy('tier')

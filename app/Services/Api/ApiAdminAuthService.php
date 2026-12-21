@@ -18,7 +18,7 @@ class ApiAdminAuthService
     /**
      * @return array<string, mixed>
      */
-    public function login(string $username, string $password, string $ipAddress = '', string $userAgent = '', ?array $requestedScopes = null): array
+    public function login(string $username, string $password, string $ipAddress = '', string $userAgent = '', ?array $requestedScopes = null, ?string $accountSet = null): array
     {
         app(RecoveryState::class)->assertHttpReady();
         $username = trim($username);
@@ -41,7 +41,7 @@ class ApiAdminAuthService
             ]);
         }
 
-        $loginResult = DB::transaction(function () use ($username, $password, $ipAddress, $requestedScopes): array {
+        $loginResult = DB::transaction(function () use ($username, $password, $ipAddress, $requestedScopes, $accountSet): array {
             $admin = Admin::query()
                 ->where('username', $username)
                 ->lockForUpdate()
@@ -54,6 +54,13 @@ class ApiAdminAuthService
             $passwordMatches = $admin ? password_verify($password, (string) $admin->password) : false;
             if (! $admin || $status !== 'active' || ! $passwordMatches) {
                 return ['error' => 'invalid_credentials'];
+            }
+            if ($accountSet !== null) {
+                $token = app(AccountSession::class)->issue($admin, $accountSet);
+                $admin->forceFill(['last_login' => now()])->save();
+                $this->loginLockService->clearFailedAttempts($username, $ipAddress);
+
+                return ['admin' => $admin, 'token' => $token];
             }
             if (! $admin->canUseApiTokens()) {
                 return ['error' => 'role_forbidden'];

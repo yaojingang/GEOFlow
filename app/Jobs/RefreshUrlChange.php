@@ -100,11 +100,27 @@ class RefreshUrlChange implements ShouldQueue
                         'article' => fn ($article) => $article->withTrashed()->select(['id', 'slug', 'category_id', 'created_at']),
                         'article.category:id,slug',
                     ])->orderBy('id')->limit(200)->get();
+                    $updates = [];
                     foreach ($rows as $row) {
                         if ($row->article instanceof Article) {
-                            $row->forceFill(['remote_url' => $urls->article($channel, $row->article)])->save();
+                            $url = $urls->article($channel, $row->article);
+                            if (DB::getDriverName() === 'pgsql') {
+                                $updates[] = ['id' => $row->id, 'remote_url' => $url];
+                            } else {
+                                $row->forceFill(['remote_url' => $url])->save();
+                            }
                         }
                         $progress['refresh_after'] = (int) $row->id;
+                    }
+                    if ($updates !== []) {
+                        DB::update(<<<'SQL'
+                            UPDATE article_distributions AS d
+                            SET remote_url = changed.remote_url, updated_at = CURRENT_TIMESTAMP
+                            FROM jsonb_to_recordset(?::jsonb) AS changed(id bigint, remote_url text)
+                            WHERE d.id = changed.id AND d.distribution_channel_id = ?
+                              AND d.status = 'synced' AND d.action <> 'delete'
+                              AND d.remote_url IS DISTINCT FROM changed.remote_url
+                            SQL, [json_encode($updates, JSON_THROW_ON_ERROR), $channel->id]);
                     }
                     $profile = $channel->hostedSiteProfile;
                     if ($profile) {

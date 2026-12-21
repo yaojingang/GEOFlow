@@ -1,0 +1,122 @@
+name: Isolated account acceptance
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/cli-parity.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
+        with:
+          php-version: '8.4'
+          extensions: mbstring, intl, pdo_sqlite, sqlite3, zip, pcntl, curl, fileinfo, sodium
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Build one temporary client and frontend
+        run: |
+          set -euo pipefail
+          composer install --no-interaction --prefer-dist --no-progress
+          npm ci
+          npm run build
+          python3 -B tests/Browser/account_candidate.py "$RUNNER_TEMP/candidate"
+          tar -cf "$RUNNER_TEMP/inputs.tar" public/build -C "$RUNNER_TEMP" candidate
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: preview-inputs
+          path: ${{ runner.temp }}/inputs.tar
+          retention-days: 1
+  test:
+    needs: preview
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [0, 1, 2, 3, 4, 5, 6, 7, scale, load]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
+        with:
+          php-version: '8.4'
+          extensions: mbstring, intl, pdo_sqlite, sqlite3, zip, pcntl, curl, fileinfo, sodium, pdo_pgsql
+          coverage: none
+          tools: composer:v2
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: preview-inputs
+          path: ${{ runner.temp }}
+      - name: Exercise isolated fixtures
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          tar -xf "$RUNNER_TEMP/inputs.tar" public/build
+          tar -xf "$RUNNER_TEMP/inputs.tar" -C "$RUNNER_TEMP" candidate
+          export GEOFLOW_TEST_CANDIDATE="$RUNNER_TEMP/candidate"
+          composer install --no-interaction --prefer-dist --no-progress
+          docker pull pgvector/pgvector:pg18
+          python3 -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          python -m pip install requests beautifulsoup4 'psycopg[binary]>=3,<4'
+          case "$SUITE" in
+            scale) mkdir evidence; python -B tests/Browser/account_scale.py | tee evidence/scale.json ;;
+            load) mkdir evidence; python -B tests/Browser/account_load.py --postgres | tee evidence/load.jsonl ;;
+            *) PYTHONPATH=tests/Browser python -B -c 'import os, pathlib, account_acceptance as a; a.replay(pathlib.Path("evidence"), pathlib.Path(os.environ["GEOFLOW_TEST_CANDIDATE"]), int(os.environ["SUITE"]), 8)' ;;
+          esac
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: results-${{ matrix.suite }}
+          path: evidence/
+          retention-days: 3
+  verify:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: preview-inputs
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: results-*
+          merge-multiple: true
+          path: evidence
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
+        with:
+          php-version: '8.4'
+          extensions: mbstring, intl, pdo_sqlite, sqlite3, zip, pcntl, curl, fileinfo, sodium
+          coverage: none
+          tools: composer:v2
+      - name: Compare every role, scope, receipt and client digest
+        run: |
+          set -euo pipefail
+          tar -xf "$RUNNER_TEMP/inputs.tar" -C "$RUNNER_TEMP" candidate
+          python3 -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          python -m pip install requests beautifulsoup4
+          composer install --no-interaction --prefer-dist --no-progress
+          python -B tests/Browser/account_acceptance.py "$RUNNER_TEMP/candidate" --check-results evidence
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: account-summary
+          path: |
+            evidence/matrix.json
+            evidence/load.jsonl
+            evidence/scale.json
+          retention-days: 7

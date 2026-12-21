@@ -15,6 +15,7 @@ use App\Services\Topics\TopicNamespaceGuard;
 use App\Services\Topics\TopicReadModel;
 use App\Services\Topics\TopicService;
 use App\Services\Topics\TopicSiteSettings;
+use App\Support\Site\ArticlePermalinkPolicy;
 use Illuminate\Support\Facades\DB;
 use PDO;
 use Tests\TestCase;
@@ -103,6 +104,30 @@ class TopicReviewReadConsistencyTest extends TestCase
                 $this->assertTrue(app(TopicReadModel::class)->all($key)->isEmpty());
             },
         );
+    }
+
+    public function test_one_namespace_check_shares_category_queries_across_rules_and_reads_fresh_on_the_next_call(): void
+    {
+        $policy = ArticlePermalinkPolicy::defaults();
+        for ($i = 1; $i < 30; $i++) {
+            $policy = $policy->activate('/{category}/revision-'.$i.'/{slug}');
+        }
+        SiteSetting::query()->updateOrCreate(['setting_key' => ArticlePermalinkPolicy::SETTING_KEY], [
+            'setting_value' => json_encode($policy->toArray(), JSON_THROW_ON_ERROR),
+        ]);
+        $guard = app(TopicNamespaceGuard::class);
+        DB::enableQueryLog();
+        try {
+            $this->assertSame([], $guard->conflicts('primary'));
+            $checks = array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'LOWER(TRIM(slug))'));
+            $this->assertCount(2, $checks);
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        DB::table('categories')->insert(['name' => 'Legacy topics', 'slug' => 'topics']);
+        $this->assertCount(29, $guard->conflicts('primary'));
     }
 
     public function test_primary_namespace_conflicts_remain_immediate_with_a_lagging_read_replica(): void

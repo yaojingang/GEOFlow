@@ -1,0 +1,4097 @@
+{
+    "contract": "account-g-1",
+    "operations": {
+        "account.info": {
+            "domain": "personal",
+            "mode": "session",
+            "cli": "account info",
+            "routes": [
+                "admin.login"
+            ]
+        },
+        "account.locale.update": {
+            "domain": "personal",
+            "mode": "preview_required",
+            "cli": "account manage account.locale.update",
+            "routes": [
+                "admin.locale.switch"
+            ]
+        },
+        "account.login": {
+            "domain": "personal",
+            "mode": "session",
+            "cli": "login --permission-set account",
+            "routes": [
+                "admin.login.attempt"
+            ]
+        },
+        "account.logout": {
+            "domain": "personal",
+            "mode": "session",
+            "cli": "account logout",
+            "routes": [
+                "admin.logout"
+            ]
+        },
+        "account.password.update": {
+            "domain": "personal",
+            "mode": "preview_required",
+            "cli": "account manage account.password.update",
+            "routes": [
+                "admin.account.password.update"
+            ]
+        },
+        "account.profile.update": {
+            "domain": "personal",
+            "mode": "preview_required",
+            "cli": "account manage account.profile.update",
+            "routes": [
+                "admin.account.profile.update"
+            ]
+        },
+        "account.recent.list": {
+            "domain": "personal",
+            "mode": "read",
+            "cli": "account manage account.recent.list",
+            "routes": [
+                "admin.recent.index"
+            ]
+        },
+        "account.session": {
+            "domain": "personal",
+            "mode": "session",
+            "cli": "account whoami",
+            "routes": [
+                "admin.entry"
+            ]
+        },
+        "account.show": {
+            "domain": "personal",
+            "mode": "read",
+            "cli": "account manage account.show",
+            "routes": [
+                "admin.account.show"
+            ]
+        },
+        "account.welcome.dismiss": {
+            "domain": "personal",
+            "mode": "preview_required",
+            "cli": "account manage account.welcome.dismiss",
+            "routes": [
+                "admin.welcome.dismiss"
+            ]
+        },
+        "browser-clients.list": {
+            "domain": "personal",
+            "mode": "read",
+            "cli": "account manage browser-clients.list",
+            "routes": [
+                "admin.account.browser-clients.index"
+            ]
+        },
+        "browser-clients.revoke": {
+            "domain": "personal",
+            "mode": "preview_required",
+            "cli": "account manage browser-clients.revoke",
+            "routes": [
+                "admin.account.browser-clients.destroy"
+            ]
+        },
+        "content.admins.create": {
+            "domain": "governance",
+            "mode": "preview_required",
+            "cli": "account manage content.admins.create",
+            "routes": [
+                "admin.admin-users.store"
+            ]
+        },
+        "content.admins.create-schema": {
+            "domain": "governance",
+            "mode": "read",
+            "cli": "account manage content.admins.create-schema",
+            "routes": [
+                "admin.admin-users.create"
+            ]
+        },
+        "content.admins.delete": {
+            "domain": "governance",
+            "mode": "preview_required",
+            "cli": "account manage content.admins.delete",
+            "routes": [
+                "admin.admin-users.delete"
+            ]
+        },
+        "content.admins.edit-schema": {
+            "domain": "governance",
+            "mode": "read",
+            "cli": "account manage content.admins.edit-schema",
+            "routes": [
+                "admin.admin-users.edit"
+            ]
+        },
+        "content.admins.list": {
+            "domain": "governance",
+            "mode": "read",
+            "cli": "account manage content.admins.list",
+            "routes": [
+                "admin.admin-users.index"
+            ]
+        },
+        "content.admins.show": {
+            "domain": "governance",
+            "mode": "read",
+            "cli": "account manage content.admins.show",
+            "routes": [
+                "admin.admin-users.edit"
+            ]
+        },
+        "content.admins.status.update": {
+            "domain": "governance",
+            "mode": "preview_required",
+            "cli": "account manage content.admins.status.update",
+            "routes": [
+                "admin.admin-users.toggle-status"
+            ]
+        },
+        "content.admins.update": {
+            "domain": "governance",
+            "mode": "preview_required",
+            "cli": "account manage content.admins.update",
+            "routes": [
+                "admin.admin-users.update"
+            ]
+        },
+        "content.ai-models.chunking.update": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-models.chunking.update",
+            "routes": [
+                "admin.ai-models.chunking-config"
+            ]
+        },
+        "content.ai-models.create": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-models.create",
+            "routes": [
+                "admin.ai-models.store"
+            ]
+        },
+        "content.ai-models.create-schema": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.ai-models.create-schema",
+            "routes": [
+                "admin.ai-models.create"
+            ]
+        },
+        "content.ai-models.delete": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-models.delete",
+            "routes": [
+                "admin.ai-models.delete"
+            ]
+        },
+        "content.ai-models.edit-schema": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.ai-models.edit-schema",
+            "routes": [
+                "admin.ai-models.edit"
+            ]
+        },
+        "content.ai-models.embedding-default.update": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-models.embedding-default.update",
+            "routes": [
+                "admin.ai-models.default-embedding"
+            ]
+        },
+        "content.ai-models.list": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.ai-models.list",
+            "routes": [
+                "admin.ai-models.index"
+            ]
+        },
+        "content.ai-models.personal-defaults.update": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-models.personal-defaults.update",
+            "routes": [
+                "admin.ai-models.personal-defaults"
+            ]
+        },
+        "content.ai-models.show": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.ai-models.show",
+            "routes": [
+                "admin.ai-models.edit"
+            ]
+        },
+        "content.ai-models.test": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-models.test",
+            "routes": [
+                "admin.ai-models.test"
+            ]
+        },
+        "content.ai-models.update": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-models.update",
+            "routes": [
+                "admin.ai-models.update"
+            ]
+        },
+        "content.ai-sources.bindings.test": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-sources.bindings.test",
+            "routes": [
+                "admin.ai-source-providers.model-bindings.test"
+            ]
+        },
+        "content.ai-sources.bindings.update": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-sources.bindings.update",
+            "routes": [
+                "admin.ai-source-providers.model-bindings"
+            ]
+        },
+        "content.ai-sources.bindings.upsert-model": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-sources.bindings.upsert-model",
+            "routes": [
+                "admin.ai-source-providers.model-bindings.upsert-api"
+            ]
+        },
+        "content.ai-sources.create": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-sources.create",
+            "routes": [
+                "admin.ai-source-providers.store"
+            ]
+        },
+        "content.ai-sources.create-schema": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.ai-sources.create-schema",
+            "routes": [
+                "admin.ai-source-providers.create"
+            ]
+        },
+        "content.ai-sources.delete": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-sources.delete",
+            "routes": [
+                "admin.ai-source-providers.delete"
+            ]
+        },
+        "content.ai-sources.edit-schema": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.ai-sources.edit-schema",
+            "routes": [
+                "admin.ai-source-providers.edit"
+            ]
+        },
+        "content.ai-sources.list": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.ai-sources.list",
+            "routes": [
+                "admin.ai-source-providers.index"
+            ]
+        },
+        "content.ai-sources.show": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.ai-sources.show",
+            "routes": [
+                "admin.ai-source-providers.edit"
+            ]
+        },
+        "content.ai-sources.test": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-sources.test",
+            "routes": [
+                "admin.ai-source-providers.test"
+            ]
+        },
+        "content.ai-sources.update": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.ai-sources.update",
+            "routes": [
+                "admin.ai-source-providers.update"
+            ]
+        },
+        "content.ai.configuration-overview": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.ai.configuration-overview",
+            "routes": [
+                "admin.ai.configurator"
+            ]
+        },
+        "content.analytics.content": {
+            "domain": "analytics",
+            "mode": "read",
+            "cli": "account manage content.analytics.content",
+            "routes": [
+                "admin.analytics.content"
+            ]
+        },
+        "content.analytics.distribution": {
+            "domain": "analytics",
+            "mode": "read",
+            "cli": "account manage content.analytics.distribution",
+            "routes": [
+                "admin.analytics.distribution"
+            ]
+        },
+        "content.analytics.leads": {
+            "domain": "analytics",
+            "mode": "read",
+            "cli": "account manage content.analytics.leads",
+            "routes": [
+                "admin.analytics.leads"
+            ]
+        },
+        "content.analytics.overview": {
+            "domain": "analytics",
+            "mode": "read",
+            "cli": "account manage content.analytics.overview",
+            "routes": [
+                "admin.analytics"
+            ]
+        },
+        "content.analytics.traffic": {
+            "domain": "analytics",
+            "mode": "read",
+            "cli": "account manage content.analytics.traffic",
+            "routes": [
+                "admin.analytics.traffic"
+            ]
+        },
+        "content.articles.batch.force-delete": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.batch.force-delete",
+            "routes": [
+                "admin.articles.batch.force-delete"
+            ]
+        },
+        "content.articles.batch.restore": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.batch.restore",
+            "routes": [
+                "admin.articles.batch.restore"
+            ]
+        },
+        "content.articles.batch.review": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.batch.review",
+            "routes": [
+                "admin.articles.batch.update-review"
+            ]
+        },
+        "content.articles.batch.status": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.batch.status",
+            "routes": [
+                "admin.articles.batch.update-status"
+            ]
+        },
+        "content.articles.batch.trash": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.batch.trash",
+            "routes": [
+                "admin.articles.batch.delete"
+            ]
+        },
+        "content.articles.create": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.create",
+            "routes": [
+                "admin.articles.store"
+            ]
+        },
+        "content.articles.create-schema": {
+            "domain": "articles",
+            "mode": "read",
+            "cli": "account manage content.articles.create-schema",
+            "routes": [
+                "admin.articles.create"
+            ]
+        },
+        "content.articles.edit-schema": {
+            "domain": "articles",
+            "mode": "read",
+            "cli": "account manage content.articles.edit-schema",
+            "routes": [
+                "admin.articles.edit"
+            ]
+        },
+        "content.articles.editor.generate": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.editor.generate",
+            "routes": [
+                "admin.articles.editor.generate"
+            ]
+        },
+        "content.articles.editor.images.upload": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.editor.images.upload",
+            "routes": [
+                "admin.articles.editor.images.upload"
+            ]
+        },
+        "content.articles.editor.titles": {
+            "domain": "articles",
+            "mode": "read",
+            "cli": "account manage content.articles.editor.titles",
+            "routes": [
+                "admin.articles.editor.titles"
+            ]
+        },
+        "content.articles.editor.wechat-export": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.editor.wechat-export",
+            "routes": [
+                "admin.articles.editor.wechat-html"
+            ]
+        },
+        "content.articles.exports.create": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.exports.create",
+            "routes": [
+                "admin.articles.batch.export-markdown.prepare"
+            ]
+        },
+        "content.articles.exports.download": {
+            "domain": "articles",
+            "mode": "read",
+            "cli": "account manage content.articles.exports.download",
+            "routes": [
+                "admin.articles.batch.export-markdown.download"
+            ]
+        },
+        "content.articles.force-delete": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.force-delete",
+            "routes": [
+                "admin.articles.force-delete"
+            ]
+        },
+        "content.articles.list": {
+            "domain": "articles",
+            "mode": "read",
+            "cli": "account manage content.articles.list",
+            "routes": [
+                "admin.articles.index"
+            ]
+        },
+        "content.articles.quality.override": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.quality.override",
+            "routes": [
+                "admin.articles.ai-quality.override"
+            ]
+        },
+        "content.articles.quality.recheck": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.quality.recheck",
+            "routes": [
+                "admin.articles.ai-quality.recheck"
+            ]
+        },
+        "content.articles.quality.retry": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.quality.retry",
+            "routes": [
+                "admin.articles.ai-quality.workflow-retry"
+            ]
+        },
+        "content.articles.quality.status": {
+            "domain": "articles",
+            "mode": "read",
+            "cli": "account manage content.articles.quality.status",
+            "routes": [
+                "admin.articles.ai-quality.status"
+            ]
+        },
+        "content.articles.restore": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.restore",
+            "routes": [
+                "admin.articles.restore"
+            ]
+        },
+        "content.articles.risk-scan": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.risk-scan",
+            "routes": [
+                "admin.articles.risk-scan"
+            ]
+        },
+        "content.articles.show": {
+            "domain": "articles",
+            "mode": "read",
+            "cli": "account manage content.articles.show",
+            "routes": [
+                "admin.articles.edit"
+            ]
+        },
+        "content.articles.trash.empty": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.trash.empty",
+            "routes": [
+                "admin.articles.trash.empty"
+            ]
+        },
+        "content.articles.update": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage content.articles.update",
+            "routes": [
+                "admin.articles.update"
+            ]
+        },
+        "content.audit.list": {
+            "domain": "governance",
+            "mode": "read",
+            "cli": "account manage content.audit.list",
+            "routes": [
+                "admin.admin-activity-logs"
+            ]
+        },
+        "content.authors.create": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.authors.create",
+            "routes": [
+                "admin.authors.store"
+            ]
+        },
+        "content.authors.create-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.authors.create-schema",
+            "routes": [
+                "admin.authors.create"
+            ]
+        },
+        "content.authors.delete": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.authors.delete",
+            "routes": [
+                "admin.authors.delete"
+            ]
+        },
+        "content.authors.edit-context": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.authors.edit-context",
+            "routes": [
+                "admin.authors.edit"
+            ]
+        },
+        "content.authors.edit-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.authors.edit-schema",
+            "routes": [
+                "admin.authors.edit"
+            ]
+        },
+        "content.authors.list": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.authors.list",
+            "routes": [
+                "admin.authors.index"
+            ]
+        },
+        "content.authors.show": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.authors.show",
+            "routes": [
+                "admin.authors.detail"
+            ]
+        },
+        "content.authors.update": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.authors.update",
+            "routes": [
+                "admin.authors.update"
+            ]
+        },
+        "content.browser-authorizations.approve": {
+            "domain": "publication",
+            "mode": "preview_required",
+            "cli": "account manage content.browser-authorizations.approve",
+            "routes": [
+                "admin.manual-publications.browser-connect.decision"
+            ]
+        },
+        "content.browser-authorizations.deny": {
+            "domain": "publication",
+            "mode": "preview_required",
+            "cli": "account manage content.browser-authorizations.deny",
+            "routes": [
+                "admin.manual-publications.browser-connect.decision"
+            ]
+        },
+        "content.browser-authorizations.show": {
+            "domain": "publication",
+            "mode": "read",
+            "cli": "account manage content.browser-authorizations.show",
+            "routes": [
+                "admin.manual-publications.browser-connect.show"
+            ]
+        },
+        "content.categories.create": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.categories.create",
+            "routes": [
+                "admin.categories.store"
+            ]
+        },
+        "content.categories.create-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.categories.create-schema",
+            "routes": [
+                "admin.categories.create"
+            ]
+        },
+        "content.categories.delete": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.categories.delete",
+            "routes": [
+                "admin.categories.delete"
+            ]
+        },
+        "content.categories.edit-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.categories.edit-schema",
+            "routes": [
+                "admin.categories.edit"
+            ]
+        },
+        "content.categories.list": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.categories.list",
+            "routes": [
+                "admin.categories.index"
+            ]
+        },
+        "content.categories.show": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.categories.show",
+            "routes": [
+                "admin.categories.edit"
+            ]
+        },
+        "content.categories.update": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.categories.update",
+            "routes": [
+                "admin.categories.update"
+            ]
+        },
+        "content.channels.activate": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.activate",
+            "routes": [
+                "admin.distribution.activate"
+            ]
+        },
+        "content.channels.create": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.create",
+            "routes": [
+                "admin.distribution.store"
+            ]
+        },
+        "content.channels.create-schema": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.channels.create-schema",
+            "routes": [
+                "admin.distribution.create"
+            ]
+        },
+        "content.channels.delete": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.delete",
+            "routes": [
+                "admin.distribution.destroy"
+            ]
+        },
+        "content.channels.deletion.cancel": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.deletion.cancel",
+            "routes": [
+                "admin.distribution.delete.cancel"
+            ]
+        },
+        "content.channels.deletion.prepare": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.deletion.prepare",
+            "routes": [
+                "admin.distribution.delete.prepare"
+            ]
+        },
+        "content.channels.deletion.preview": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.channels.deletion.preview",
+            "routes": [
+                "admin.distribution.delete"
+            ]
+        },
+        "content.channels.edit-context": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.channels.edit-context",
+            "routes": [
+                "admin.distribution.edit"
+            ]
+        },
+        "content.channels.edit-schema": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.channels.edit-schema",
+            "routes": [
+                "admin.distribution.edit"
+            ]
+        },
+        "content.channels.frontend.refresh": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.frontend.refresh",
+            "routes": [
+                "admin.distribution.frontend-capabilities.refresh"
+            ]
+        },
+        "content.channels.health": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.health",
+            "routes": [
+                "admin.distribution.health"
+            ]
+        },
+        "content.channels.jobs.delete": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.jobs.delete",
+            "routes": [
+                "admin.distribution.article.delete"
+            ]
+        },
+        "content.channels.jobs.edit-schema": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.channels.jobs.edit-schema",
+            "routes": [
+                "admin.distribution.article.edit"
+            ]
+        },
+        "content.channels.jobs.list": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.channels.jobs.list",
+            "routes": [
+                "admin.distribution.jobs"
+            ]
+        },
+        "content.channels.jobs.retry": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.jobs.retry",
+            "routes": [
+                "admin.distribution.retry"
+            ]
+        },
+        "content.channels.jobs.show": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.channels.jobs.show",
+            "routes": [
+                "admin.distribution.article.edit"
+            ]
+        },
+        "content.channels.jobs.update": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.jobs.update",
+            "routes": [
+                "admin.distribution.article.update"
+            ]
+        },
+        "content.channels.list": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.channels.list",
+            "routes": [
+                "admin.distribution.index"
+            ]
+        },
+        "content.channels.package.download": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.package.download",
+            "routes": [
+                "admin.distribution.download-package"
+            ]
+        },
+        "content.channels.pause": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.pause",
+            "routes": [
+                "admin.distribution.pause"
+            ]
+        },
+        "content.channels.secret.reveal": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.secret.reveal",
+            "routes": [
+                "admin.distribution.reveal-secret"
+            ]
+        },
+        "content.channels.secret.rotate": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.secret.rotate",
+            "routes": [
+                "admin.distribution.rotate-secret"
+            ]
+        },
+        "content.channels.settings-sync.all.apply": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.settings-sync.all.apply",
+            "routes": [
+                "admin.distribution.sync-settings-all"
+            ]
+        },
+        "content.channels.settings-sync.all.preview": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.channels.settings-sync.all.preview",
+            "routes": [
+                "admin.distribution.sync-settings-all.preview"
+            ]
+        },
+        "content.channels.settings-sync.apply": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.settings-sync.apply",
+            "routes": [
+                "admin.distribution.sync-settings"
+            ]
+        },
+        "content.channels.settings-sync.preview": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.channels.settings-sync.preview",
+            "routes": [
+                "admin.distribution.sync-settings.preview"
+            ]
+        },
+        "content.channels.settings-sync.selected.apply": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.settings-sync.selected.apply",
+            "routes": [
+                "admin.distribution.sync-settings-selected"
+            ]
+        },
+        "content.channels.settings-sync.selected.preview": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.settings-sync.selected.preview",
+            "routes": [
+                "admin.distribution.sync-settings-selected.preview"
+            ]
+        },
+        "content.channels.show": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.channels.show",
+            "routes": [
+                "admin.distribution.show"
+            ]
+        },
+        "content.channels.update": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.channels.update",
+            "routes": [
+                "admin.distribution.update"
+            ]
+        },
+        "content.city-regions.list": {
+            "domain": "cities",
+            "mode": "read",
+            "cli": "account manage content.city-regions.list",
+            "routes": [
+                "admin.city-regions.index"
+            ]
+        },
+        "content.city-subsites.batch.index": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.batch.index",
+            "routes": [
+                "admin.distribution.city-subsites.batch"
+            ]
+        },
+        "content.city-subsites.batch.launch": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.batch.launch",
+            "routes": [
+                "admin.distribution.city-subsites.batch"
+            ]
+        },
+        "content.city-subsites.batch.noindex": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.batch.noindex",
+            "routes": [
+                "admin.distribution.city-subsites.batch"
+            ]
+        },
+        "content.city-subsites.batch.offline": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.batch.offline",
+            "routes": [
+                "admin.distribution.city-subsites.batch"
+            ]
+        },
+        "content.city-subsites.batch.pause": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.batch.pause",
+            "routes": [
+                "admin.distribution.city-subsites.batch"
+            ]
+        },
+        "content.city-subsites.batch.remove": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.batch.remove",
+            "routes": [
+                "admin.distribution.city-subsites.batch"
+            ]
+        },
+        "content.city-subsites.batch.set-theme": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.batch.set-theme",
+            "routes": [
+                "admin.distribution.city-subsites.batch"
+            ]
+        },
+        "content.city-subsites.bind": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.bind",
+            "routes": [
+                "admin.distribution.city-subsites.bind"
+            ]
+        },
+        "content.city-subsites.index": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.index",
+            "routes": [
+                "admin.distribution.city-subsites.action"
+            ]
+        },
+        "content.city-subsites.launch": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.launch",
+            "routes": [
+                "admin.distribution.city-subsites.action"
+            ]
+        },
+        "content.city-subsites.list": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.city-subsites.list",
+            "routes": [
+                "admin.distribution.city-subsites.index"
+            ]
+        },
+        "content.city-subsites.noindex": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.noindex",
+            "routes": [
+                "admin.distribution.city-subsites.action"
+            ]
+        },
+        "content.city-subsites.offline": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.offline",
+            "routes": [
+                "admin.distribution.city-subsites.action"
+            ]
+        },
+        "content.city-subsites.pause": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.pause",
+            "routes": [
+                "admin.distribution.city-subsites.action"
+            ]
+        },
+        "content.city-subsites.remove": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.remove",
+            "routes": [
+                "admin.distribution.city-subsites.action"
+            ]
+        },
+        "content.city-subsites.rollout.run": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.rollout.run",
+            "routes": [
+                "admin.distribution.city-subsites.rollout.run"
+            ]
+        },
+        "content.city-subsites.settings.show": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.city-subsites.settings.show",
+            "routes": [
+                "admin.distribution.city-subsites.settings"
+            ]
+        },
+        "content.city-subsites.settings.update": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.settings.update",
+            "routes": [
+                "admin.distribution.city-subsites.settings.update"
+            ]
+        },
+        "content.city-subsites.show": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.city-subsites.show",
+            "routes": [
+                "admin.distribution.city-subsites.show"
+            ]
+        },
+        "content.city-subsites.update": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.update",
+            "routes": [
+                "admin.distribution.city-subsites.update"
+            ]
+        },
+        "content.city-subsites.wildcard.check": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.city-subsites.wildcard.check",
+            "routes": [
+                "admin.distribution.city-subsites.wildcard.check"
+            ]
+        },
+        "content.dashboard.list": {
+            "domain": "analytics",
+            "mode": "read",
+            "cli": "account manage content.dashboard.list",
+            "routes": [
+                "admin.dashboard"
+            ]
+        },
+        "content.enterprise-knowledge.create": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.enterprise-knowledge.create",
+            "routes": [
+                "admin.enterprise-knowledge.store"
+            ]
+        },
+        "content.enterprise-knowledge.create-schema": {
+            "domain": "knowledge",
+            "mode": "read",
+            "cli": "account manage content.enterprise-knowledge.create-schema",
+            "routes": [
+                "admin.enterprise-knowledge.create"
+            ]
+        },
+        "content.enterprise-knowledge.delete": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.enterprise-knowledge.delete",
+            "routes": [
+                "admin.enterprise-knowledge.delete"
+            ]
+        },
+        "content.enterprise-knowledge.draft.update": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.enterprise-knowledge.draft.update",
+            "routes": [
+                "admin.enterprise-knowledge.autosave"
+            ]
+        },
+        "content.enterprise-knowledge.draft.validate": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.enterprise-knowledge.draft.validate",
+            "routes": [
+                "admin.enterprise-knowledge.validate"
+            ]
+        },
+        "content.enterprise-knowledge.images.upload": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.enterprise-knowledge.images.upload",
+            "routes": [
+                "admin.enterprise-knowledge.editor.images.upload"
+            ]
+        },
+        "content.enterprise-knowledge.list": {
+            "domain": "knowledge",
+            "mode": "read",
+            "cli": "account manage content.enterprise-knowledge.list",
+            "routes": [
+                "admin.enterprise-knowledge.index"
+            ]
+        },
+        "content.enterprise-knowledge.publish": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.enterprise-knowledge.publish",
+            "routes": [
+                "admin.enterprise-knowledge.publish"
+            ]
+        },
+        "content.enterprise-knowledge.revisions.restore": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.enterprise-knowledge.revisions.restore",
+            "routes": [
+                "admin.enterprise-knowledge.revisions.restore"
+            ]
+        },
+        "content.enterprise-knowledge.show": {
+            "domain": "knowledge",
+            "mode": "read",
+            "cli": "account manage content.enterprise-knowledge.show",
+            "routes": [
+                "admin.enterprise-knowledge.show"
+            ]
+        },
+        "content.enterprise-knowledge.status": {
+            "domain": "knowledge",
+            "mode": "read",
+            "cli": "account manage content.enterprise-knowledge.status",
+            "routes": [
+                "admin.enterprise-knowledge.status"
+            ]
+        },
+        "content.hosted-sites.activate": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.hosted-sites.activate",
+            "routes": [
+                "admin.distribution.hosted-sites.activate"
+            ]
+        },
+        "content.hosted-sites.archive": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.hosted-sites.archive",
+            "routes": [
+                "admin.distribution.hosted-sites.archive"
+            ]
+        },
+        "content.hosted-sites.articles.assign": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.hosted-sites.articles.assign",
+            "routes": [
+                "admin.distribution.hosted-sites.articles.assign"
+            ]
+        },
+        "content.hosted-sites.create": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.hosted-sites.create",
+            "routes": [
+                "admin.distribution.hosted-sites.store"
+            ]
+        },
+        "content.hosted-sites.create-schema": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.hosted-sites.create-schema",
+            "routes": [
+                "admin.distribution.hosted-sites.create"
+            ]
+        },
+        "content.hosted-sites.edit-context": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.hosted-sites.edit-context",
+            "routes": [
+                "admin.distribution.hosted-sites.edit"
+            ]
+        },
+        "content.hosted-sites.edit-schema": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.hosted-sites.edit-schema",
+            "routes": [
+                "admin.distribution.hosted-sites.edit"
+            ]
+        },
+        "content.hosted-sites.indexing": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.hosted-sites.indexing",
+            "routes": [
+                "admin.distribution.hosted-sites.indexing"
+            ]
+        },
+        "content.hosted-sites.list": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.hosted-sites.list",
+            "routes": [
+                "admin.distribution.hosted-sites.index"
+            ]
+        },
+        "content.hosted-sites.maintenance": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.hosted-sites.maintenance",
+            "routes": [
+                "admin.distribution.hosted-sites.maintenance"
+            ]
+        },
+        "content.hosted-sites.pause": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.hosted-sites.pause",
+            "routes": [
+                "admin.distribution.hosted-sites.pause"
+            ]
+        },
+        "content.hosted-sites.permalinks.activate": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.hosted-sites.permalinks.activate",
+            "routes": [
+                "admin.distribution.hosted-sites.article-permalink.activate"
+            ]
+        },
+        "content.hosted-sites.permalinks.migration-map": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.hosted-sites.permalinks.migration-map",
+            "routes": [
+                "admin.distribution.hosted-sites.article-permalink.migration-map"
+            ]
+        },
+        "content.hosted-sites.permalinks.preview": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.hosted-sites.permalinks.preview",
+            "routes": [
+                "admin.distribution.hosted-sites.article-permalink.preview"
+            ]
+        },
+        "content.hosted-sites.preflight": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.hosted-sites.preflight",
+            "routes": [
+                "admin.distribution.hosted-sites.preflight"
+            ]
+        },
+        "content.hosted-sites.show": {
+            "domain": "distribution",
+            "mode": "read",
+            "cli": "account manage content.hosted-sites.show",
+            "routes": [
+                "admin.distribution.hosted-sites.show"
+            ]
+        },
+        "content.hosted-sites.update": {
+            "domain": "distribution",
+            "mode": "preview_required",
+            "cli": "account manage content.hosted-sites.update",
+            "routes": [
+                "admin.distribution.hosted-sites.update"
+            ]
+        },
+        "content.image-libraries.create": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.image-libraries.create",
+            "routes": [
+                "admin.image-libraries.store"
+            ]
+        },
+        "content.image-libraries.create-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.image-libraries.create-schema",
+            "routes": [
+                "admin.image-libraries.create"
+            ]
+        },
+        "content.image-libraries.delete": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.image-libraries.delete",
+            "routes": [
+                "admin.image-libraries.delete"
+            ]
+        },
+        "content.image-libraries.detail-update": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.image-libraries.detail-update",
+            "routes": [
+                "admin.image-libraries.detail.update"
+            ]
+        },
+        "content.image-libraries.edit-context": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.image-libraries.edit-context",
+            "routes": [
+                "admin.image-libraries.edit"
+            ]
+        },
+        "content.image-libraries.edit-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.image-libraries.edit-schema",
+            "routes": [
+                "admin.image-libraries.edit"
+            ]
+        },
+        "content.image-libraries.items.create-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.image-libraries.items.create-schema",
+            "routes": [
+                "admin.image-libraries.images.create"
+            ]
+        },
+        "content.image-libraries.items.delete": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.image-libraries.items.delete",
+            "routes": [
+                "admin.image-libraries.images.delete"
+            ]
+        },
+        "content.image-libraries.items.tags.update": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.image-libraries.items.tags.update",
+            "routes": [
+                "admin.image-libraries.images.tags"
+            ]
+        },
+        "content.image-libraries.items.upload": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.image-libraries.items.upload",
+            "routes": [
+                "admin.image-libraries.images.upload"
+            ]
+        },
+        "content.image-libraries.list": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.image-libraries.list",
+            "routes": [
+                "admin.image-libraries.index"
+            ]
+        },
+        "content.image-libraries.show": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.image-libraries.show",
+            "routes": [
+                "admin.image-libraries.detail"
+            ]
+        },
+        "content.image-libraries.update": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.image-libraries.update",
+            "routes": [
+                "admin.image-libraries.update"
+            ]
+        },
+        "content.keyword-libraries.create": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.keyword-libraries.create",
+            "routes": [
+                "admin.keyword-libraries.store"
+            ]
+        },
+        "content.keyword-libraries.create-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.keyword-libraries.create-schema",
+            "routes": [
+                "admin.keyword-libraries.create"
+            ]
+        },
+        "content.keyword-libraries.delete": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.keyword-libraries.delete",
+            "routes": [
+                "admin.keyword-libraries.delete"
+            ]
+        },
+        "content.keyword-libraries.detail-update": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.keyword-libraries.detail-update",
+            "routes": [
+                "admin.keyword-libraries.detail.update"
+            ]
+        },
+        "content.keyword-libraries.edit-context": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.keyword-libraries.edit-context",
+            "routes": [
+                "admin.keyword-libraries.edit"
+            ]
+        },
+        "content.keyword-libraries.edit-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.keyword-libraries.edit-schema",
+            "routes": [
+                "admin.keyword-libraries.edit"
+            ]
+        },
+        "content.keyword-libraries.imports.create": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.keyword-libraries.imports.create",
+            "routes": [
+                "admin.keyword-libraries.import"
+            ]
+        },
+        "content.keyword-libraries.imports.create-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.keyword-libraries.imports.create-schema",
+            "routes": [
+                "admin.keyword-libraries.import.create"
+            ]
+        },
+        "content.keyword-libraries.items.create": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.keyword-libraries.items.create",
+            "routes": [
+                "admin.keyword-libraries.keywords.store"
+            ]
+        },
+        "content.keyword-libraries.items.create-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.keyword-libraries.items.create-schema",
+            "routes": [
+                "admin.keyword-libraries.keywords.create"
+            ]
+        },
+        "content.keyword-libraries.items.delete": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.keyword-libraries.items.delete",
+            "routes": [
+                "admin.keyword-libraries.keywords.delete"
+            ]
+        },
+        "content.keyword-libraries.list": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.keyword-libraries.list",
+            "routes": [
+                "admin.keyword-libraries.index"
+            ]
+        },
+        "content.keyword-libraries.show": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.keyword-libraries.show",
+            "routes": [
+                "admin.keyword-libraries.detail"
+            ]
+        },
+        "content.keyword-libraries.update": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.keyword-libraries.update",
+            "routes": [
+                "admin.keyword-libraries.update"
+            ]
+        },
+        "content.knowledge-bases.chunks.list": {
+            "domain": "knowledge",
+            "mode": "read",
+            "cli": "account manage content.knowledge-bases.chunks.list",
+            "routes": [
+                "admin.knowledge-bases.chunks.index"
+            ]
+        },
+        "content.knowledge-bases.chunks.refresh": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-bases.chunks.refresh",
+            "routes": [
+                "admin.knowledge-bases.chunks.refresh"
+            ]
+        },
+        "content.knowledge-bases.create": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-bases.create",
+            "routes": [
+                "admin.knowledge-bases.store"
+            ]
+        },
+        "content.knowledge-bases.create-schema": {
+            "domain": "knowledge",
+            "mode": "read",
+            "cli": "account manage content.knowledge-bases.create-schema",
+            "routes": [
+                "admin.knowledge-bases.create"
+            ]
+        },
+        "content.knowledge-bases.delete": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-bases.delete",
+            "routes": [
+                "admin.knowledge-bases.delete"
+            ]
+        },
+        "content.knowledge-bases.detail-update": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-bases.detail-update",
+            "routes": [
+                "admin.knowledge-bases.detail.update"
+            ]
+        },
+        "content.knowledge-bases.edit-context": {
+            "domain": "knowledge",
+            "mode": "read",
+            "cli": "account manage content.knowledge-bases.edit-context",
+            "routes": [
+                "admin.knowledge-bases.edit"
+            ]
+        },
+        "content.knowledge-bases.edit-schema": {
+            "domain": "knowledge",
+            "mode": "read",
+            "cli": "account manage content.knowledge-bases.edit-schema",
+            "routes": [
+                "admin.knowledge-bases.edit"
+            ]
+        },
+        "content.knowledge-bases.files.upload": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-bases.files.upload",
+            "routes": [
+                "admin.knowledge-bases.upload"
+            ]
+        },
+        "content.knowledge-bases.list": {
+            "domain": "knowledge",
+            "mode": "read",
+            "cli": "account manage content.knowledge-bases.list",
+            "routes": [
+                "admin.knowledge-bases.index"
+            ]
+        },
+        "content.knowledge-bases.official.adopt": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-bases.official.adopt",
+            "routes": [
+                "admin.knowledge-bases.official.adopt"
+            ]
+        },
+        "content.knowledge-bases.revisions.restore": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-bases.revisions.restore",
+            "routes": [
+                "admin.knowledge-bases.revisions.restore"
+            ]
+        },
+        "content.knowledge-bases.show": {
+            "domain": "knowledge",
+            "mode": "read",
+            "cli": "account manage content.knowledge-bases.show",
+            "routes": [
+                "admin.knowledge-bases.detail"
+            ]
+        },
+        "content.knowledge-bases.update": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-bases.update",
+            "routes": [
+                "admin.knowledge-bases.update"
+            ]
+        },
+        "content.knowledge-facts.archive": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-facts.archive",
+            "routes": [
+                "admin.knowledge-bases.facts.archive"
+            ]
+        },
+        "content.knowledge-facts.create": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-facts.create",
+            "routes": [
+                "admin.knowledge-bases.facts.store"
+            ]
+        },
+        "content.knowledge-facts.evidence.create": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-facts.evidence.create",
+            "routes": [
+                "admin.knowledge-bases.fact-evidences.store"
+            ]
+        },
+        "content.knowledge-facts.list": {
+            "domain": "knowledge",
+            "mode": "read",
+            "cli": "account manage content.knowledge-facts.list",
+            "routes": [
+                "admin.knowledge-bases.facts.index"
+            ]
+        },
+        "content.knowledge-facts.merge": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-facts.merge",
+            "routes": [
+                "admin.knowledge-bases.facts.merge"
+            ]
+        },
+        "content.knowledge-facts.publish": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-facts.publish",
+            "routes": [
+                "admin.knowledge-bases.facts.publish"
+            ]
+        },
+        "content.knowledge-facts.review": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-facts.review",
+            "routes": [
+                "admin.knowledge-bases.facts.review"
+            ]
+        },
+        "content.knowledge-facts.revisions.restore": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-facts.revisions.restore",
+            "routes": [
+                "admin.knowledge-bases.fact-revisions.restore"
+            ]
+        },
+        "content.knowledge-facts.split": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-facts.split",
+            "routes": [
+                "admin.knowledge-bases.facts.split"
+            ]
+        },
+        "content.knowledge-facts.update": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-facts.update",
+            "routes": [
+                "admin.knowledge-bases.facts.update"
+            ]
+        },
+        "content.knowledge-facts.values.archive": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-facts.values.archive",
+            "routes": [
+                "admin.knowledge-bases.fact-values.archive"
+            ]
+        },
+        "content.knowledge-facts.values.create": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-facts.values.create",
+            "routes": [
+                "admin.knowledge-bases.fact-values.store"
+            ]
+        },
+        "content.knowledge-facts.values.update": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-facts.values.update",
+            "routes": [
+                "admin.knowledge-bases.fact-values.update"
+            ]
+        },
+        "content.knowledge-generations.cancel": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-generations.cancel",
+            "routes": [
+                "admin.knowledge-bases.fact-generation.cancel"
+            ]
+        },
+        "content.knowledge-generations.create": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-generations.create",
+            "routes": [
+                "admin.knowledge-bases.fact-generation.store"
+            ]
+        },
+        "content.knowledge-generations.resolve": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-generations.resolve",
+            "routes": [
+                "admin.knowledge-bases.fact-generation.resolve"
+            ]
+        },
+        "content.knowledge-generations.show": {
+            "domain": "knowledge",
+            "mode": "read",
+            "cli": "account manage content.knowledge-generations.show",
+            "routes": [
+                "admin.knowledge-bases.fact-generation.show"
+            ]
+        },
+        "content.knowledge-media.create": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-media.create",
+            "routes": [
+                "admin.knowledge-bases.media.store"
+            ]
+        },
+        "content.knowledge-media.replace": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-media.replace",
+            "routes": [
+                "admin.knowledge-bases.media.replace"
+            ]
+        },
+        "content.knowledge-media.status.update": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-media.status.update",
+            "routes": [
+                "admin.knowledge-bases.media.toggle"
+            ]
+        },
+        "content.knowledge-media.update": {
+            "domain": "knowledge",
+            "mode": "preview_required",
+            "cli": "account manage content.knowledge-media.update",
+            "routes": [
+                "admin.knowledge-bases.media.update"
+            ]
+        },
+        "content.link-pool.campaigns.copy": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.campaigns.copy",
+            "routes": [
+                "admin.link-pool.campaigns.copy"
+            ]
+        },
+        "content.link-pool.campaigns.create-schema": {
+            "domain": "links",
+            "mode": "read",
+            "cli": "account manage content.link-pool.campaigns.create-schema",
+            "routes": [
+                "admin.link-pool.campaigns.create"
+            ]
+        },
+        "content.link-pool.campaigns.draft.save": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.campaigns.draft.save",
+            "routes": [
+                "admin.link-pool.campaigns.draft"
+            ]
+        },
+        "content.link-pool.campaigns.edit-schema": {
+            "domain": "links",
+            "mode": "read",
+            "cli": "account manage content.link-pool.campaigns.edit-schema",
+            "routes": [
+                "admin.link-pool.campaigns.edit"
+            ]
+        },
+        "content.link-pool.campaigns.list": {
+            "domain": "links",
+            "mode": "read",
+            "cli": "account manage content.link-pool.campaigns.list",
+            "routes": [
+                "admin.link-pool.campaigns.index"
+            ]
+        },
+        "content.link-pool.campaigns.pause": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.campaigns.pause",
+            "routes": [
+                "admin.link-pool.campaigns.pause"
+            ]
+        },
+        "content.link-pool.campaigns.publish": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.campaigns.publish",
+            "routes": [
+                "admin.link-pool.campaigns.publish"
+            ]
+        },
+        "content.link-pool.campaigns.show": {
+            "domain": "links",
+            "mode": "read",
+            "cli": "account manage content.link-pool.campaigns.show",
+            "routes": [
+                "admin.link-pool.campaigns.edit"
+            ]
+        },
+        "content.link-pool.dashboard": {
+            "domain": "links",
+            "mode": "read",
+            "cli": "account manage content.link-pool.dashboard",
+            "routes": [
+                "admin.link-pool.dashboard"
+            ]
+        },
+        "content.link-pool.dashboard.export": {
+            "domain": "links",
+            "mode": "read",
+            "cli": "account manage content.link-pool.dashboard.export",
+            "routes": [
+                "admin.link-pool.dashboard.csv"
+            ]
+        },
+        "content.link-pool.emergency.update": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.emergency.update",
+            "routes": [
+                "admin.link-pool.emergency"
+            ]
+        },
+        "content.link-pool.imports.create": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.imports.create",
+            "routes": [
+                "admin.link-pool.import.store"
+            ]
+        },
+        "content.link-pool.imports.errors": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.imports.errors",
+            "routes": [
+                "admin.link-pool.import.errors"
+            ]
+        },
+        "content.link-pool.imports.preflight": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.imports.preflight",
+            "routes": [
+                "admin.link-pool.import.preflight"
+            ]
+        },
+        "content.link-pool.imports.schema": {
+            "domain": "links",
+            "mode": "read",
+            "cli": "account manage content.link-pool.imports.schema",
+            "routes": [
+                "admin.link-pool.import.form"
+            ]
+        },
+        "content.link-pool.imports.undo": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.imports.undo",
+            "routes": [
+                "admin.link-pool.import.undo"
+            ]
+        },
+        "content.link-pool.overview": {
+            "domain": "links",
+            "mode": "read",
+            "cli": "account manage content.link-pool.overview",
+            "routes": [
+                "admin.link-pool.overview"
+            ]
+        },
+        "content.link-pool.preview": {
+            "domain": "links",
+            "mode": "read",
+            "cli": "account manage content.link-pool.preview",
+            "routes": [
+                "admin.link-pool.preview"
+            ]
+        },
+        "content.link-pool.settings.show": {
+            "domain": "links",
+            "mode": "read",
+            "cli": "account manage content.link-pool.settings.show",
+            "routes": [
+                "admin.link-pool.settings"
+            ]
+        },
+        "content.link-pool.settings.update": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.settings.update",
+            "routes": [
+                "admin.link-pool.settings.update"
+            ]
+        },
+        "content.link-pool.targets.check": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.targets.check",
+            "routes": [
+                "admin.link-pool.targets.check"
+            ]
+        },
+        "content.link-pool.targets.list": {
+            "domain": "links",
+            "mode": "read",
+            "cli": "account manage content.link-pool.targets.list",
+            "routes": [
+                "admin.link-pool.targets"
+            ]
+        },
+        "content.link-pool.targets.update": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.targets.update",
+            "routes": [
+                "admin.link-pool.targets.update"
+            ]
+        },
+        "content.link-pool.theme-adaptations.create": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.theme-adaptations.create",
+            "routes": [
+                "admin.link-pool.theme-adaptations.store"
+            ]
+        },
+        "content.link-pool.theme-adaptations.rollback": {
+            "domain": "links",
+            "mode": "preview_required",
+            "cli": "account manage content.link-pool.theme-adaptations.rollback",
+            "routes": [
+                "admin.link-pool.theme-adaptations.rollback"
+            ]
+        },
+        "content.link-pool.theme-adaptations.show": {
+            "domain": "links",
+            "mode": "read",
+            "cli": "account manage content.link-pool.theme-adaptations.show",
+            "routes": [
+                "admin.link-pool.theme-adaptations.show"
+            ]
+        },
+        "content.manual-publication-settings.accounts.create": {
+            "domain": "publication",
+            "mode": "preview_required",
+            "cli": "account manage content.manual-publication-settings.accounts.create",
+            "routes": [
+                "admin.manual-publications.settings.accounts.store"
+            ]
+        },
+        "content.manual-publication-settings.accounts.update": {
+            "domain": "publication",
+            "mode": "preview_required",
+            "cli": "account manage content.manual-publication-settings.accounts.update",
+            "routes": [
+                "admin.manual-publications.settings.accounts.update"
+            ]
+        },
+        "content.manual-publication-settings.personas.create": {
+            "domain": "publication",
+            "mode": "preview_required",
+            "cli": "account manage content.manual-publication-settings.personas.create",
+            "routes": [
+                "admin.manual-publications.settings.personas.store"
+            ]
+        },
+        "content.manual-publication-settings.personas.update": {
+            "domain": "publication",
+            "mode": "preview_required",
+            "cli": "account manage content.manual-publication-settings.personas.update",
+            "routes": [
+                "admin.manual-publications.settings.personas.update"
+            ]
+        },
+        "content.manual-publication-settings.show": {
+            "domain": "publication",
+            "mode": "read",
+            "cli": "account manage content.manual-publication-settings.show",
+            "routes": [
+                "admin.manual-publications.settings.index"
+            ]
+        },
+        "content.manual-publications.create": {
+            "domain": "publication",
+            "mode": "preview_required",
+            "cli": "account manage content.manual-publications.create",
+            "routes": [
+                "admin.manual-publications.store"
+            ]
+        },
+        "content.manual-publications.create-schema": {
+            "domain": "publication",
+            "mode": "read",
+            "cli": "account manage content.manual-publications.create-schema",
+            "routes": [
+                "admin.manual-publications.create"
+            ]
+        },
+        "content.manual-publications.edit-context": {
+            "domain": "publication",
+            "mode": "read",
+            "cli": "account manage content.manual-publications.edit-context",
+            "routes": [
+                "admin.manual-publications.edit"
+            ]
+        },
+        "content.manual-publications.edit-schema": {
+            "domain": "publication",
+            "mode": "read",
+            "cli": "account manage content.manual-publications.edit-schema",
+            "routes": [
+                "admin.manual-publications.edit"
+            ]
+        },
+        "content.manual-publications.export": {
+            "domain": "publication",
+            "mode": "read",
+            "cli": "account manage content.manual-publications.export",
+            "routes": [
+                "admin.manual-publications.export"
+            ]
+        },
+        "content.manual-publications.list": {
+            "domain": "publication",
+            "mode": "read",
+            "cli": "account manage content.manual-publications.list",
+            "routes": [
+                "admin.manual-publications.index"
+            ]
+        },
+        "content.manual-publications.show": {
+            "domain": "publication",
+            "mode": "read",
+            "cli": "account manage content.manual-publications.show",
+            "routes": [
+                "admin.manual-publications.show"
+            ]
+        },
+        "content.manual-publications.transition": {
+            "domain": "publication",
+            "mode": "preview_required",
+            "cli": "account manage content.manual-publications.transition",
+            "routes": [
+                "admin.manual-publications.transition"
+            ]
+        },
+        "content.manual-publications.update": {
+            "domain": "publication",
+            "mode": "preview_required",
+            "cli": "account manage content.manual-publications.update",
+            "routes": [
+                "admin.manual-publications.update"
+            ]
+        },
+        "content.materials.summary": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.materials.summary",
+            "routes": [
+                "admin.materials.index"
+            ]
+        },
+        "content.prompt-tests.cancel": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.prompt-tests.cancel",
+            "routes": [
+                "admin.ai-prompts.tests.cancel"
+            ]
+        },
+        "content.prompt-tests.create": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.prompt-tests.create",
+            "routes": [
+                "admin.ai-prompts.test"
+            ]
+        },
+        "content.prompt-tests.diagnose": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.prompt-tests.diagnose",
+            "routes": [
+                "admin.ai-prompts.tests.diagnose"
+            ]
+        },
+        "content.prompt-tests.options": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.prompt-tests.options",
+            "routes": [
+                "admin.ai-prompts.test-options"
+            ]
+        },
+        "content.prompt-tests.show": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.prompt-tests.show",
+            "routes": [
+                "admin.ai-prompts.tests.show"
+            ]
+        },
+        "content.prompts.copy": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.prompts.copy",
+            "routes": [
+                "admin.ai-prompts.copy"
+            ]
+        },
+        "content.prompts.create": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.prompts.create",
+            "routes": [
+                "admin.ai-prompts.store"
+            ]
+        },
+        "content.prompts.create-schema": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.prompts.create-schema",
+            "routes": [
+                "admin.ai-prompts.create"
+            ]
+        },
+        "content.prompts.delete": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.prompts.delete",
+            "routes": [
+                "admin.ai-prompts.delete"
+            ]
+        },
+        "content.prompts.edit-schema": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.prompts.edit-schema",
+            "routes": [
+                "admin.ai-prompts.edit"
+            ]
+        },
+        "content.prompts.list": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.prompts.list",
+            "routes": [
+                "admin.ai-prompts"
+            ]
+        },
+        "content.prompts.show": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.prompts.show",
+            "routes": [
+                "admin.ai-prompts.edit"
+            ]
+        },
+        "content.prompts.update": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.prompts.update",
+            "routes": [
+                "admin.ai-prompts.update"
+            ]
+        },
+        "content.security-settings.open": {
+            "domain": "governance",
+            "mode": "read",
+            "cli": "account manage content.security-settings.open",
+            "routes": [
+                "admin.security-settings.index"
+            ]
+        },
+        "content.security-settings.password.update": {
+            "domain": "governance",
+            "mode": "preview_required",
+            "cli": "account manage content.security-settings.password.update",
+            "routes": [
+                "admin.security-settings.password.update"
+            ]
+        },
+        "content.security-settings.words.create": {
+            "domain": "governance",
+            "mode": "preview_required",
+            "cli": "account manage content.security-settings.words.create",
+            "routes": [
+                "admin.security-settings.words.store"
+            ]
+        },
+        "content.security-settings.words.delete": {
+            "domain": "governance",
+            "mode": "preview_required",
+            "cli": "account manage content.security-settings.words.delete",
+            "routes": [
+                "admin.security-settings.words.delete"
+            ]
+        },
+        "content.security.sensitive-words.create": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.security.sensitive-words.create",
+            "routes": [
+                "admin.site-settings.sensitive-words.store"
+            ]
+        },
+        "content.security.sensitive-words.delete": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.security.sensitive-words.delete",
+            "routes": [
+                "admin.site-settings.sensitive-words.delete"
+            ]
+        },
+        "content.security.sensitive-words.list": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.security.sensitive-words.list",
+            "routes": [
+                "admin.site-settings.sensitive-words"
+            ]
+        },
+        "content.security.sensitive-words.update": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.security.sensitive-words.update",
+            "routes": [
+                "admin.site-settings.sensitive-words.update"
+            ]
+        },
+        "content.site.ads.update": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.site.ads.update",
+            "routes": [
+                "admin.site-settings.ads"
+            ]
+        },
+        "content.site.friend-links.show": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.site.friend-links.show",
+            "routes": [
+                "admin.site-settings.friend-links.edit"
+            ]
+        },
+        "content.site.friend-links.update": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.site.friend-links.update",
+            "routes": [
+                "admin.site-settings.friend-links.update"
+            ]
+        },
+        "content.site.homepage.import": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.site.homepage.import",
+            "routes": [
+                "admin.site-settings.homepage-modules.import"
+            ]
+        },
+        "content.site.homepage.preset.apply": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.site.homepage.preset.apply",
+            "routes": [
+                "admin.site-settings.homepage-modules.preset"
+            ]
+        },
+        "content.site.homepage.show": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.site.homepage.show",
+            "routes": [
+                "admin.site-settings.homepage-modules.edit"
+            ]
+        },
+        "content.site.homepage.update": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.site.homepage.update",
+            "routes": [
+                "admin.site-settings.homepage-modules"
+            ]
+        },
+        "content.site.permalinks.activate": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.site.permalinks.activate",
+            "routes": [
+                "admin.site-settings.article-permalink.activate"
+            ]
+        },
+        "content.site.permalinks.migration-map": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.site.permalinks.migration-map",
+            "routes": [
+                "admin.site-settings.article-permalink.migration-map"
+            ]
+        },
+        "content.site.permalinks.preview": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.site.permalinks.preview",
+            "routes": [
+                "admin.site-settings.article-permalink.preview"
+            ]
+        },
+        "content.site.settings.show": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.site.settings.show",
+            "routes": [
+                "admin.site-settings.index"
+            ]
+        },
+        "content.site.settings.update": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.site.settings.update",
+            "routes": [
+                "admin.site-settings.update"
+            ]
+        },
+        "content.site.text-ads.update": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.site.text-ads.update",
+            "routes": [
+                "admin.site-settings.text-ads"
+            ]
+        },
+        "content.site.theme.bind": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.site.theme.bind",
+            "routes": [
+                "admin.site-settings.theme"
+            ]
+        },
+        "content.site.themes.archive": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.site.themes.archive",
+            "routes": [
+                "admin.site-settings.themes.library"
+            ]
+        },
+        "content.site.themes.restore": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.site.themes.restore",
+            "routes": [
+                "admin.site-settings.themes.library"
+            ]
+        },
+        "content.special-prompts.description.update": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.special-prompts.description.update",
+            "routes": [
+                "admin.ai-special-prompts.description"
+            ]
+        },
+        "content.special-prompts.keyword.update": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.special-prompts.keyword.update",
+            "routes": [
+                "admin.ai-special-prompts.keyword"
+            ]
+        },
+        "content.special-prompts.show": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.special-prompts.show",
+            "routes": [
+                "admin.ai-special-prompts"
+            ]
+        },
+        "content.subsite-contents.articles.batch.delete": {
+            "domain": "cities",
+            "mode": "preview_required",
+            "cli": "account manage content.subsite-contents.articles.batch.delete",
+            "routes": [
+                "admin.subsite-contents.articles.batch"
+            ]
+        },
+        "content.subsite-contents.articles.batch.hide": {
+            "domain": "cities",
+            "mode": "preview_required",
+            "cli": "account manage content.subsite-contents.articles.batch.hide",
+            "routes": [
+                "admin.subsite-contents.articles.batch"
+            ]
+        },
+        "content.subsite-contents.articles.batch.publish": {
+            "domain": "cities",
+            "mode": "preview_required",
+            "cli": "account manage content.subsite-contents.articles.batch.publish",
+            "routes": [
+                "admin.subsite-contents.articles.batch"
+            ]
+        },
+        "content.subsite-contents.articles.batch.transfer": {
+            "domain": "cities",
+            "mode": "preview_required",
+            "cli": "account manage content.subsite-contents.articles.batch.transfer",
+            "routes": [
+                "admin.subsite-contents.articles.batch"
+            ]
+        },
+        "content.subsite-contents.articles.edit-context": {
+            "domain": "cities",
+            "mode": "read",
+            "cli": "account manage content.subsite-contents.articles.edit-context",
+            "routes": [
+                "admin.subsite-contents.articles.edit"
+            ]
+        },
+        "content.subsite-contents.articles.edit-schema": {
+            "domain": "cities",
+            "mode": "read",
+            "cli": "account manage content.subsite-contents.articles.edit-schema",
+            "routes": [
+                "admin.subsite-contents.articles.edit"
+            ]
+        },
+        "content.subsite-contents.articles.manual-assign": {
+            "domain": "cities",
+            "mode": "preview_required",
+            "cli": "account manage content.subsite-contents.articles.manual-assign",
+            "routes": [
+                "admin.subsite-contents.articles.manual-assign"
+            ]
+        },
+        "content.subsite-contents.articles.update": {
+            "domain": "cities",
+            "mode": "preview_required",
+            "cli": "account manage content.subsite-contents.articles.update",
+            "routes": [
+                "admin.subsite-contents.articles.update"
+            ]
+        },
+        "content.subsite-contents.intros.edit-context": {
+            "domain": "cities",
+            "mode": "read",
+            "cli": "account manage content.subsite-contents.intros.edit-context",
+            "routes": [
+                "admin.subsite-contents.intros.edit"
+            ]
+        },
+        "content.subsite-contents.intros.edit-schema": {
+            "domain": "cities",
+            "mode": "read",
+            "cli": "account manage content.subsite-contents.intros.edit-schema",
+            "routes": [
+                "admin.subsite-contents.intros.edit"
+            ]
+        },
+        "content.subsite-contents.intros.update": {
+            "domain": "cities",
+            "mode": "preview_required",
+            "cli": "account manage content.subsite-contents.intros.update",
+            "routes": [
+                "admin.subsite-contents.intros.update"
+            ]
+        },
+        "content.subsite-contents.list": {
+            "domain": "cities",
+            "mode": "read",
+            "cli": "account manage content.subsite-contents.list",
+            "routes": [
+                "admin.subsite-contents.index"
+            ]
+        },
+        "content.subsite-contents.topics.copy": {
+            "domain": "cities",
+            "mode": "preview_required",
+            "cli": "account manage content.subsite-contents.topics.copy",
+            "routes": [
+                "admin.subsite-contents.topics.copy"
+            ]
+        },
+        "content.system-updates.check": {
+            "domain": "updates",
+            "mode": "preview_required",
+            "cli": "account manage content.system-updates.check",
+            "routes": [
+                "admin.system-updates.check"
+            ]
+        },
+        "content.system-updates.history.backup.show": {
+            "domain": "updates",
+            "mode": "read",
+            "cli": "account manage content.system-updates.history.backup.show",
+            "routes": [
+                "admin.system-updates.backups.show"
+            ]
+        },
+        "content.system-updates.history.run.show": {
+            "domain": "updates",
+            "mode": "read",
+            "cli": "account manage content.system-updates.history.run.show",
+            "routes": [
+                "admin.system-updates.runs.show"
+            ]
+        },
+        "content.system-updates.list": {
+            "domain": "updates",
+            "mode": "read",
+            "cli": "account manage content.system-updates.list",
+            "routes": [
+                "admin.system-updates.index"
+            ]
+        },
+        "content.theme-packages.exports.create": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.theme-packages.exports.create",
+            "routes": [
+                "admin.site-settings.theme-packages.exports.store"
+            ]
+        },
+        "content.theme-packages.exports.download": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.theme-packages.exports.download",
+            "routes": [
+                "admin.site-settings.theme-packages.exports.download"
+            ]
+        },
+        "content.theme-packages.imports.create": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.theme-packages.imports.create",
+            "routes": [
+                "admin.site-settings.theme-packages.imports.store"
+            ]
+        },
+        "content.theme-packages.imports.create-schema": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.theme-packages.imports.create-schema",
+            "routes": [
+                "admin.site-settings.theme-packages.imports.create"
+            ]
+        },
+        "content.theme-packages.imports.file": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.theme-packages.imports.file",
+            "routes": [
+                "admin.site-settings.theme-packages.imports.file"
+            ]
+        },
+        "content.theme-packages.imports.inspect": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.theme-packages.imports.inspect",
+            "routes": [
+                "admin.site-settings.theme-packages.imports.show"
+            ]
+        },
+        "content.theme-packages.imports.install": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.theme-packages.imports.install",
+            "routes": [
+                "admin.site-settings.theme-packages.imports.install"
+            ]
+        },
+        "content.theme-replications.archive": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.theme-replications.archive",
+            "routes": [
+                "admin.site-settings.theme-replications.archive"
+            ]
+        },
+        "content.theme-replications.copy": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.theme-replications.copy",
+            "routes": [
+                "admin.site-settings.theme-replications.copy"
+            ]
+        },
+        "content.theme-replications.create": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.theme-replications.create",
+            "routes": [
+                "admin.site-settings.theme-replications.store"
+            ]
+        },
+        "content.theme-replications.create-schema": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.theme-replications.create-schema",
+            "routes": [
+                "admin.site-settings.theme-replications.create"
+            ]
+        },
+        "content.theme-replications.drafts.delete": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.theme-replications.drafts.delete",
+            "routes": [
+                "admin.site-settings.theme-replications.delete-drafts"
+            ]
+        },
+        "content.theme-replications.iterate": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.theme-replications.iterate",
+            "routes": [
+                "admin.site-settings.theme-replications.iterate"
+            ]
+        },
+        "content.theme-replications.package.build": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.theme-replications.package.build",
+            "routes": [
+                "admin.site-settings.theme-replications.publish"
+            ]
+        },
+        "content.theme-replications.package.download": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.theme-replications.package.download",
+            "routes": [
+                "admin.site-settings.theme-replications.package"
+            ]
+        },
+        "content.theme-replications.preview": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.theme-replications.preview",
+            "routes": [
+                "admin.site-settings.theme-replications.preview"
+            ]
+        },
+        "content.theme-replications.retry": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.theme-replications.retry",
+            "routes": [
+                "admin.site-settings.theme-replications.retry"
+            ]
+        },
+        "content.theme-replications.show": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.theme-replications.show",
+            "routes": [
+                "admin.site-settings.theme-replications.show"
+            ]
+        },
+        "content.theme-replications.status": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.theme-replications.status",
+            "routes": [
+                "admin.site-settings.theme-replications.status"
+            ]
+        },
+        "content.themes.builtin.preview": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.themes.builtin.preview",
+            "routes": [
+                "admin.site-settings.themes.preview"
+            ]
+        },
+        "content.themes.builtin.preview-frame": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.themes.builtin.preview-frame",
+            "routes": [
+                "admin.site-settings.themes.preview.frame"
+            ]
+        },
+        "content.themes.installed.preview": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.themes.installed.preview",
+            "routes": [
+                "admin.site-settings.theme-packages.preview"
+            ]
+        },
+        "content.themes.installed.preview-frame": {
+            "domain": "site",
+            "mode": "read",
+            "cli": "account manage content.themes.installed.preview-frame",
+            "routes": [
+                "admin.site-settings.theme-packages.preview.frame"
+            ]
+        },
+        "content.title-libraries.create": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.title-libraries.create",
+            "routes": [
+                "admin.title-libraries.store"
+            ]
+        },
+        "content.title-libraries.create-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.title-libraries.create-schema",
+            "routes": [
+                "admin.title-libraries.create"
+            ]
+        },
+        "content.title-libraries.delete": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.title-libraries.delete",
+            "routes": [
+                "admin.title-libraries.delete"
+            ]
+        },
+        "content.title-libraries.edit-context": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.title-libraries.edit-context",
+            "routes": [
+                "admin.title-libraries.edit"
+            ]
+        },
+        "content.title-libraries.edit-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.title-libraries.edit-schema",
+            "routes": [
+                "admin.title-libraries.edit"
+            ]
+        },
+        "content.title-libraries.generations.cancel": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.title-libraries.generations.cancel",
+            "routes": [
+                "admin.title-libraries.ai-generate.cancel"
+            ]
+        },
+        "content.title-libraries.generations.create": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.title-libraries.generations.create",
+            "routes": [
+                "admin.title-libraries.ai-generate.submit"
+            ]
+        },
+        "content.title-libraries.generations.retry": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.title-libraries.generations.retry",
+            "routes": [
+                "admin.title-libraries.ai-generate.retry"
+            ]
+        },
+        "content.title-libraries.generations.schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.title-libraries.generations.schema",
+            "routes": [
+                "admin.title-libraries.ai-generate"
+            ]
+        },
+        "content.title-libraries.generations.show": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.title-libraries.generations.show",
+            "routes": [
+                "admin.title-libraries.ai-generate.status"
+            ]
+        },
+        "content.title-libraries.imports.create": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.title-libraries.imports.create",
+            "routes": [
+                "admin.title-libraries.import"
+            ]
+        },
+        "content.title-libraries.imports.create-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.title-libraries.imports.create-schema",
+            "routes": [
+                "admin.title-libraries.import.create"
+            ]
+        },
+        "content.title-libraries.items.create": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.title-libraries.items.create",
+            "routes": [
+                "admin.title-libraries.titles.store"
+            ]
+        },
+        "content.title-libraries.items.create-schema": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.title-libraries.items.create-schema",
+            "routes": [
+                "admin.title-libraries.titles.create"
+            ]
+        },
+        "content.title-libraries.items.delete": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.title-libraries.items.delete",
+            "routes": [
+                "admin.title-libraries.titles.delete"
+            ]
+        },
+        "content.title-libraries.list": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.title-libraries.list",
+            "routes": [
+                "admin.title-libraries.index"
+            ]
+        },
+        "content.title-libraries.show": {
+            "domain": "materials",
+            "mode": "read",
+            "cli": "account manage content.title-libraries.show",
+            "routes": [
+                "admin.title-libraries.detail"
+            ]
+        },
+        "content.title-libraries.update": {
+            "domain": "materials",
+            "mode": "preview_required",
+            "cli": "account manage content.title-libraries.update",
+            "routes": [
+                "admin.title-libraries.update"
+            ]
+        },
+        "content.tokens.create": {
+            "domain": "governance",
+            "mode": "preview_required",
+            "cli": "account manage content.tokens.create",
+            "routes": [
+                "admin.api-tokens.store"
+            ]
+        },
+        "content.tokens.list": {
+            "domain": "governance",
+            "mode": "read",
+            "cli": "account manage content.tokens.list",
+            "routes": [
+                "admin.api-tokens.index"
+            ]
+        },
+        "content.tokens.revoke": {
+            "domain": "governance",
+            "mode": "preview_required",
+            "cli": "account manage content.tokens.revoke",
+            "routes": [
+                "admin.api-tokens.revoke"
+            ]
+        },
+        "content.topic-batches.cancel": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topic-batches.cancel",
+            "routes": [
+                "admin.topics.batches.action"
+            ]
+        },
+        "content.topic-batches.continue": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topic-batches.continue",
+            "routes": [
+                "admin.topics.batches.action"
+            ]
+        },
+        "content.topic-batches.create": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topic-batches.create",
+            "routes": [
+                "admin.topics.batches.store"
+            ]
+        },
+        "content.topic-batches.create-schema": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topic-batches.create-schema",
+            "routes": [
+                "admin.topics.batches.create"
+            ]
+        },
+        "content.topic-batches.preview": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topic-batches.preview",
+            "routes": [
+                "admin.topics.batches.preview"
+            ]
+        },
+        "content.topic-batches.retry": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topic-batches.retry",
+            "routes": [
+                "admin.topics.batches.action"
+            ]
+        },
+        "content.topic-batches.show": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topic-batches.show",
+            "routes": [
+                "admin.topics.batches.show"
+            ]
+        },
+        "content.topic-batches.status": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topic-batches.status",
+            "routes": [
+                "admin.topics.batches.status"
+            ]
+        },
+        "content.topic-runs.adopt": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topic-runs.adopt",
+            "routes": [
+                "admin.topics.runs.action"
+            ]
+        },
+        "content.topic-runs.cancel": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topic-runs.cancel",
+            "routes": [
+                "admin.topics.runs.action"
+            ]
+        },
+        "content.topic-runs.ignore": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topic-runs.ignore",
+            "routes": [
+                "admin.topics.runs.action"
+            ]
+        },
+        "content.topic-runs.retry": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topic-runs.retry",
+            "routes": [
+                "admin.topics.runs.action"
+            ]
+        },
+        "content.topic-runs.show": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topic-runs.show",
+            "routes": [
+                "admin.topics.runs.show"
+            ]
+        },
+        "content.topic-runs.status": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topic-runs.status",
+            "routes": [
+                "admin.topics.runs.status"
+            ]
+        },
+        "content.topic-settings.rollback": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topic-settings.rollback",
+            "routes": [
+                "admin.topics.settings.rollback"
+            ]
+        },
+        "content.topic-settings.show": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topic-settings.show",
+            "routes": [
+                "admin.topics.settings"
+            ]
+        },
+        "content.topic-settings.update": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topic-settings.update",
+            "routes": [
+                "admin.topics.settings.save"
+            ]
+        },
+        "content.topics.approve": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.approve",
+            "routes": [
+                "admin.topics.action"
+            ]
+        },
+        "content.topics.batch.generate": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.batch.generate",
+            "routes": [
+                "admin.topics.bulk"
+            ]
+        },
+        "content.topics.batch.publish": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.batch.publish",
+            "routes": [
+                "admin.topics.bulk"
+            ]
+        },
+        "content.topics.batch.retry-generation": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.batch.retry-generation",
+            "routes": [
+                "admin.topics.bulk"
+            ]
+        },
+        "content.topics.batch.trash": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.batch.trash",
+            "routes": [
+                "admin.topics.bulk"
+            ]
+        },
+        "content.topics.batch.withdraw": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.batch.withdraw",
+            "routes": [
+                "admin.topics.bulk"
+            ]
+        },
+        "content.topics.create": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.create",
+            "routes": [
+                "admin.topics.store"
+            ]
+        },
+        "content.topics.create-schema": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topics.create-schema",
+            "routes": [
+                "admin.topics.create"
+            ]
+        },
+        "content.topics.edit-schema": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topics.edit-schema",
+            "routes": [
+                "admin.topics.edit"
+            ]
+        },
+        "content.topics.list": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topics.list",
+            "routes": [
+                "admin.topics.index"
+            ]
+        },
+        "content.topics.paths.confirm": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.paths.confirm",
+            "routes": [
+                "admin.topics.paths.confirm"
+            ]
+        },
+        "content.topics.paths.preview": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.paths.preview",
+            "routes": [
+                "admin.topics.paths.preview"
+            ]
+        },
+        "content.topics.paths.show": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topics.paths.show",
+            "routes": [
+                "admin.topics.paths.edit"
+            ]
+        },
+        "content.topics.preview": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topics.preview",
+            "routes": [
+                "admin.topics.preview"
+            ]
+        },
+        "content.topics.publish": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.publish",
+            "routes": [
+                "admin.topics.action"
+            ]
+        },
+        "content.topics.restore": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.restore",
+            "routes": [
+                "admin.topics.action"
+            ]
+        },
+        "content.topics.revisions.list": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topics.revisions.list",
+            "routes": [
+                "admin.topics.history"
+            ]
+        },
+        "content.topics.revisions.restore": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.revisions.restore",
+            "routes": [
+                "admin.topics.revisions.restore"
+            ]
+        },
+        "content.topics.revisions.show": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topics.revisions.show",
+            "routes": [
+                "admin.topics.revisions.preview"
+            ]
+        },
+        "content.topics.show": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topics.show",
+            "routes": [
+                "admin.topics.edit"
+            ]
+        },
+        "content.topics.source-articles.list": {
+            "domain": "topics",
+            "mode": "read",
+            "cli": "account manage content.topics.source-articles.list",
+            "routes": [
+                "admin.topics.articles"
+            ]
+        },
+        "content.topics.trash": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.trash",
+            "routes": [
+                "admin.topics.action"
+            ]
+        },
+        "content.topics.update": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.update",
+            "routes": [
+                "admin.topics.update"
+            ]
+        },
+        "content.topics.withdraw": {
+            "domain": "topics",
+            "mode": "preview_required",
+            "cli": "account manage content.topics.withdraw",
+            "routes": [
+                "admin.topics.action"
+            ]
+        },
+        "content.updater.bootstrap.download": {
+            "domain": "updates",
+            "mode": "read",
+            "cli": "account manage content.updater.bootstrap.download",
+            "routes": [
+                "admin.system-updates.updater.download"
+            ]
+        },
+        "content.updater.bootstrap.prepare": {
+            "domain": "updates",
+            "mode": "preview_required",
+            "cli": "account manage content.updater.bootstrap.prepare",
+            "routes": [
+                "admin.system-updates.updater.prepare"
+            ]
+        },
+        "content.updater.bootstrap.verify": {
+            "domain": "updates",
+            "mode": "preview_required",
+            "cli": "account manage content.updater.bootstrap.verify",
+            "routes": [
+                "admin.system-updates.updater.verify"
+            ]
+        },
+        "content.updater.operations.create": {
+            "domain": "updates",
+            "mode": "preview_required",
+            "cli": "account manage content.updater.operations.create",
+            "routes": [
+                "admin.system-updates.updater.submit"
+            ]
+        },
+        "content.updater.plan": {
+            "domain": "updates",
+            "mode": "preview_required",
+            "cli": "account manage content.updater.plan",
+            "routes": [
+                "admin.system-updates.updater.action-plan"
+            ]
+        },
+        "content.updater.status": {
+            "domain": "updates",
+            "mode": "read",
+            "cli": "account manage content.updater.status",
+            "routes": [
+                "admin.system-updates.updater.console"
+            ]
+        },
+        "content.url-changes.articles.list": {
+            "domain": "urls",
+            "mode": "read",
+            "cli": "account manage content.url-changes.articles.list",
+            "routes": [
+                "admin.url-changes.articles"
+            ]
+        },
+        "content.url-changes.cancel": {
+            "domain": "urls",
+            "mode": "preview_required",
+            "cli": "account manage content.url-changes.cancel",
+            "routes": [
+                "admin.url-changes.cancel"
+            ]
+        },
+        "content.url-changes.confirm": {
+            "domain": "urls",
+            "mode": "preview_required",
+            "cli": "account manage content.url-changes.confirm",
+            "routes": [
+                "admin.url-changes.confirm"
+            ]
+        },
+        "content.url-changes.create": {
+            "domain": "urls",
+            "mode": "preview_required",
+            "cli": "account manage content.url-changes.create",
+            "routes": [
+                "admin.url-changes.store"
+            ]
+        },
+        "content.url-changes.download": {
+            "domain": "urls",
+            "mode": "read",
+            "cli": "account manage content.url-changes.download",
+            "routes": [
+                "admin.url-changes.download"
+            ]
+        },
+        "content.url-changes.show": {
+            "domain": "urls",
+            "mode": "read",
+            "cli": "account manage content.url-changes.show",
+            "routes": [
+                "admin.url-changes.show"
+            ]
+        },
+        "content.url-changes.status": {
+            "domain": "urls",
+            "mode": "read",
+            "cli": "account manage content.url-changes.status",
+            "routes": [
+                "admin.url-changes.status"
+            ]
+        },
+        "content.url-imports.commit": {
+            "domain": "urls",
+            "mode": "preview_required",
+            "cli": "account manage content.url-imports.commit",
+            "routes": [
+                "admin.url-import.commit"
+            ]
+        },
+        "content.url-imports.create": {
+            "domain": "urls",
+            "mode": "preview_required",
+            "cli": "account manage content.url-imports.create",
+            "routes": [
+                "admin.url-import.store"
+            ]
+        },
+        "content.url-imports.history": {
+            "domain": "urls",
+            "mode": "read",
+            "cli": "account manage content.url-imports.history",
+            "routes": [
+                "admin.url-import.history"
+            ]
+        },
+        "content.url-imports.list": {
+            "domain": "urls",
+            "mode": "read",
+            "cli": "account manage content.url-imports.list",
+            "routes": [
+                "admin.url-import"
+            ]
+        },
+        "content.url-imports.run": {
+            "domain": "urls",
+            "mode": "preview_required",
+            "cli": "account manage content.url-imports.run",
+            "routes": [
+                "admin.url-import.run"
+            ]
+        },
+        "content.url-imports.show": {
+            "domain": "urls",
+            "mode": "read",
+            "cli": "account manage content.url-imports.show",
+            "routes": [
+                "admin.url-import.show"
+            ]
+        },
+        "content.url-imports.status": {
+            "domain": "urls",
+            "mode": "read",
+            "cli": "account manage content.url-imports.status",
+            "routes": [
+                "admin.url-import.status"
+            ]
+        },
+        "content.visibility.collect": {
+            "domain": "analytics",
+            "mode": "preview_required",
+            "cli": "account manage content.visibility.collect",
+            "routes": [
+                "admin.analytics.ai-visibility.collect"
+            ]
+        },
+        "content.visibility.competitors.create": {
+            "domain": "analytics",
+            "mode": "preview_required",
+            "cli": "account manage content.visibility.competitors.create",
+            "routes": [
+                "admin.analytics.ai-visibility.competitors.store"
+            ]
+        },
+        "content.visibility.competitors.delete": {
+            "domain": "analytics",
+            "mode": "preview_required",
+            "cli": "account manage content.visibility.competitors.delete",
+            "routes": [
+                "admin.analytics.ai-visibility.competitors.destroy"
+            ]
+        },
+        "content.visibility.competitors.detect": {
+            "domain": "analytics",
+            "mode": "preview_required",
+            "cli": "account manage content.visibility.competitors.detect",
+            "routes": [
+                "admin.analytics.ai-visibility.competitors.detect"
+            ]
+        },
+        "content.visibility.overview": {
+            "domain": "analytics",
+            "mode": "read",
+            "cli": "account manage content.visibility.overview",
+            "routes": [
+                "admin.analytics.ai-visibility"
+            ]
+        },
+        "content.visibility.search": {
+            "domain": "analytics",
+            "mode": "preview_required",
+            "cli": "account manage content.visibility.search",
+            "routes": [
+                "admin.analytics.ai-visibility.search"
+            ]
+        },
+        "content.visibility.terms.assign-topic": {
+            "domain": "analytics",
+            "mode": "preview_required",
+            "cli": "account manage content.visibility.terms.assign-topic",
+            "routes": [
+                "admin.analytics.ai-visibility.assign-topic"
+            ]
+        },
+        "content.visibility.terms.refresh": {
+            "domain": "analytics",
+            "mode": "preview_required",
+            "cli": "account manage content.visibility.terms.refresh",
+            "routes": [
+                "admin.analytics.ai-visibility.refresh-terms"
+            ]
+        },
+        "content.workspace.attachments.download": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.workspace.attachments.download",
+            "routes": [
+                "admin.ai-workspace.attachments.download"
+            ]
+        },
+        "content.workspace.attachments.upload": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.workspace.attachments.upload",
+            "routes": [
+                "admin.ai-workspace.attachments.store"
+            ]
+        },
+        "content.workspace.conversations.archive": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.workspace.conversations.archive",
+            "routes": [
+                "admin.ai-workspace.conversations.archive"
+            ]
+        },
+        "content.workspace.conversations.create": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.workspace.conversations.create",
+            "routes": [
+                "admin.ai-workspace.conversations.store"
+            ]
+        },
+        "content.workspace.conversations.list": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.workspace.conversations.list",
+            "routes": [
+                "admin.ai-workspace.conversations.index"
+            ]
+        },
+        "content.workspace.conversations.show": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.workspace.conversations.show",
+            "routes": [
+                "admin.ai-workspace.conversations.show"
+            ]
+        },
+        "content.workspace.conversations.steer": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.workspace.conversations.steer",
+            "routes": [
+                "admin.ai-workspace.conversations.steer"
+            ]
+        },
+        "content.workspace.conversations.update": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.workspace.conversations.update",
+            "routes": [
+                "admin.ai-workspace.conversations.update"
+            ]
+        },
+        "content.workspace.interactions.resolve": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.workspace.interactions.resolve",
+            "routes": [
+                "admin.ai-workspace.interactions.resolve"
+            ]
+        },
+        "content.workspace.media.download": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.workspace.media.download",
+            "routes": [
+                "admin.ai-workspace.media.show"
+            ]
+        },
+        "content.workspace.messages.create": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.workspace.messages.create",
+            "routes": [
+                "admin.ai-workspace.messages.store"
+            ]
+        },
+        "content.workspace.overview": {
+            "domain": "ai",
+            "mode": "read",
+            "cli": "account manage content.workspace.overview",
+            "routes": [
+                "admin.ai-workspace"
+            ]
+        },
+        "content.workspace.protected-actions.execute": {
+            "domain": "ai",
+            "mode": "preview_required",
+            "cli": "account manage content.workspace.protected-actions.execute",
+            "routes": [
+                "admin.ai-workspace.protected-actions.execute"
+            ]
+        },
+        "content.workspace.runtime.update": {
+            "domain": "site",
+            "mode": "preview_required",
+            "cli": "account manage content.workspace.runtime.update",
+            "routes": [
+                "admin.site-settings.ai-workspace.update"
+            ]
+        },
+        "lead-forms.create": {
+            "domain": "leads",
+            "mode": "preview_required",
+            "cli": "account manage lead-forms.create",
+            "routes": [
+                "admin.lead-forms.store"
+            ]
+        },
+        "lead-forms.create-schema": {
+            "domain": "leads",
+            "mode": "read",
+            "cli": "account manage lead-forms.create-schema",
+            "routes": [
+                "admin.lead-forms.create"
+            ]
+        },
+        "lead-forms.delete": {
+            "domain": "leads",
+            "mode": "preview_required",
+            "cli": "account manage lead-forms.delete",
+            "routes": [
+                "admin.lead-forms.delete"
+            ]
+        },
+        "lead-forms.edit-schema": {
+            "domain": "leads",
+            "mode": "read",
+            "cli": "account manage lead-forms.edit-schema",
+            "routes": [
+                "admin.lead-forms.edit"
+            ]
+        },
+        "lead-forms.list": {
+            "domain": "leads",
+            "mode": "read",
+            "cli": "account manage lead-forms.list",
+            "routes": [
+                "admin.lead-forms.index"
+            ]
+        },
+        "lead-forms.show": {
+            "domain": "leads",
+            "mode": "read",
+            "cli": "account manage lead-forms.show",
+            "routes": [
+                "admin.lead-forms.edit"
+            ]
+        },
+        "lead-forms.status.update": {
+            "domain": "leads",
+            "mode": "preview_required",
+            "cli": "account manage lead-forms.status.update",
+            "routes": [
+                "admin.lead-forms.toggle-status"
+            ]
+        },
+        "lead-forms.update": {
+            "domain": "leads",
+            "mode": "preview_required",
+            "cli": "account manage lead-forms.update",
+            "routes": [
+                "admin.lead-forms.update"
+            ]
+        },
+        "leads.export": {
+            "domain": "leads",
+            "mode": "read",
+            "cli": "account leads export",
+            "routes": [
+                "admin.leads.export"
+            ]
+        },
+        "leads.list": {
+            "domain": "leads",
+            "mode": "read",
+            "cli": "account manage leads.list",
+            "routes": [
+                "admin.leads.index"
+            ]
+        },
+        "leads.show": {
+            "domain": "leads",
+            "mode": "read",
+            "cli": "account manage leads.show",
+            "routes": [
+                "admin.leads.show"
+            ]
+        },
+        "leads.update": {
+            "domain": "leads",
+            "mode": "preview_required",
+            "cli": "account manage leads.update",
+            "routes": [
+                "admin.leads.update"
+            ]
+        },
+        "members.add": {
+            "domain": "projects",
+            "mode": "preview_required",
+            "cli": "account manage members.add",
+            "routes": [
+                "admin.projects.members.store"
+            ]
+        },
+        "members.export": {
+            "domain": "projects",
+            "mode": "preview_required",
+            "cli": "account manage members.export",
+            "routes": [
+                "admin.projects.members.update"
+            ]
+        },
+        "members.list": {
+            "domain": "projects",
+            "mode": "read",
+            "cli": "account manage members.list",
+            "routes": [
+                "admin.projects.show"
+            ]
+        },
+        "members.quick-client": {
+            "domain": "projects",
+            "mode": "preview_required",
+            "cli": "account manage members.quick-client",
+            "routes": [
+                "admin.projects.members.quick-client"
+            ]
+        },
+        "members.remove": {
+            "domain": "projects",
+            "mode": "preview_required",
+            "cli": "account manage members.remove",
+            "routes": [
+                "admin.projects.members.destroy"
+            ]
+        },
+        "optimization.apply": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage optimization.apply",
+            "routes": [
+                "admin.articles.ai-quality.optimization.apply"
+            ]
+        },
+        "optimization.cancel": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage optimization.cancel",
+            "routes": [
+                "admin.articles.ai-quality.optimization.cancel"
+            ]
+        },
+        "optimization.candidate": {
+            "domain": "articles",
+            "mode": "read",
+            "cli": "account manage optimization.candidate",
+            "routes": [
+                "admin.articles.ai-quality.optimization.candidate"
+            ]
+        },
+        "optimization.rollback": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage optimization.rollback",
+            "routes": [
+                "admin.articles.ai-quality.optimization.rollback"
+            ]
+        },
+        "optimization.start": {
+            "domain": "articles",
+            "mode": "preview_required",
+            "cli": "account manage optimization.start",
+            "routes": [
+                "admin.articles.ai-quality.optimization.store"
+            ]
+        },
+        "optimization.status": {
+            "domain": "articles",
+            "mode": "read",
+            "cli": "account manage optimization.status",
+            "routes": [
+                "admin.articles.ai-quality.optimization.store"
+            ]
+        },
+        "projects.archive": {
+            "domain": "projects",
+            "mode": "preview_required",
+            "cli": "account manage projects.archive",
+            "routes": [
+                "admin.projects.toggle-status"
+            ]
+        },
+        "projects.create": {
+            "domain": "projects",
+            "mode": "preview_required",
+            "cli": "account manage projects.create",
+            "routes": [
+                "admin.projects.store"
+            ]
+        },
+        "projects.get": {
+            "domain": "projects",
+            "mode": "read",
+            "cli": "account manage projects.get",
+            "routes": [
+                "admin.projects.edit",
+                "admin.projects.show"
+            ]
+        },
+        "projects.index": {
+            "domain": "projects",
+            "mode": "read",
+            "cli": "account manage projects.index",
+            "routes": [
+                "admin.projects.index"
+            ]
+        },
+        "projects.list": {
+            "domain": "projects",
+            "mode": "read",
+            "cli": "account project list",
+            "routes": [
+                "admin.projects.index"
+            ]
+        },
+        "projects.options": {
+            "domain": "projects",
+            "mode": "read",
+            "cli": "account manage projects.options",
+            "routes": [
+                "admin.projects.create",
+                "admin.projects.edit"
+            ]
+        },
+        "projects.restore": {
+            "domain": "projects",
+            "mode": "preview_required",
+            "cli": "account manage projects.restore",
+            "routes": [
+                "admin.projects.toggle-status"
+            ]
+        },
+        "projects.update": {
+            "domain": "projects",
+            "mode": "preview_required",
+            "cli": "account manage projects.update",
+            "routes": [
+                "admin.projects.update"
+            ]
+        },
+        "regions.search": {
+            "domain": "tasks",
+            "mode": "read",
+            "cli": "account region search",
+            "routes": [
+                "admin.tasks.create"
+            ]
+        },
+        "tasks.create": {
+            "domain": "tasks",
+            "mode": "preview_required",
+            "cli": "account manage tasks.create",
+            "routes": [
+                "admin.tasks.store"
+            ]
+        },
+        "tasks.delete": {
+            "domain": "tasks",
+            "mode": "preview_required",
+            "cli": "account manage tasks.delete",
+            "routes": [
+                "admin.tasks.delete"
+            ]
+        },
+        "tasks.edit": {
+            "domain": "tasks",
+            "mode": "preview_required",
+            "cli": "account manage tasks.edit",
+            "routes": [
+                "admin.tasks.update"
+            ]
+        },
+        "tasks.enqueue": {
+            "domain": "tasks",
+            "mode": "preview_required",
+            "cli": "account task enqueue",
+            "routes": [
+                "admin.tasks.batch"
+            ]
+        },
+        "tasks.form": {
+            "domain": "tasks",
+            "mode": "read",
+            "cli": "account manage tasks.form",
+            "routes": [
+                "admin.tasks.edit"
+            ]
+        },
+        "tasks.health": {
+            "domain": "tasks",
+            "mode": "read",
+            "cli": "account manage tasks.health",
+            "routes": [
+                "admin.tasks.health"
+            ]
+        },
+        "tasks.jobs": {
+            "domain": "tasks",
+            "mode": "read",
+            "cli": "account manage tasks.jobs",
+            "routes": [
+                "admin.tasks.jobs"
+            ]
+        },
+        "tasks.list": {
+            "domain": "tasks",
+            "mode": "read",
+            "cli": "account task list",
+            "routes": [
+                "admin.tasks.index"
+            ]
+        },
+        "tasks.options": {
+            "domain": "tasks",
+            "mode": "read",
+            "cli": "account manage tasks.options",
+            "routes": [
+                "admin.tasks.create",
+                "admin.tasks.edit"
+            ]
+        },
+        "tasks.readiness": {
+            "domain": "tasks",
+            "mode": "read",
+            "cli": "account manage tasks.readiness",
+            "routes": [
+                "admin.tasks.title-readiness"
+            ]
+        },
+        "tasks.restore": {
+            "domain": "tasks",
+            "mode": "preview_required",
+            "cli": "account manage tasks.restore",
+            "routes": [
+                "admin.tasks.restore"
+            ]
+        },
+        "tasks.show": {
+            "domain": "tasks",
+            "mode": "read",
+            "cli": "account task get",
+            "routes": [
+                "admin.tasks.edit"
+            ]
+        },
+        "tasks.start": {
+            "domain": "tasks",
+            "mode": "preview_required",
+            "cli": "account manage tasks.start",
+            "routes": [
+                "admin.tasks.toggle-status"
+            ]
+        },
+        "tasks.stop": {
+            "domain": "tasks",
+            "mode": "preview_required",
+            "cli": "account manage tasks.stop",
+            "routes": [
+                "admin.tasks.batch",
+                "admin.tasks.toggle-status"
+            ]
+        },
+        "tasks.trash": {
+            "domain": "tasks",
+            "mode": "read",
+            "cli": "account manage tasks.trash",
+            "routes": [
+                "admin.tasks.index"
+            ]
+        },
+        "tasks.update": {
+            "domain": "tasks",
+            "mode": "preview_required",
+            "cli": "account task update",
+            "routes": [
+                "admin.tasks.update"
+            ]
+        },
+        "tasks.workers": {
+            "domain": "tasks",
+            "mode": "read",
+            "cli": "account manage tasks.workers",
+            "routes": [
+                "admin.tasks.workers"
+            ]
+        },
+        "topics.create": {
+            "domain": "tasks",
+            "mode": "preview_required",
+            "cli": "account manage topics.create",
+            "routes": [
+                "admin.tasks.store"
+            ]
+        },
+        "topics.edit": {
+            "domain": "tasks",
+            "mode": "preview_required",
+            "cli": "account manage topics.edit",
+            "routes": [
+                "admin.tasks.update"
+            ]
+        }
+    }
+}

@@ -77,6 +77,9 @@ class ManagementOperationService
 
     private function present(Request $request, ManagementOperation $operation): array
     {
+        if (in_array(AccountSession::MARKER, $operation->required_scopes, true)) {
+            throw new ApiException('operation_not_found', '当前账号没有此操作收据', 404);
+        }
         foreach ($operation->required_scopes as $scope) {
             if (! $this->tokens->tokenHasScope($this->auth($request)->token, $scope)) {
                 throw new ApiException('forbidden_scope', '当前凭据缺少该操作所需权限', 403);

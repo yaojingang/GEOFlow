@@ -7,6 +7,7 @@
  */
 
 use App\Exceptions\ApiException;
+use App\Exceptions\TaskTitleReadinessException;
 use App\Http\Middleware\AdminWebLocale;
 use App\Http\Middleware\AssignApiRequestId;
 use App\Http\Middleware\AuthenticateAdminWeb;
@@ -219,7 +220,8 @@ return Application::configure(basePath: dirname(__DIR__))
                 $e->getMessage(),
                 $rid,
                 $e->getHttpStatus(),
-                $e->getDetails()
+                $request->is('api/v1/management/account/*') && $e instanceof TaskTitleReadinessException
+                    ? [] : $e->getDetails()
             )->withHeaders($headers);
         });
 

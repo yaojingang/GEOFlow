@@ -108,7 +108,7 @@ final class ManagementHandler
     }
 
     /** @param array<string, mixed> $data */
-    private function assertIdentity(array $data, bool $requiresBinding = false): void
+    public function assertIdentity(array $data, bool $requiresBinding = false): void
     {
         $config = $this->runtime->configuration->resolve($this->runtime->context->options, true);
         $this->assertCompatibleIdentity($data);
@@ -247,13 +247,13 @@ final class ManagementHandler
         } while (true);
     }
 
-    private function logout(): int
+    public function logout(bool $account = false): int
     {
         $config = $this->runtime->configuration->resolve($this->runtime->context->options, true);
         $path = $config['profile_path'];
         $localCleared = false;
         $revoked = false;
-        $this->runtime->configuration->withLock($path, function (string $lockedPath) use ($config, &$localCleared, &$revoked): void {
+        $this->runtime->configuration->withLock($path, function (string $lockedPath) use ($config, &$localCleared, &$revoked, $account): void {
             if (is_link($lockedPath)) {
                 throw new CliException('退出时拒绝修改符号链接配置');
             }
@@ -262,9 +262,9 @@ final class ManagementHandler
                 throw new CliException('配置凭据已经变化，未撤销或清除其他登录');
             }
             try {
-                $session = $this->runtime->apiClient()->send('auth.session')->payload['data'] ?? [];
-                $this->assertIdentity($session);
-                $revoked = ($this->runtime->apiClient()->send('auth.logout')->payload['data']['revoked'] ?? false) === true;
+                $session = $this->runtime->apiClient()->send($account ? 'account.session' : 'auth.session')->payload['data'] ?? [];
+                $this->assertIdentity($session, $account);
+                $revoked = ($this->runtime->apiClient()->send($account ? 'account.logout' : 'auth.logout')->payload['data']['revoked'] ?? false) === true;
             } catch (ApiException|CliException $exception) {
                 $this->runtime->context->deferWarnings(['远端令牌撤销未确认: '.SecretRedactor::text($exception->getMessage())]);
             }

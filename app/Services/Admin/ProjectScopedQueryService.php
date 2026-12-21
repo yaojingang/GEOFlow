@@ -10,6 +10,7 @@ use App\Models\Project;
 use App\Services\Admin\Analytics\AnalyticsLogFilter;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -20,6 +21,67 @@ final class ProjectScopedQueryService
 
     /** @var array<string, bool> */
     private array $columnExistsCache = [];
+
+    public function projectIndex(Collection $allVisible, string $search, string $statusFilter): array
+    {
+        $allVisible->load(['members.admin:id,username,display_name,role,status']);
+
+        $filtered = $allVisible->filter(static function (Project $project) use ($search, $statusFilter): bool {
+            if ($statusFilter !== 'all' && (string) $project->status !== $statusFilter) {
+                return false;
+            }
+            if ($search !== '') {
+                $haystack = strtolower(implode(' ', array_filter([
+                    (string) $project->name,
+                    (string) ($project->client_name ?? ''),
+                    (string) $project->slug,
+                    (string) ($project->primarySiteSummary()['label'] ?? ''),
+                ])));
+
+                return str_contains($haystack, strtolower($search));
+            }
+
+            return true;
+        })->values();
+
+        $snapshots = $this->projectSnapshots($filtered);
+
+        $stats = [
+            'total_projects' => $allVisible->count(),
+            'active_projects' => $allVisible->where('status', Project::STATUS_ACTIVE)->count(),
+            'bound_sites' => $allVisible->sum(static fn (Project $p): int => $p->siteBindings->count()),
+            'assigned_members' => $allVisible->pluck('members')->flatten()->pluck('admin_id')->unique()->count(),
+        ];
+
+        return [$filtered, $snapshots, $stats];
+    }
+
+    public function recentProjectActivity(Admin $admin, ProjectScope $scope): array
+    {
+        $recentArticles = collect();
+        if (Schema::hasTable('articles')) {
+            $articleQuery = Article::query()
+                ->whereNull('deleted_at')
+                ->when($admin->isClient(), static fn ($q) => $q->where('status', 'published'))
+                ->orderByDesc('published_at')
+                ->orderByDesc('id')
+                ->limit(6);
+            $this->applyArticlesScope($articleQuery, $scope);
+            $recentArticles = $articleQuery->get(['id', 'title', 'slug', 'status', 'published_at', 'created_at']);
+        }
+
+        $recentLeads = collect();
+        if (Schema::hasTable('lead_submissions')) {
+            $leadQuery = LeadSubmission::query()
+                ->with('form:id,name')
+                ->orderByDesc('created_at')
+                ->limit(5);
+            $this->applyLeadsScope($leadQuery, $scope);
+            $recentLeads = $leadQuery->get(['id', 'lead_form_id', 'status', 'source_url', 'created_at']);
+        }
+
+        return [$recentArticles, $recentLeads];
+    }
 
     private function hasTable(string $table): bool
     {
@@ -140,6 +202,13 @@ final class ProjectScopedQueryService
         $hasTargetSiteKey = $this->hasColumn('tasks', 'target_site_key');
         $hasContentType = $this->hasColumn('tasks', 'content_type');
 
+        // Explicit ownership takes precedence. Only legacy rows may inherit access from a site or channel.
+        if ($hasProjectIdColumn) {
+            $query->where(function ($owned) use ($table, $scope): void {
+                $owned->whereNull($table.'.project_id')->orWhereIn($table.'.project_id', $scope->projectIds);
+            });
+        }
+
         return $query->where(function ($scoped) use ($scope, $table, $hasProjectIdColumn, $hasPivotTable, $hasTargetSiteKey, $hasContentType): void {
             $hasCondition = false;
 
@@ -203,10 +272,10 @@ final class ProjectScopedQueryService
             return $query->whereRaw('1 = 0');
         }
 
-        $hasProjectIdColumn = Schema::hasColumn('articles', 'project_id');
-        $hasHostedAssignments = Schema::hasTable('hosted_site_article_assignments');
-        $hasDistributions = Schema::hasTable('article_distributions');
-        $hasTaskChannels = Schema::hasTable('task_distribution_channels');
+        $hasProjectIdColumn = $this->hasColumn('articles', 'project_id');
+        $hasHostedAssignments = $this->hasTable('hosted_site_article_assignments');
+        $hasDistributions = $this->hasTable('article_distributions');
+        $hasTaskChannels = $this->hasTable('task_distribution_channels');
 
         return $query->where(function ($scoped) use (
             $scope,
@@ -312,6 +381,44 @@ final class ProjectScopedQueryService
     public function snapshotForProject(Project $project): array
     {
         $project->loadMissing(['siteBindings', 'members']);
+
+        return $this->projectSnapshots(collect([$project]))[(int) $project->id];
+    }
+
+    /** Reuse the same scope predicates for single and grouped counters. */
+    private function projectSnapshots(Collection $projects): array
+    {
+        $snapshots = [];
+        $batch = null;
+        $size = 0;
+        $flush = static function () use (&$batch, &$size, &$snapshots): void {
+            if ($batch === null) {
+                return;
+            }
+            foreach ($batch->get() as $row) {
+                $values = (array) $row;
+                unset($values['snapshot_id']);
+                $snapshots[(int) $row->snapshot_id] = array_map('intval', $values);
+            }
+            $batch = null;
+            $size = 0;
+        };
+
+        foreach ($projects as $project) {
+            $query = $this->snapshotQuery($project);
+            if ($batch && ($size >= 20 || count($batch->getBindings()) + count($query->getBindings()) > 900)) {
+                $flush();
+            }
+            $batch = $batch ? $batch->unionAll($query) : $query;
+            $size++;
+        }
+        $flush();
+
+        return $snapshots;
+    }
+
+    private function snapshotQuery(Project $project): QueryBuilder
+    {
         $scope = new ProjectScope(
             isUnrestrictedAll: false,
             isEmpty: false,
@@ -325,46 +432,36 @@ final class ProjectScopedQueryService
             canSelectAllOption: false,
         );
 
-        $publishedArticles = 0;
-        if (Schema::hasTable('articles')) {
-            $articleQuery = Article::query()->whereNull('deleted_at')->where('status', 'published');
-            $this->applyArticlesScope($articleQuery, $scope);
-            $publishedArticles = (int) $articleQuery->count();
+        $query = DB::query()->selectRaw('CAST(? AS BIGINT) AS snapshot_id', [(int) $project->id]);
+        if ($this->hasTable('articles')) {
+            $articles = Article::query()->whereNull('deleted_at')->where('status', 'published');
+            $this->applyArticlesScope($articles, $scope);
+            $query->selectSub($articles->selectRaw('COUNT(*)'), 'published_articles');
+        } else {
+            $query->selectRaw('0 AS published_articles');
         }
-
-        $todayViews = 0;
-        if (Schema::hasTable('view_logs')) {
-            $viewQuery = DB::table('view_logs')
-                ->whereDate('created_at', now()->toDateString())
-                ->where('method', 'GET')
-                ->whereIn('source', AnalyticsLogFilter::supportedSources());
-            $this->applyViewLogsScope($viewQuery, $scope);
-            $todayViews = (int) $viewQuery->count();
+        if ($this->hasTable('view_logs')) {
+            $views = DB::table('view_logs')->whereDate('created_at', now()->toDateString())
+                ->where('method', 'GET')->whereIn('source', AnalyticsLogFilter::supportedSources());
+            $this->applyViewLogsScope($views, $scope);
+            $query->selectSub($views->selectRaw('COUNT(*)'), 'today_views');
+        } else {
+            $query->selectRaw('0 AS today_views');
         }
-
-        $totalLeads = 0;
-        $pendingLeads = 0;
-        if (Schema::hasTable('lead_submissions')) {
-            $leadQuery = LeadSubmission::query();
-            $this->applyLeadsScope($leadQuery, $scope);
-            $leadStats = $leadQuery
-                ->selectRaw('COUNT(*) AS total_count')
-                ->selectRaw('SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) AS pending_count', [
+        if ($this->hasTable('lead_submissions')) {
+            $leads = LeadSubmission::query();
+            $this->applyLeadsScope($leads, $scope);
+            $query->fromSub($leads->selectRaw('COUNT(*) AS total_leads')
+                ->selectRaw('SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) AS pending_leads', [
                     LeadSubmission::STATUS_NEW,
                     LeadSubmission::STATUS_CONTACTED,
-                ])
-                ->first();
-            $totalLeads = (int) ($leadStats->total_count ?? 0);
-            $pendingLeads = (int) ($leadStats->pending_count ?? 0);
+                ]), 'lead_counts')->addSelect(['pending_leads', 'total_leads']);
+        } else {
+            $query->selectRaw('0 AS pending_leads, 0 AS total_leads');
         }
 
-        return [
-            'published_articles' => $publishedArticles,
-            'today_views' => $todayViews,
-            'pending_leads' => $pendingLeads,
-            'total_leads' => $totalLeads,
-            'member_count' => $project->members->count(),
-            'binding_count' => $project->siteBindings->count(),
-        ];
+        return $query->selectRaw('CAST(? AS BIGINT) AS member_count, CAST(? AS BIGINT) AS binding_count', [
+            $project->members->count(), $project->siteBindings->count(),
+        ]);
     }
 }

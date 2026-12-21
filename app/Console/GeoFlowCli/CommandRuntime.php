@@ -185,22 +185,61 @@ final class CommandRuntime
     }
 
     /** @return array<string,mixed> */
+    public function credentialsFile(string $file): array
+    {
+        if (str_contains($file, '://')) {
+            throw new CliException('授权输入必须是本地文件');
+        }
+        $path = $this->configuration->expandPath((string) $file);
+        $stat = @lstat($path);
+        if (! is_array($stat) || ($stat['mode'] & 0170000) !== 0100000 || ($stat['mode'] & 0077) !== 0
+            || (function_exists('posix_geteuid') && $stat['uid'] !== posix_geteuid())) {
+            throw new CliException('授权输入必须是当前用户拥有且权限为 0600 的普通文件');
+        }
+        $stream = @fopen($path, 'rb');
+        if ($stream === false) {
+            throw new CliException('无法读取受保护的授权输入');
+        }
+        try {
+            $opened = fstat($stream);
+            if ($opened === false || ($opened['mode'] & 0170000) !== 0100000 || ($opened['mode'] & 0077) !== 0
+                || $opened['dev'] !== $stat['dev'] || $opened['ino'] !== $stat['ino']) {
+                throw new CliException('授权输入在读取时发生变化');
+            }
+            $raw = stream_get_contents($stream, 8193);
+            if (! is_string($raw) || strlen($raw) > 8192) {
+                throw new CliException('授权输入超过 8 KiB');
+            }
+            $credentials = json_decode($raw, true, 8, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw new CliException('授权输入必须是 JSON 对象');
+        } finally {
+            fclose($stream);
+        }
+
+        if (! is_array($credentials) || array_is_list($credentials)) {
+            throw new CliException('授权输入必须是 JSON 对象');
+        }
+
+        return $credentials;
+    }
+
     public function jsonBody(string $option = 'json'): array
     {
         return $this->loadJson($this->requiredOption($option));
     }
 
     /** @return array<string,mixed> */
-    public function loadJson(string $path): array
+    public function loadJson(string $path, int $limit = self::MAX_INPUT_BYTES): array
     {
         if ($path === '-') {
-            $raw = $this->readInputStream(self::MAX_INPUT_BYTES + 1);
+            $raw = $this->readInputStream($limit + 1);
         } else {
             $expandedPath = $this->configuration->expandPath($path);
-            $raw = $this->readRegularFile($expandedPath, 'JSON 输入', self::MAX_INPUT_BYTES + 1);
+            $raw = $this->readRegularFile($expandedPath, 'JSON 输入', $limit + 1);
         }
-        if (is_string($raw) && strlen($raw) > self::MAX_INPUT_BYTES) {
-            throw new CliException("JSON 输入超过 5 MiB 安全上限: {$path}");
+        if (is_string($raw) && strlen($raw) > $limit) {
+            throw new CliException('JSON 输入超过 '.($limit / 1048576)." MiB 安全上限: {$path}");
         }
         if (! is_string($raw) || trim($raw) === '') {
             throw new CliException("无法读取 JSON 输入: {$path}");

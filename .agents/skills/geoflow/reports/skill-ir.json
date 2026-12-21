@@ -2,10 +2,37 @@
   "schema_version": "2.0.0",
   "name": "geoflow",
   "title": "GEOFlow",
-  "job_to_be_done": "Operate/develop GEOFlow CLI/Laravel/admin/API, topics/专题 and topic tasks, theme libraries/replication, sites/leads/Agent, channel sync and legacy yao-geoflow-cli/design/template migration. Use for source-free previews, planned Updater operations and receipt recovery. Discover capabilities; exclude unrelated work, SQL shortcuts, invented routes, auth bypass, secrets and unapproved live/destructive actions.",
+  "job_to_be_done": "Operate/develop GEOFlow CLI/Laravel/admin/API, topics/专题 and topic tasks, 账号目录、灰度与回退、管理员账号与审计、API 令牌、安全设置与系统升级、站点设置与首页、主题包导入导出与复刻、数据看板与统计、AI 可见度与竞品、分发渠道与密钥、托管站、城市分站与分站内容、链接池与推荐活动、企业知识库与知识治理、事实审核与证据、AI 配置与提示词、AI 工作台会话与附件、项目与成员管理、五类账号授权、线索与表单管理及导出、文章编辑审核与发布、专题版本与批量管理、素材库与分类、人工发布、网址导入与变更、按次优化与回滚、个人设置与浏览器设备、普通和专题任务生命周期、城市分站任务, theme libraries/replication, sites/leads/Agent, channel sync and legacy yao-geoflow-cli/design/template migration. Use for source-free previews, planned Updater operations and receipt recovery. Discover capabilities. Exclude unrelated work, SQL shortcuts, invented routes, auth bypass, secrets and unapproved live/destructive actions.",
   "trigger_surface": {
-    "description": "Operate/develop GEOFlow CLI/Laravel/admin/API, topics/专题 and topic tasks, theme libraries/replication, sites/leads/Agent, channel sync and legacy yao-geoflow-cli/design/template migration. Use for source-free previews, planned Updater operations and receipt recovery. Discover capabilities; exclude unrelated work, SQL shortcuts, invented routes, auth bypass, secrets and unapproved live/destructive actions.",
+    "description": "Operate/develop GEOFlow CLI/Laravel/admin/API, topics/专题 and topic tasks, 账号目录、灰度与回退、管理员账号与审计、API 令牌、安全设置与系统升级、站点设置与首页、主题包导入导出与复刻、数据看板与统计、AI 可见度与竞品、分发渠道与密钥、托管站、城市分站与分站内容、链接池与推荐活动、企业知识库与知识治理、事实审核与证据、AI 配置与提示词、AI 工作台会话与附件、项目与成员管理、五类账号授权、线索与表单管理及导出、文章编辑审核与发布、专题版本与批量管理、素材库与分类、人工发布、网址导入与变更、按次优化与回滚、个人设置与浏览器设备、普通和专题任务生命周期、城市分站任务, theme libraries/replication, sites/leads/Agent, channel sync and legacy yao-geoflow-cli/design/template migration. Use for source-free previews, planned Updater operations and receipt recovery. Discover capabilities. Exclude unrelated work, SQL shortcuts, invented routes, auth bypass, secrets and unapproved live/destructive actions.",
     "should_trigger": [
+      "核对 GEOFlow 账号目录、灰度只读范围和可执行的项目操作。",
+      "GEOFlow CLI 升级回退后，用同一账号核对原请求回执。",
+      "通过 GEOFlow CLI 管理管理员账号，查询操作日志并核对项目权限。",
+      "用 GEOFlow Skill 签发或撤销 API 令牌，修改本人密码和安全设置。",
+      "用 GEOFlow 授权账号检查系统升级，生成备份计划并查询宿主机回执。",
+      "通过 GEOFlow CLI 修改站点设置、首页模块和友情链接，核对生效结果。",
+      "用 GEOFlow Skill 检查主题包、查看复刻进度并下载审查包。",
+      "用 GEOFlow 账号核对项目看板和流量、内容、线索及分发统计。",
+      "在 GEOFlow 搜索 AI 可见度样本，分配主题并管理竞品。",
+      "用 GEOFlow CLI 预演渠道设置同步，核对渠道删除影响。",
+      "用 GEOFlow Skill 检查托管站预检结果和文章分配。",
+      "通过 GEOFlow 账号批量上线城市分站并调整分站文章。",
+      "用 GEOFlow CLI 预检链接池导入，保存推荐活动草稿并导出报表。",
+      "用 GEOFlow CLI 创建企业知识库，上传资料后检查切片和发布状态。",
+      "用 GEOFlow Skill 复核事实值和证据，预演知识治理版本发布。",
+      "通过 GEOFlow 账号检查 AI 配置、个人模型和提示词测试结果。",
+      "用 GEOFlow CLI 核对 AI 工作台里我的会话和附件。",
+      "用 GEOFlow 授权账号编辑文章、审核并导出 Markdown，核对回执。",
+      "用 GEOFlow CLI 调整专题路径，查看专题历史和批次生成进度。",
+      "在 GEOFlow 管理素材库和分类，更新作者、标题和图片标签。",
+      "通过 GEOFlow Skill 核对人工发布记录、网址导入和变更报告。",
+      "用 GEOFlow 账号授权检查我能看到的项目，预演甲项目的渠道和城市分站策略，确认后保存并查回执。",
+      "用 GEOFlow CLI 给指定项目快捷创建客户、修改成员导出权并核对可导出的线索。",
+      "通过 GEOFlow Skill 创建和编辑普通任务与专题任务，检查作业，停用后从回收站恢复。",
+      "通过 GEOFlow Skill 核对我的账号资料、最近访问和浏览器设备，撤销我指定的设备。",
+      "用 GEOFlow 按运行 ID 获取按次优化候选，核对差异和哈希后再决定应用或回滚。",
+      "用 GEOFlow CLI 查看项目线索、更新跟进状态，创建和停用收集表单并导出获授权的数据。",
       "给 GEOFlow 后台新增一个 AI 来源管理模块，包含迁移、模型、控制器、页面和测试。",
       "修改 GEOFlow API v1，让任务接口支持新的发布策略，并补齐权限和回归测试。",
       "修复 GEOFlow worker 重试后重复发布的问题，先找根因再改服务和测试。",
@@ -63,7 +90,8 @@
       "Compare default-site, packaged, cached, and live channel capabilities before sync.",
       "Verify existing authorization covers the exact destructive or live target; ask only for missing authorization after the concrete plan is reviewable.",
       "Use actual host v2 capabilities and a saved plan for Updater; resume uncertain requests through receipt lookup only.",
-      "Topic tasks use the existing Task API; topic content uses authenticated admin; topic theme and library edits use source or supported theme workspaces. Verify Agent capability separately."
+      "Topic tasks use the existing Task API; topic content uses authenticated admin; topic theme and library edits use source or supported theme workspaces. Verify Agent capability separately.",
+      "Bind account task requests to a project and verify the current contract, approved plan, request ID and persisted result."
     ],
     "failure_modes": [
       "Use of a remembered route or command without current discovery evidence.",
@@ -75,11 +103,14 @@
       "Exposing secrets, credentials, or personal lead data in output.",
       "Claiming completion without tests, rendering, persisted readback, or capability evidence.",
       "Resending an uncertain Updater request after 404, changing its request ID, or silently falling back to v1.",
-      "Treating held background work or a rolled_back update as full target success."
+      "Treating held background work or a rolled_back update as full target success.",
+      "Running a second enqueue after a response was lost or treating a queued run as a publication."
     ]
   },
   "resources": {
     "references": [
+      "references/account-task.md",
+      "references/account-index.json",
       "references/backend-connection-workflow.md",
       "references/channel-frontend-contract.md",
       "references/command-map.md",
@@ -104,6 +135,7 @@
       "references/topic-workflow.md"
     ],
     "scripts": [
+      "scripts/account_task.py",
       "scripts/build_sync_preview_report.py",
       "scripts/channel_endpoint_safety.py",
       "scripts/compare_default_vs_channel_frontend.py",
@@ -138,6 +170,7 @@
     "output": [
       "evals/rubric.md",
       "reports/output_quality_scorecard.md",
+      "evals/test_account_contract.py",
       "evals/test_topic_support.py"
     ],
     "adversarial": [

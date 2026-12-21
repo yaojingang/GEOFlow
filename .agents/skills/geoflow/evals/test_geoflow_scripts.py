@@ -1171,14 +1171,15 @@ if request in targets and response in targets and error in targets and header no
         policy = json.loads((self.skill_root / "security/network_policy.json").read_text(encoding="utf-8"))
         expected = {
             "scripts/geoflow_preflight.sh",
+            "scripts/account_task.py",
             "scripts/build_sync_preview_report.py",
             "scripts/compare_default_vs_channel_frontend.py",
         }
         self.assertEqual(expected, set(policy["scripts"]))
 
         report = (self.skill_root / "reports/security_trust_report.md").read_text(encoding="utf-8")
-        self.assertIn("Outbound or delegated-live network entrypoints: `3`", report)
-        self.assertIn("Network policy covered scripts: `3`", report)
+        self.assertIn("Outbound or delegated-live network entrypoints: `4`", report)
+        self.assertIn("Network policy covered scripts: `4`", report)
         for relative_path in expected:
             self.assertIn(relative_path, report)
         self.assertNotIn("Network-capable scripts: `0`", report)

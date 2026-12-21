@@ -41,14 +41,15 @@ class ApiClient
         array $query = [],
         ?array $body = null,
         ?string $idempotencyKey = null,
-        ?string $uploadPath = null,
+        string|array|null $uploadPath = null,
         ?string $clientRequestId = null,
         ?float $timeoutSeconds = null,
     ): ApiResult {
         $this->responseLimitExceeded = false;
         $this->unsupportedResponseEncoding = false;
-        $operation = isset(ManagementOperationRegistry::all()[$operationName])
-            ? ManagementOperationRegistry::get($operationName) : OperationRegistry::get($operationName);
+        $operation = ManagementOperationRegistry::account()[$operationName]
+            ?? ManagementOperationRegistry::all()[$operationName]
+            ?? OperationRegistry::get($operationName);
         $secrets = array_values(array_filter(array_merge(
             [$this->token],
             SecretRedactor::sensitiveValues($body ?? []),
@@ -56,7 +57,12 @@ class ApiClient
         $path = $this->interpolatePath($operation['path'], $pathParameters);
         $url = rtrim($this->baseUrl, '/').'/api/v1/'.$path;
         if ($uploadPath !== null) {
-            $this->assertUploadPath($uploadPath);
+            if (is_array($uploadPath) && ($operationName !== 'account.action' || ! in_array($body['action'] ?? null, ManagementOperationRegistry::MULTIPLE_UPLOADS, true) || ! $uploadPath)) {
+                throw new CliException('此操作不支持文件列表');
+            }
+            foreach ((array) $uploadPath as $file) {
+                $this->assertUploadPath($file);
+            }
         }
         if ($this->discoverRecoveryBeforeWrite && ! $this->recoveryDiscovered && $this->recoveryEpoch === null
             && $operation['auth'] && ! in_array($operation['method'], ['GET', 'HEAD'], true)) {
@@ -70,7 +76,9 @@ class ApiClient
             }
             $this->recoveryDiscovered = true;
         }
-        $pendingRequest = $this->pendingRequest($operation['auth'], $timeoutSeconds);
+        // A knowledge form can contain two copies of an 8 MiB document, plus JSON escaping.
+        $limit = $operationName === 'account.action' && (ManagementOperationRegistry::knowledgeDocument($body['action'] ?? '') || in_array($body['action'] ?? '', ManagementOperationRegistry::PRIVATE_FILES, true)) ? 40 * 1024 * 1024 : self::MAX_RESPONSE_BYTES;
+        $pendingRequest = $this->pendingRequest($operation['auth'], $timeoutSeconds, $limit);
 
         if ($operation['auth'] && ! in_array($operation['method'], ['GET', 'HEAD'], true) && $this->recoveryEpoch !== null) {
             if (preg_match('/^[a-f0-9]{32}$/D', $this->recoveryEpoch) !== 1) {
@@ -93,28 +101,28 @@ class ApiClient
         try {
             $response = $uploadPath === null
                 ? $this->sendJson($pendingRequest, $operation['method'], $url, $query, $body)
-                : $this->sendUpload($pendingRequest, $operation['method'], $url, $uploadPath);
+                : $this->sendUpload($pendingRequest, $operation['method'], $url, $uploadPath, $operationName === 'account.action' ? $body : null);
         } catch (ConnectionException $exception) {
             if ($this->unsupportedResponseEncoding) {
-                throw new CliException('服务端返回了压缩响应；为保证 5 MiB 安全上限，CLI 只接受 identity 编码');
+                throw new CliException('服务端返回了压缩响应；为保证 '.($limit / 1048576).' MiB 安全上限，CLI 只接受 identity 编码');
             }
             if ($this->causedByResponseLimit($exception)) {
-                throw new CliException('服务端响应超过 5 MiB 安全上限');
+                throw new CliException('服务端响应超过 '.($limit / 1048576).' MiB 安全上限');
             }
             throw new CliException('请求失败: '.SecretRedactor::text($exception->getMessage(), ...$secrets));
         } catch (Throwable $exception) {
             if ($this->unsupportedResponseEncoding) {
-                throw new CliException('服务端返回了压缩响应；为保证 5 MiB 安全上限，CLI 只接受 identity 编码');
+                throw new CliException('服务端返回了压缩响应；为保证 '.($limit / 1048576).' MiB 安全上限，CLI 只接受 identity 编码');
             }
             if ($this->causedByResponseLimit($exception)) {
-                throw new CliException('服务端响应超过 5 MiB 安全上限');
+                throw new CliException('服务端响应超过 '.($limit / 1048576).' MiB 安全上限');
             }
 
             throw $exception;
         }
 
-        $result = $this->parseResponse($response, $secrets);
-        if (in_array($operationName, ['capabilities', 'auth.session'], true)) {
+        $result = $this->parseResponse($response, $secrets, $limit);
+        if (in_array($operationName, ['capabilities', 'auth.session', 'account.session'], true)) {
             $this->recoveryEpoch = self::recoveryEpoch($result->payload['data'] ?? []);
             $this->recoveryDiscovered = true;
         }
@@ -136,7 +144,7 @@ class ApiClient
         return $recovery['epoch'];
     }
 
-    private function pendingRequest(bool $requiresAuth, ?float $timeoutSeconds = null): PendingRequest
+    private function pendingRequest(bool $requiresAuth, ?float $timeoutSeconds = null, int $limit = self::MAX_RESPONSE_BYTES): PendingRequest
     {
         if ($timeoutSeconds !== null && (! is_finite($timeoutSeconds) || $timeoutSeconds <= 0)) {
             throw new CliException('请求等待时间必须大于零');
@@ -164,7 +172,7 @@ class ApiClient
             ->withOptions([
                 'verify' => true,
                 'decode_content' => false,
-                'on_headers' => function (ResponseInterface $response): void {
+                'on_headers' => function (ResponseInterface $response) use ($limit): void {
                     $contentEncoding = strtolower(trim($response->getHeaderLine('Content-Encoding')));
                     if ($contentEncoding !== '' && $contentEncoding !== 'identity') {
                         $this->unsupportedResponseEncoding = true;
@@ -173,7 +181,7 @@ class ApiClient
                     $contentLength = trim($response->getHeaderLine('Content-Length'));
                     if ($contentLength !== ''
                         && preg_match('/^\d+$/', $contentLength) === 1
-                        && (float) $contentLength > self::MAX_RESPONSE_BYTES) {
+                        && (float) $contentLength > $limit) {
                         $this->responseLimitExceeded = true;
                         throw new ResponseSizeLimitException('response content length exceeds limit');
                     }
@@ -183,8 +191,8 @@ class ApiClient
                     int|float $downloadedBytes,
                     int|float $uploadTotal,
                     int|float $uploadedBytes,
-                ): void {
-                    if ($downloadTotal > self::MAX_RESPONSE_BYTES || $downloadedBytes > self::MAX_RESPONSE_BYTES) {
+                ) use ($limit): void {
+                    if ($downloadTotal > $limit || $downloadedBytes > $limit) {
                         $this->responseLimitExceeded = true;
                         throw new ResponseSizeLimitException('downloaded response bytes exceed limit');
                     }
@@ -212,52 +220,61 @@ class ApiClient
         };
     }
 
-    private function sendUpload(PendingRequest $request, string $method, string $url, string $path): Response
+    private function sendUpload(PendingRequest $request, string $method, string $url, string|array $paths, ?array $envelope = null): Response
     {
         if ($method !== 'POST') {
             throw new CliException('文件上传仅支持 POST 操作');
         }
-        $this->assertUploadPath($path);
-
-        $stream = @fopen($path, 'rb');
-        if ($stream === false) {
-            throw new CliException("无法打开图片文件: {$path}");
-        }
-
+        $streams = [];
         try {
-            $handleStat = fstat($stream);
-            $pathStat = @lstat($path);
-            if ($handleStat === false
-                || $pathStat === false
-                || ($handleStat['mode'] & 0170000) !== 0100000
-                || ($pathStat['mode'] & 0170000) !== 0100000
-                || $handleStat['dev'] !== $pathStat['dev']
-                || $handleStat['ino'] !== $pathStat['ino']) {
-                throw new CliException("图片文件路径在打开时发生变化或不是普通文件: {$path}");
+            foreach ((array) $paths as $index => $path) {
+                $this->assertUploadPath($path);
+                $stream = @fopen($path, 'rb');
+                if ($stream === false) {
+                    throw new CliException("无法打开上传文件: {$path}");
+                }
+
+                $streams[] = $stream;
+                $handleStat = fstat($stream);
+                $pathStat = @lstat($path);
+                if ($handleStat === false
+                    || $pathStat === false
+                    || ($handleStat['mode'] & 0170000) !== 0100000
+                    || ($pathStat['mode'] & 0170000) !== 0100000
+                    || $handleStat['dev'] !== $pathStat['dev']
+                    || $handleStat['ino'] !== $pathStat['ino']) {
+                    throw new CliException("上传文件路径在打开时发生变化或不是普通文件: {$path}");
+                }
+
+                $request->attach(is_array($paths) ? 'image['.$index.']' : 'image', $stream, basename($path));
             }
 
-            return $request->attach('image', $stream, basename($path))->post($url);
+            return $request->post($url, $envelope === null ? [] : ['envelope' => json_encode($envelope, JSON_THROW_ON_ERROR)]);
         } finally {
-            fclose($stream);
+            foreach ($streams as $stream) {
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+            }
         }
     }
 
     private function assertUploadPath(string $path): void
     {
         if (is_link($path)) {
-            throw new CliException("图片文件不能是符号链接: {$path}");
+            throw new CliException("上传文件不能是符号链接: {$path}");
         }
         if (! is_file($path) || ! is_readable($path)) {
-            throw new CliException("图片文件不存在或不可读: {$path}");
+            throw new CliException("上传文件不存在或不可读: {$path}");
         }
     }
 
     /** @param list<string> $secrets */
-    private function parseResponse(Response $response, array $secrets): ApiResult
+    private function parseResponse(Response $response, array $secrets, int $limit = self::MAX_RESPONSE_BYTES): ApiResult
     {
         $raw = $response->body();
-        if (strlen($raw) > self::MAX_RESPONSE_BYTES) {
-            throw new CliException('服务端响应超过 5 MiB 安全上限');
+        if (strlen($raw) > $limit) {
+            throw new CliException('服务端响应超过 '.($limit / 1048576).' MiB 安全上限');
         }
         if (trim($raw) === '') {
             throw new CliException('服务端返回了空响应');

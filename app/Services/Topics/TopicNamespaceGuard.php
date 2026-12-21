@@ -32,10 +32,11 @@ final class TopicNamespaceGuard
             $raw = HostedSiteProfile::query()->useWritePdo()->with(['channel' => fn ($query) => $query->useWritePdo()])->findOrFail((int) substr($siteKey, 7))->channel?->site_settings[ArticlePermalinkPolicy::SETTING_KEY] ?? null;
         }
         $conflicts = [];
+        $categoryOwnsTopics = null;
         foreach (ArticlePermalinkPolicy::fromRaw($raw)->patterns() as $pattern) {
             $compiled = ArticlePermalinkPattern::compileStored($pattern);
             $first = explode('/', ltrim($pattern, '/'), 2)[0];
-            if ($first === 'topics' || ($compiled->usesRootCategorySegment() && $this->categoryOwnsTopics())) {
+            if ($first === 'topics' || ($compiled->usesRootCategorySegment() && ($categoryOwnsTopics ??= $this->categoryOwnsTopics()))) {
                 $conflicts[] = $pattern;
             }
         }

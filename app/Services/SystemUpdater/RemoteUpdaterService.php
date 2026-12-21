@@ -7,6 +7,7 @@ use App\Contracts\SystemUpdater\CoordinatedAgentClient;
 use App\Exceptions\ApiException;
 use App\Models\Admin;
 use App\Services\Admin\SystemUpdateOperationGuard;
+use App\Services\Api\AccountSession;
 use App\Services\Api\ApiTokenService;
 use App\Services\Api\ManagementInstance;
 use Illuminate\Http\Request;
@@ -161,6 +162,14 @@ final class RemoteUpdaterService
         if ($request->routeIs('admin.system-updates.updater.*')) {
             $admin = Admin::query()->whereKey($request->user('admin')?->getKey())->active()->first();
             $state = $this->recovery->assertHttpReady();
+            // An account action has its own revocable session. Recheck it at each host boundary.
+            if ($request->attributes->has('management_account_token_id')) {
+                if (! $admin || ! $admin->isSuperAdmin() || ! app(AccountSession::class)->validForClaim($admin, (int) $request->attributes->get('management_account_token_id'), 'account', updaterControl: true)) {
+                    throw new ApiException('forbidden', '当前账号会话已失效，请重新登录后查询原请求', 403);
+                }
+
+                return $admin;
+            }
             if (! $admin || ! $request->hasSession()
                 || (int) $request->session()->get(Admin::AUTH_VERSION_SESSION_KEY) !== (int) $admin->auth_version
                 || ($state !== null && $request->session()->get(RecoveryState::SESSION_KEY) !== $state['epoch'])) {

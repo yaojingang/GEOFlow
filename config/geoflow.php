@@ -386,6 +386,10 @@ return [
     'api_login_rate_limit_attempts' => (int) env('GEOFLOW_API_LOGIN_RATE_LIMIT_ATTEMPTS', 10),
     // API 登录限速窗口（秒）
     'api_login_rate_limit_decay_seconds' => (int) env('GEOFLOW_API_LOGIN_RATE_LIMIT_DECAY', 60),
+    // Optional instance-bound restrictions for the pilot allowlist. Invalid values deny access.
+    'account_rollout' => env('GEOFLOW_ACCOUNT_ROLLOUT', ''),
+    'account_pilot_admin_ids' => array_values(array_map('intval', array_filter(array_map('trim', explode(',', (string) env('GEOFLOW_ACCOUNT_PILOT_ADMIN_IDS', ''))), static fn (string $id) => filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false))),
+
     // API Token 默认有效期（天）
     'api_token_default_ttl_days' => (int) env('GEOFLOW_API_TOKEN_DEFAULT_TTL_DAYS', 30),
     // 会话空闲超时（秒）
