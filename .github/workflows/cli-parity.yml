@@ -1,12 +1,26 @@
 name: Isolated account acceptance
 on:
   workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: Optional main candidate run for disposable-key tests
+        type: string
+      candidate_sha256:
+        description: SHA-256 of candidate.tar
+        type: string
+      source:
+        description: Full main candidate commit
+        type: string
   pull_request:
     paths: ['.github/workflows/cli-parity.yml']
 permissions:
   contents: read
 jobs:
   preview:
+    permissions:
+      actions: read
+      contents: read
+      attestations: read
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -28,6 +42,17 @@ jobs:
           composer install --no-interaction --prefer-dist --no-progress
           npm ci
           npm run build
+      - name: Stage disposable test package
+        env:
+          PREVIEW_RUN: ${{ inputs.candidate_run }}
+          PREVIEW_DIGEST: ${{ inputs.candidate_sha256 }}
+          PREVIEW_SOURCE: ${{ inputs.source }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$PREVIEW_RUN$PREVIEW_DIGEST$PREVIEW_SOURCE" ]]; then
+            [[ "$PREVIEW_RUN" =~ ^[1-9][0-9]*$ && "$PREVIEW_DIGEST" =~ ^[0-9a-f]{64}$ && "$PREVIEW_SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          fi
           python3 -B tests/Browser/account_candidate.py "$RUNNER_TEMP/candidate"
           tar -cf "$RUNNER_TEMP/inputs.tar" public/build -C "$RUNNER_TEMP" candidate
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -120,3 +145,68 @@ jobs:
             evidence/load.jsonl
             evidence/scale.json
           retention-days: 7
+  wsl-preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.candidate_run != ''
+    needs: preview
+    runs-on: windows-2025
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: preview-inputs
+      - name: Copy tracked files to the distribution
+        shell: bash
+        run: git archive -o source.tar HEAD
+      - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 1
+          use-cache: false
+          additional-packages: ca-certificates php-cli php-curl php-xml php-mbstring php-zip php-intl php-sqlite3 composer python3-requests python3-bs4 unzip git
+      - name: Run as a non-root WSL user on Linux storage
+        shell: wsl-bash {0}
+        run: |
+          set -euo pipefail
+          useradd -m -s /bin/bash gfqa
+          mkdir /home/gfqa/source
+          tar -xf source.tar -C /home/gfqa/source
+          tar -xf inputs.tar -C /home/gfqa/source public/build
+          tar -xf inputs.tar -C /home/gfqa candidate
+          chown -R gfqa:gfqa /home/gfqa/candidate
+          chown -R gfqa:gfqa /home/gfqa/source
+          runuser -u gfqa -- env HOME=/home/gfqa PATH=/usr/bin:/bin bash -euo pipefail <<'RUN'
+          cd /home/gfqa/source
+          python3 -B -c 'import sys; sys.path.insert(0,"tests/Browser"); import account_signed; print(account_signed.runtime("wsl"))'
+          composer install --no-interaction --prefer-dist --no-progress
+          composer install --working-dir=packages/geoflow-cli --no-interaction --prefer-dist --no-progress
+          export GEOFLOW_TEST_CANDIDATE=/home/gfqa/candidate
+          for pass in 1 2 3; do
+            echo "WSL candidate pass $pass"
+            python3 -B tests/Browser/account_batch_g.py > "../roles-$pass.jsonl"
+          done
+          python3 -B - <<'PY'
+          import json
+          from pathlib import Path
+          seen = {}
+          for n in range(1, 4):
+              rows = [json.loads(line) for line in Path(f"../roles-{n}.jsonl").read_text().splitlines()]
+              assert len(rows) == 5 and {r["user"] for r in rows} == {"pilot_owner","pilot_member","pilot_super_admin","pilot_staff","pilot_client"}
+              for row in rows:
+                  channels = row["channels"]
+                  assert set(channels) == {"web","api","cli","skill"}
+                  assert all(v == channels["web"] for v in channels.values())
+                  assert row == seen.setdefault(row["user"], row)
+                  print(n, row["user"], channels["web"], row["cli_sha256"], row["skill_sha256"])
+          PY
+          RUN
+      - name: Export WSL results
+        shell: wsl-bash {0}
+        run: cp /home/gfqa/roles-*.jsonl .
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: wsl-preview
+          path: roles-*.jsonl
+          retention-days: 3
