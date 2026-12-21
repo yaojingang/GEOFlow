@@ -267,7 +267,8 @@ jobs:
           export GEOFLOW_TEST_CANDIDATE="$RUNNER_TEMP/candidate"
           umask 077
           python -Bu tests/Browser/account_recovery.py --image geoflow:qa --folder "$RUNNER_TEMP/fixture" > "$RUNNER_TEMP/checks.jsonl" 2>"$RUNNER_TEMP/private-errors" || {
-            grep -E '^  File .*account_recovery.py' "$RUNNER_TEMP/private-errors" || true
+            grep -E '^(startup |state |diagnostic )' "$RUNNER_TEMP/checks.jsonl" || true
+            grep -E '^  File .*account_(cluster|recovery|task_pilot).py' "$RUNNER_TEMP/private-errors" || true
             exit 1
           }
           tar cf - -C "$RUNNER_TEMP/fixture" database.dump queue.rdb files.tar state.json | age -r "$RECIPIENT" -o "$RUNNER_TEMP/fixture.age"

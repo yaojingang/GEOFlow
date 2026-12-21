@@ -41,6 +41,12 @@ class Recovery(Cluster):
                 "-ec",
                 "cp /restore.rdb /data/dump.rdb; exec redis-server --appendonly no",
             ]
+        if name == "proxy":
+            # Keep Nginx's log inside the container. Its master changes the
+            # owner of bind-mounted logs on Linux, including the runner's file.
+            options = list(options)
+            index = options.index(str(self.trace) + ":/tmp/requests.jsonl")
+            del options[index - 1 : index + 1]
         cid = super().container(name, image, entry, cmd, options, env)
         if name == "redis":
             self.redis = cid
@@ -70,7 +76,44 @@ class Recovery(Cluster):
                     stdin=sql,
                     check=True,
                 )
-        super().start(env, port)
+        # Only the empty marker is mounted. Configuration is injected via env.
+        marker = Path(env["GEOFLOW_BROWSER_TEST_ROOT"]) / ".env"
+        marker.touch(mode=0o644, exist_ok=False)
+        marker.chmod(0o644)
+        try:
+            super().start(env, port)
+        except Exception as exc:
+            print("startup", type(exc).__name__)
+            for cid in [*getattr(self, "apps", []), getattr(self, "proxy", None)]:
+                if not cid:
+                    continue
+                print(
+                    "state",
+                    docker(
+                        "inspect", "-f", "{{.State.Status}} {{.State.ExitCode}}", cid
+                    ),
+                )
+                logs = subprocess.run(
+                    ["docker", "logs", "--tail", "120", cid],
+                    capture_output=True,
+                    check=False,
+                )
+                messages = (logs.stdout + logs.stderr).lower()
+                for term in [
+                    b"permission denied",
+                    b"waiting for postgres",
+                    b"connection refused",
+                    b"ready to handle connections",
+                    b"sqlstate",
+                    b"emerg",
+                    b"not found",
+                    b"exception",
+                    b"error",
+                    b"upstream",
+                ]:
+                    if term in messages:
+                        print("diagnostic", term.decode())
+            raise
         if self.state:
             with (self.backup / "files.tar").open("rb") as store:
                 subprocess.run(
