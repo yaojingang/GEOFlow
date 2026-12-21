@@ -36,9 +36,13 @@ def scenarios():
     yield "skill-rollpg", "skill", "batch_g", ["--postgres"]
 
 
-def replay(folder, candidate):
+def replay(folder, candidate, shard=0, total=1):
+    if not 0 <= shard < total:
+        raise ValueError("Invalid matrix shard")
     folder.mkdir(mode=0o700)
-    for name, client, script, flags in scenarios():
+    for number, (name, client, script, flags) in enumerate(scenarios()):
+        if number % total != shard:
+            continue
         print(name, flush=True)
         env = dict(os.environ, GEOFLOW_PARITY_CLIENT=client, GEOFLOW_TEST_CANDIDATE=str(candidate.resolve()))
         with (folder / (name + ".log")).open("x") as output:

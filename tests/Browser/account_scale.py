@@ -82,7 +82,7 @@ def main():
             or (ROOT / ".env.testing").exists()
         ):
             raise RuntimeError("Run on an isolated build without application environment files or cached config")
-        report = subprocess.check_output(
+        report = subprocess.run(
             [
                 "vendor/bin/phpunit",
                 "--do-not-cache-result",
@@ -96,8 +96,11 @@ def main():
             env=env,
             cwd=ROOT,
             text=True,
+            stdout=subprocess.PIPE,
         )
-        print(json.dumps(metrics(report.splitlines()), indent=2))
+        if report.returncode:
+            raise RuntimeError("PostgreSQL scale assertions failed\n" + report.stdout[-4000:])
+        print(json.dumps(metrics(report.stdout.splitlines()), indent=2))
     finally:
         subprocess.run(["docker", "rm", "-f", cid], check=True, stdout=subprocess.DEVNULL)
 
