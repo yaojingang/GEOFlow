@@ -97,6 +97,12 @@ jobs:
           pattern: results-*
           merge-multiple: true
           path: evidence
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
+        with:
+          php-version: '8.4'
+          extensions: mbstring, intl, pdo_sqlite, sqlite3, zip, pcntl, curl, fileinfo, sodium
+          coverage: none
+          tools: composer:v2
       - name: Compare every role, scope, receipt and client digest
         run: |
           set -euo pipefail
@@ -104,6 +110,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           source "$RUNNER_TEMP/venv/bin/activate"
           python -m pip install requests beautifulsoup4
+          composer install --no-interaction --prefer-dist --no-progress
           python -B tests/Browser/account_acceptance.py "$RUNNER_TEMP/candidate" --check-results evidence
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
