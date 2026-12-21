@@ -2,6 +2,9 @@ name: Isolated account acceptance
 on:
   workflow_dispatch:
     inputs:
+      recovery_recipient:
+        description: Optional ephemeral age public recipient for encrypted cold recovery fixtures
+        type: string
       candidate_run:
         description: Optional main candidate run for disposable-key tests
         type: string
@@ -17,6 +20,7 @@ permissions:
   contents: read
 jobs:
   preview:
+    if: inputs.recovery_recipient == ''
     permissions:
       actions: read
       contents: read
@@ -210,3 +214,69 @@ jobs:
           name: wsl-preview
           path: roles-*.jsonl
           retention-days: 3
+
+  recovery-source:
+    if: github.event_name == 'workflow_dispatch' && inputs.recovery_recipient != ''
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
+        with:
+          php-version: '8.4'
+          extensions: mbstring, intl, pdo_sqlite, sqlite3, zip, pcntl, curl, fileinfo, sodium, pdo_pgsql
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Verify main candidate and use a disposable test key
+        env:
+          PREVIEW_RUN: ${{ inputs.candidate_run }}
+          PREVIEW_DIGEST: ${{ inputs.candidate_sha256 }}
+          PREVIEW_SOURCE: ${{ inputs.source }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$PREVIEW_RUN" =~ ^[1-9][0-9]*$ && "$PREVIEW_DIGEST" =~ ^[0-9a-f]{64}$ && "$PREVIEW_SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          python3 -B tests/Browser/account_candidate.py "$RUNNER_TEMP/candidate"
+      - name: Start isolated synthetic host, verify roles, shut down and encrypt
+        env:
+          RECIPIENT: ${{ inputs.recovery_recipient }}
+        run: |
+          set -euo pipefail
+          [[ "$RECIPIENT" =~ ^age1[a-z0-9]{58}$ ]]
+          sudo apt-get update -qq
+          sudo apt-get install -y age
+          npm ci
+          npm run build
+          python3 -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          python -m pip install requests beautifulsoup4 'psycopg[binary]>=3,<4'
+          for image in pgvector/pgvector:pg18 redis:8-alpine nginx:1.27-alpine; do docker pull "$image"; done
+          # Hosted runners use upstream package mirrors.
+          sed -E 's@sed -i .*mirrors.aliyun.com.*; @:; @' docker/Dockerfile.prod > "$RUNNER_TEMP/Dockerfile"
+          docker build --build-arg PHP_FPM_IMAGE=php:8.4.25-fpm-bookworm -f "$RUNNER_TEMP/Dockerfile" -t geoflow:qa .
+          export GEOFLOW_TEST_CANDIDATE="$RUNNER_TEMP/candidate"
+          umask 077
+          python -Bu tests/Browser/account_recovery.py --image geoflow:qa --folder "$RUNNER_TEMP/fixture" > "$RUNNER_TEMP/checks.jsonl" 2>"$RUNNER_TEMP/private-errors" || {
+            grep -E '^  File .*account_recovery.py' "$RUNNER_TEMP/private-errors" || true
+            exit 1
+          }
+          tar cf - -C "$RUNNER_TEMP/fixture" database.dump queue.rdb files.tar state.json | age -r "$RECIPIENT" -o "$RUNNER_TEMP/fixture.age"
+          sha256sum "$RUNNER_TEMP/fixture.age"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: isolated-recovery-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/fixture.age
+            ${{ runner.temp }}/checks.jsonl
+          retention-days: 1
+          if-no-files-found: error
