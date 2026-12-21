@@ -4,9 +4,11 @@ import base64
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import secrets
 import shutil
+import signal
 import socket
 import sqlite3
 import subprocess
@@ -158,8 +160,11 @@ def verify(temporary, batch=None, postgres=None, finish=False):
     if replicas:
         replicas.start(env, port)
     else:
+        # A slow request must not block independent sessions on the WSL loopback server.
+        if 'microsoft' in platform.release().lower():
+            env['PHP_CLI_SERVER_WORKERS'] = '3'
         server = subprocess.Popen(['php','-d','opcache.enable_cli=1', '-S', f'127.0.0.1:{port}', '-t', 'public', FIXTURE],
-                              cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                              cwd=ROOT, env=env, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(100):
             with socket.socket() as sock:
@@ -286,7 +291,8 @@ def verify(temporary, batch=None, postgres=None, finish=False):
                                   skill_sha256=hashlib.sha256(helper.read_bytes()).hexdigest()), ensure_ascii=False))
     finally:
         if not replicas:
-            server.terminate()
+            if server.poll() is None:
+                os.killpg(server.pid, signal.SIGTERM)
             server.wait(timeout=10)
         if not postgres:
             db.close()

@@ -23,6 +23,7 @@ use App\Services\Topics\TopicService;
 use App\Services\Topics\TopicSiteSettings;
 use App\Services\Topics\TopicTemplateCatalog;
 use App\Services\Topics\TopicThemeCompatibility;
+use App\Support\Site\SiteSettingsBag;
 use App\Support\Site\SiteThemeCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,29 @@ use Tests\TestCase;
 class TopicPublicTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_navigation_is_reused_for_partial_views_and_refreshes_after_setting_changes(): void
+    {
+        $this->topic('导航验证');
+        $model = app(TopicReadModel::class);
+        $this->assertTrue($model->showNavigation('primary'));
+        DB::enableQueryLog();
+        try {
+            $count = count(DB::getQueryLog());
+            $this->assertTrue($model->showNavigation('primary'));
+            $this->assertCount($count, DB::getQueryLog());
+
+            SiteSetting::query()->updateOrCreate(['setting_key' => 'topics'], ['setting_value' => '{"navigation_enabled":false}']);
+            SiteSettingsBag::forget();
+            $this->assertFalse($model->showNavigation('primary'));
+
+            SiteSetting::query()->where('setting_key', 'topics')->update(['setting_value' => '{"navigation_enabled":true}']);
+            $this->get('/')->assertOk();
+            $this->assertTrue($model->showNavigation('primary'));
+        } finally {
+            DB::disableQueryLog();
+        }
+    }
 
     public function test_public_pages_have_sources_schema_theme_and_reverse_links_without_optional_score(): void
     {

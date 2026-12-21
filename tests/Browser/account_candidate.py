@@ -1,6 +1,7 @@
 """Build one disposable signed CLI candidate. The test private key is never distributed."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -29,6 +30,40 @@ def build(folder, key_id="smoke-test-only"):
             ],
             check=True,
         )
+        if os.environ.get("PREVIEW_RUN"):
+            from account_signed import distribution, release
+
+            run = int(os.environ["PREVIEW_RUN"])
+            digest = os.environ["PREVIEW_DIGEST"]
+            commit = os.environ["PREVIEW_SOURCE"]
+            evidence = release.candidate_lifetime(run, digest, commit)
+            subprocess.run(
+                [
+                    "gh",
+                    "run",
+                    "download",
+                    str(run),
+                    "--repo",
+                    distribution.REPOSITORY,
+                    "--name",
+                    f"cli-candidate-{run}",
+                    "--dir",
+                    sec + "/input",
+                ],
+                check=True,
+            )
+            archive = Path(sec) / "input/candidate.tar"
+            distribution.verify_attestation(archive, "cli-candidate.yml", commit)
+            signed = Path(sec) / "preview.tar"
+            release.sign(
+                archive, digest, key, key_id, folder / "trust.json", signed, evidence
+            )
+            distribution.extract(signed, folder / "build")
+            print(
+                "Temporary test key only. PHAR",
+                distribution.digest(folder / "build/geoflow.phar"),
+            )
+            return folder / "build/geoflow.phar"
         result = json.loads(
             subprocess.check_output(
                 [

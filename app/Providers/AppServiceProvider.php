@@ -167,7 +167,7 @@ class AppServiceProvider extends ServiceProvider
             $view->with('siteUrls', app(SiteUrlGenerator::class));
             $topicSettings = app(TopicSiteSettings::class);
             $key = $topicSettings->currentKey();
-            $navigation = $topicSettings->get($key)['navigation_enabled'] && app(TopicReadModel::class)->all($key, [], 1)->isNotEmpty();
+            $navigation = app(TopicReadModel::class)->showNavigation($key);
             $view->with('showTopicNavigation', $navigation);
         });
         $this->assertHostedSiteConfiguration();
