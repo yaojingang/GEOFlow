@@ -48,6 +48,8 @@ class OperationRegistry
             'article.ai-optimization-candidate' => self::operation('article.ai-optimization-candidate', 'GET', 'articles/{article}/ai-quality/optimization/candidate'),
             'article.ai-optimization-apply' => self::operation('article.ai-optimization-apply', 'POST', 'articles/{article}/ai-quality/optimization/{run}/apply', idempotent: true),
             'article.ai-optimization-cancel' => self::operation('article.ai-optimization-cancel', 'POST', 'articles/{article}/ai-quality/optimization/{run}/cancel', idempotent: true),
+            'article.ai-optimization-rollback' => self::operation('article.ai-optimization-rollback', 'POST', 'articles/{article}/ai-quality/optimization/{run}/rollback', idempotent: true),
+            'article.ai-optimization-run-candidate' => self::operation('article.ai-optimization-run-candidate', 'GET', 'articles/{article}/ai-quality/optimization/{run}/candidate'),
             'article.trash' => self::operation('article.trash', 'POST', 'articles/{article}/trash', idempotent: true),
         ];
     }

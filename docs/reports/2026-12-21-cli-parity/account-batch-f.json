@@ -1,0 +1,552 @@
+{
+  "title": "GEOFlow F 批账号操作验收",
+  "date": "2026-12-21",
+  "verdict": "两套隔离数据库各完成 130 组角色与动作对照，32 组获准执行，98 组按预期被拒。另有 51 组边界检查和回读。两套结果一致，适用范围见 limitations。",
+  "verified_against": "A、B、C、D、E 批本地交付基线和当前 F 批文件。验证时按上一批验收文件摘要还原，未包含其他并行改动。",
+  "base_commit": "d5b1bccd1090d5677bdb5bb46e4de0b97f983695",
+  "core_version": "3.3.0",
+  "cli_version": "0.4.0-preview.2",
+  "skill_version": "1.2.0-preview.2",
+  "account_contract": "account-f-1",
+  "enabled_by_default": false,
+  "opt_in": "兼容的 Core、CLI 和 Skill 需配套更新。仍由 GEOFLOW_ACCOUNT_PILOT_ADMIN_IDS 按账号开放，使用 account 权限包重新登录。未部署、发布或替换用户已安装的工具。",
+  "plan": "docs/plans/2026-12-21-geoflow-admin-parity-coverage.json",
+  "plan_sha256": "a4b61153dfe257028cb440d789cb0e26001bf92076e46e17319cbd4dbfd52956",
+  "scope": {
+    "routes": 30,
+    "retired_routes": [
+      "admin.system-updates.updater.backup",
+      "admin.system-updates.updater.plan",
+      "admin.system-updates.updater.rollback",
+      "admin.system-updates.updater.switch-back",
+      "admin.system-updates.updater.update"
+    ],
+    "proposed_actions": 26,
+    "reads": 12,
+    "writes": 14,
+    "actions_by_cli_group": {
+      "audit": 1,
+      "admins": 8,
+      "tokens": 3,
+      "security-settings": 4,
+      "system-updates": 4,
+      "updater": 6
+    },
+    "actions_by_route_group": {
+      "admin-activity-logs": 1,
+      "admin-users": 8,
+      "api-tokens": 3,
+      "security-settings": 4,
+      "system-updates": 10
+    },
+    "role_action_pairs_per_engine": 130,
+    "additional_scenarios_per_engine": 51
+  },
+  "method": [
+    "同一账号分别登录后台 Web、账号 API 和临时目录中的签名 CLI。Skill 通过已安装的 CLI 调用，三条路径各自从同一数据库快照开始。Web 使用真实 HTTP 登录、CSRF、路由、中间件与控制器。",
+    "核对处理器、HTTP 方法、角色中间件和账号目录。写入按操作预演、提交和回读。比较管理员用户名、角色、范围、状态、显示名、认证版本、项目成员、签发令牌名称与授权、敏感词和宿主请求记录。被拒写入前后核对相同快照。密码变更后核实旧会话与旧密码失效、新密码可用。",
+    "检查管理员编辑页选中项目从甲变为乙，审计日志按管理员与关键词过滤，令牌私有文件权限、数据库摘要、重复签发幂等和回执脱敏，历史进度仅含后台展示字段，引导包可解压且内容匹配。",
+    "四类宿主动作采用可记录请求的测试代理，比较提交动作、账号、授权范围、业务摘要和最终状态。故意丢弃切回响应，按原请求号查询成功回执。恢复后后台工作挂起时状态应为 recovery_required。额外通过配套 Go Updater 测试服务、真实本机 Unix Socket、动态授权、真实计划及回执完成备份协议联调，验证每个入口重复提交只有一次执行。",
+    "另测关闭升级中心、缩权会话、签发再认证、目标成员关系变更后旧计划失效、代理返回能力后会话被撤销、恢复代次变化与恢复挂起期间访问限制。PostgreSQL 并发恢复用例验证恢复点绑定、重复决策审计和重新激活后作业只运行一次。",
+    "actions 省略 content. 前缀。ok 表示允许样例通过，denied 表示拒绝或旧入口已关闭。additional 的 403、422 表示对目标或表单的预期拒绝，含后台重定向错误袋和账号失败回执。response_lost 表示已注入断线，实际结果见对应 receipt。"
+  ],
+  "scope_notes": [
+    "超级管理员可执行 26 项。全项目和指定项目管理员可打开安全设置、修改本人密码。员工和客户仅可修改本人密码。每名账号各验证 5 条退役入口。管理员详情和编辑表单共用一个后台入口。",
+    "签发 API 令牌时账号接口额外要求本人密码，首次返回的明文由 CLI 保存至新建私有文件。更新、备份、恢复和切回需单独确认宿主机计划、维护及所需访问条件。账号提交回执和宿主机最终结果分别查询。"
+  ],
+  "limitations": [
+    "仅在隔离环境验证，未发布、部署或更换全局安装。后台使用 HTTP 和真实表单请求，未进行浏览器界面点击或视觉回归。覆盖所列输入及关键字段，未遍历所有参数、并发时序或所有文件字节。",
+    "签名安装使用临时测试密钥。限流使用隔离缓存。版本检查关闭外网，升级引导包使用固定样本。Go 测试服务的部署后端为测试实现。未执行线上升级、生产备份、真实数据恢复、流量切换或部署环境的队列重启。"
+  ],
+  "summary": {
+    "pilot_super_admin": {
+      "role": "超级管理员",
+      "ok": 26,
+      "denied": 0,
+      "additional": 27
+    },
+    "pilot_owner": {
+      "role": "全项目管理员",
+      "ok": 2,
+      "denied": 24,
+      "additional": 6
+    },
+    "pilot_member": {
+      "role": "指定项目管理员",
+      "ok": 2,
+      "denied": 24,
+      "additional": 6
+    },
+    "pilot_staff": {
+      "role": "员工",
+      "ok": 1,
+      "denied": 25,
+      "additional": 6
+    },
+    "pilot_client": {
+      "role": "客户",
+      "ok": 1,
+      "denied": 25,
+      "additional": 6
+    }
+  },
+  "outcomes_by_role": {
+    "pilot_client": {
+      "actions": {
+        "admins.create": "denied",
+        "admins.create-schema": "denied",
+        "admins.delete": "denied",
+        "admins.edit-schema": "denied",
+        "admins.list": "denied",
+        "admins.show": "denied",
+        "admins.status.update": "denied",
+        "admins.update": "denied",
+        "audit.list": "denied",
+        "security-settings.open": "denied",
+        "security-settings.password.update": "ok",
+        "security-settings.words.create": "denied",
+        "security-settings.words.delete": "denied",
+        "system-updates.check": "denied",
+        "system-updates.history.backup.show": "denied",
+        "system-updates.history.run.show": "denied",
+        "system-updates.list": "denied",
+        "tokens.create": "denied",
+        "tokens.list": "denied",
+        "tokens.revoke": "denied",
+        "updater.bootstrap.download": "denied",
+        "updater.bootstrap.prepare": "denied",
+        "updater.bootstrap.verify": "denied",
+        "updater.operations.create": "denied",
+        "updater.plan": "denied",
+        "updater.status": "denied"
+      },
+      "additional": {
+        "password-session-rotation": "ok",
+        "retired.system-updates.updater.backup": "denied",
+        "retired.system-updates.updater.plan": "denied",
+        "retired.system-updates.updater.rollback": "denied",
+        "retired.system-updates.updater.switch-back": "denied",
+        "retired.system-updates.updater.update": "denied"
+      }
+    },
+    "pilot_member": {
+      "actions": {
+        "admins.create": "denied",
+        "admins.create-schema": "denied",
+        "admins.delete": "denied",
+        "admins.edit-schema": "denied",
+        "admins.list": "denied",
+        "admins.show": "denied",
+        "admins.status.update": "denied",
+        "admins.update": "denied",
+        "audit.list": "denied",
+        "security-settings.open": "ok",
+        "security-settings.password.update": "ok",
+        "security-settings.words.create": "denied",
+        "security-settings.words.delete": "denied",
+        "system-updates.check": "denied",
+        "system-updates.history.backup.show": "denied",
+        "system-updates.history.run.show": "denied",
+        "system-updates.list": "denied",
+        "tokens.create": "denied",
+        "tokens.list": "denied",
+        "tokens.revoke": "denied",
+        "updater.bootstrap.download": "denied",
+        "updater.bootstrap.prepare": "denied",
+        "updater.bootstrap.verify": "denied",
+        "updater.operations.create": "denied",
+        "updater.plan": "denied",
+        "updater.status": "denied"
+      },
+      "additional": {
+        "password-session-rotation": "ok",
+        "retired.system-updates.updater.backup": "denied",
+        "retired.system-updates.updater.plan": "denied",
+        "retired.system-updates.updater.rollback": "denied",
+        "retired.system-updates.updater.switch-back": "denied",
+        "retired.system-updates.updater.update": "denied"
+      }
+    },
+    "pilot_owner": {
+      "actions": {
+        "admins.create": "denied",
+        "admins.create-schema": "denied",
+        "admins.delete": "denied",
+        "admins.edit-schema": "denied",
+        "admins.list": "denied",
+        "admins.show": "denied",
+        "admins.status.update": "denied",
+        "admins.update": "denied",
+        "audit.list": "denied",
+        "security-settings.open": "ok",
+        "security-settings.password.update": "ok",
+        "security-settings.words.create": "denied",
+        "security-settings.words.delete": "denied",
+        "system-updates.check": "denied",
+        "system-updates.history.backup.show": "denied",
+        "system-updates.history.run.show": "denied",
+        "system-updates.list": "denied",
+        "tokens.create": "denied",
+        "tokens.list": "denied",
+        "tokens.revoke": "denied",
+        "updater.bootstrap.download": "denied",
+        "updater.bootstrap.prepare": "denied",
+        "updater.bootstrap.verify": "denied",
+        "updater.operations.create": "denied",
+        "updater.plan": "denied",
+        "updater.status": "denied"
+      },
+      "additional": {
+        "password-session-rotation": "ok",
+        "retired.system-updates.updater.backup": "denied",
+        "retired.system-updates.updater.plan": "denied",
+        "retired.system-updates.updater.rollback": "denied",
+        "retired.system-updates.updater.switch-back": "denied",
+        "retired.system-updates.updater.update": "denied"
+      }
+    },
+    "pilot_staff": {
+      "actions": {
+        "admins.create": "denied",
+        "admins.create-schema": "denied",
+        "admins.delete": "denied",
+        "admins.edit-schema": "denied",
+        "admins.list": "denied",
+        "admins.show": "denied",
+        "admins.status.update": "denied",
+        "admins.update": "denied",
+        "audit.list": "denied",
+        "security-settings.open": "denied",
+        "security-settings.password.update": "ok",
+        "security-settings.words.create": "denied",
+        "security-settings.words.delete": "denied",
+        "system-updates.check": "denied",
+        "system-updates.history.backup.show": "denied",
+        "system-updates.history.run.show": "denied",
+        "system-updates.list": "denied",
+        "tokens.create": "denied",
+        "tokens.list": "denied",
+        "tokens.revoke": "denied",
+        "updater.bootstrap.download": "denied",
+        "updater.bootstrap.prepare": "denied",
+        "updater.bootstrap.verify": "denied",
+        "updater.operations.create": "denied",
+        "updater.plan": "denied",
+        "updater.status": "denied"
+      },
+      "additional": {
+        "password-session-rotation": "ok",
+        "retired.system-updates.updater.backup": "denied",
+        "retired.system-updates.updater.plan": "denied",
+        "retired.system-updates.updater.rollback": "denied",
+        "retired.system-updates.updater.switch-back": "denied",
+        "retired.system-updates.updater.update": "denied"
+      }
+    },
+    "pilot_super_admin": {
+      "actions": {
+        "admins.create": "ok",
+        "admins.create-schema": "ok",
+        "admins.delete": "ok",
+        "admins.edit-schema": "ok",
+        "admins.list": "ok",
+        "admins.show": "ok",
+        "admins.status.update": "ok",
+        "admins.update": "ok",
+        "audit.list": "ok",
+        "security-settings.open": "ok",
+        "security-settings.password.update": "ok",
+        "security-settings.words.create": "ok",
+        "security-settings.words.delete": "ok",
+        "system-updates.check": "ok",
+        "system-updates.history.backup.show": "ok",
+        "system-updates.history.run.show": "ok",
+        "system-updates.list": "ok",
+        "tokens.create": "ok",
+        "tokens.list": "ok",
+        "tokens.revoke": "ok",
+        "updater.bootstrap.download": "ok",
+        "updater.bootstrap.prepare": "ok",
+        "updater.bootstrap.verify": "ok",
+        "updater.operations.create": "ok",
+        "updater.plan": "ok",
+        "updater.status": "ok"
+      },
+      "additional": {
+        "archives": "ok",
+        "backup.receipt": "ok",
+        "duplicate-grant": "ok",
+        "list-grant": "ok",
+        "password-session-rotation": "ok",
+        "protect-other-super": "403",
+        "protect-self": "422",
+        "protect-super-status": "422",
+        "reactivate": "ok",
+        "reassigned": "ok",
+        "require-host": "422",
+        "require-maintenance": "422",
+        "restore.receipt": "ok",
+        "restore.updater.operations.create": "ok",
+        "restore.updater.plan": "ok",
+        "retired.system-updates.updater.backup": "denied",
+        "retired.system-updates.updater.plan": "denied",
+        "retired.system-updates.updater.rollback": "denied",
+        "retired.system-updates.updater.switch-back": "denied",
+        "retired.system-updates.updater.update": "denied",
+        "stale-ai-access": "422",
+        "switch-back.receipt": "ok",
+        "switch-back.updater.operations.create": "response_lost",
+        "switch-back.updater.plan": "ok",
+        "update.receipt": "ok",
+        "update.updater.operations.create": "ok",
+        "update.updater.plan": "ok"
+      }
+    }
+  },
+  "route_mapping": {
+    "audit.list": [
+      "admin.admin-activity-logs",
+      "GET"
+    ],
+    "admins.create-schema": [
+      "admin.admin-users.create",
+      "GET"
+    ],
+    "admins.delete": [
+      "admin.admin-users.delete",
+      "POST"
+    ],
+    "admins.show": [
+      "admin.admin-users.edit",
+      "GET"
+    ],
+    "admins.edit-schema": [
+      "admin.admin-users.edit",
+      "GET"
+    ],
+    "admins.list": [
+      "admin.admin-users.index",
+      "GET"
+    ],
+    "admins.create": [
+      "admin.admin-users.store",
+      "POST"
+    ],
+    "admins.status.update": [
+      "admin.admin-users.toggle-status",
+      "POST"
+    ],
+    "admins.update": [
+      "admin.admin-users.update",
+      "POST"
+    ],
+    "tokens.list": [
+      "admin.api-tokens.index",
+      "GET"
+    ],
+    "tokens.revoke": [
+      "admin.api-tokens.revoke",
+      "POST"
+    ],
+    "tokens.create": [
+      "admin.api-tokens.store",
+      "POST"
+    ],
+    "security-settings.open": [
+      "admin.security-settings.index",
+      "GET"
+    ],
+    "security-settings.password.update": [
+      "admin.security-settings.password.update",
+      "POST"
+    ],
+    "security-settings.words.delete": [
+      "admin.security-settings.words.delete",
+      "POST"
+    ],
+    "security-settings.words.create": [
+      "admin.security-settings.words.store",
+      "POST"
+    ],
+    "system-updates.history.backup.show": [
+      "admin.system-updates.backups.show",
+      "GET"
+    ],
+    "system-updates.check": [
+      "admin.system-updates.check",
+      "POST"
+    ],
+    "system-updates.list": [
+      "admin.system-updates.index",
+      "GET"
+    ],
+    "system-updates.history.run.show": [
+      "admin.system-updates.runs.show",
+      "GET"
+    ],
+    "updater.plan": [
+      "admin.system-updates.updater.action-plan",
+      "POST"
+    ],
+    "updater.status": [
+      "admin.system-updates.updater.console",
+      "GET"
+    ],
+    "updater.bootstrap.download": [
+      "admin.system-updates.updater.download",
+      "GET"
+    ],
+    "updater.bootstrap.prepare": [
+      "admin.system-updates.updater.prepare",
+      "POST"
+    ],
+    "updater.operations.create": [
+      "admin.system-updates.updater.submit",
+      "POST"
+    ],
+    "updater.bootstrap.verify": [
+      "admin.system-updates.updater.verify",
+      "POST"
+    ]
+  },
+  "runs": {
+    "sqlite": {
+      "outcomes_sha256": "0558594d71790b86a458e3e24dcb1233c21ef9b89d33e1f464f9c4d9a0dd6d18",
+      "log_sha256": {
+        "sql-member.log": "8fc6fa7757942543accf0e93712d9729310907c1d3af145a1311cf3b82b92e8f",
+        "sql-owner.log": "694707fde0a5c7e5bbbb6d6101a407e2cd9a15c4217d6a890560451a3295e96a",
+        "sql-staff-client.log": "02ae4e1499acfbf41d3bad7a31ec6deb027935719d550ef47b66e3c39cb64732",
+        "sql-super_admin.log": "f6793ed38b76140c08efc388d228c0b1de689f6cbc892c575be1f214ad5cac62"
+      }
+    },
+    "postgresql_18_pgvector": {
+      "outcomes_sha256": "0558594d71790b86a458e3e24dcb1233c21ef9b89d33e1f464f9c4d9a0dd6d18",
+      "log_sha256": {
+        "pg-member.log": "8fc6fa7757942543accf0e93712d9729310907c1d3af145a1311cf3b82b92e8f",
+        "pg-owner.log": "694707fde0a5c7e5bbbb6d6101a407e2cd9a15c4217d6a890560451a3295e96a",
+        "pg-staff-client.log": "02ae4e1499acfbf41d3bad7a31ec6deb027935719d550ef47b66e3c39cb64732",
+        "pg-super_admin.log": "f6793ed38b76140c08efc388d228c0b1de689f6cbc892c575be1f214ad5cac62"
+      }
+    }
+  },
+  "automated_checks": {
+    "isolated_phpunit": {
+      "tests": 479,
+      "assertions": 9660
+    },
+    "phpunit_updater_units": {
+      "tests": 30,
+      "assertions": 100
+    },
+    "postgresql_recovery_concurrency": {
+      "tests": 3,
+      "assertions": 37
+    },
+    "workspace_phpunit": {
+      "tests": 69,
+      "assertions": 6676
+    },
+    "workspace_routes_and_guards": 30,
+    "browser_matrix_ruff": "passed",
+    "skill_tests": 56,
+    "skill_validation": "passed",
+    "cli_smoke": [
+      "signed-build",
+      "verified-install",
+      "version",
+      "help",
+      "verified-update",
+      "login-scopes",
+      "profile-bind",
+      "whoami",
+      "site-list",
+      "logout",
+      "credential-cleanup"
+    ],
+    "coverage_check": {
+      "admin_routes": 457,
+      "legacy_operations": 41,
+      "management_operations": 24,
+      "mode": "checked"
+    },
+    "pint": "passed",
+    "git_diff_check": "passed",
+    "companion_updater": {
+      "revision": "f937c7046b90736deb3da9314d2493a4c1edbc3d",
+      "toolchain": "Go 1.26.0",
+      "socket_fixture": [
+        "pilot_super_admin web protocol-5 backup replay succeeded once",
+        "pilot_super_admin api protocol-5 backup replay succeeded once",
+        "pilot_super_admin skill protocol-5 backup replay succeeded once"
+      ],
+      "engines": [
+        "sqlite",
+        "postgresql_18_pgvector"
+      ],
+      "passed_test_events_including_subtests": 338,
+      "skipped_in_go_suite": [
+        "TestCoordinatedSocketFixture",
+        "TestDockerIngressSwitchKeepsInflightStream",
+        "TestDockerIngressTopologyConfiguration",
+        "TestDockerIngressRecoveryCanRecreateSlotNetworks",
+        "TestDockerIngressRuntimeStorageOwner",
+        "TestDockerIngressLegacyResumeRestoresRestartPolicy",
+        "TestDockerLegacySchedulerDrainsChildrenAndStopsIdlePIDOne",
+        "TestDockerIngressServiceStartupWaitsForHealth"
+      ],
+      "note": "临时 Socket 服务由两套数据库分别启动，每种入口各用一个全新的服务。7 项 Docker 部署环境测试未执行。"
+    }
+  },
+  "repeat": [
+    "python3 tests/Browser/account_batch_f.py > sqlite.log",
+    "python3 tests/Browser/account_batch_f.py --postgres > pg.log",
+    "python3 tests/Browser/account_batch_f.py --check-results sqlite.log > sqlite-results.json",
+    "python3 tests/Browser/account_batch_f.py --check-results pg.log > pg-results.json",
+    "cmp sqlite-results.json pg-results.json",
+    "vendor/bin/phpunit tests/Feature/Account*Test.php tests/Feature/AdminUsersManagementTest.php tests/Feature/AdminUiV3AccountTest.php tests/Feature/AdminUiV3ApiTokenIdempotencyTest.php tests/Feature/*Updater*Test.php tests/Feature/Recovery*Test.php tests/Unit/GeoFlowCli",
+    "vendor/bin/phpunit tests/Unit/SystemUpdater*Test.php tests/Unit/RecoveryStateTest.php",
+    "vendor/bin/phpunit -c phpunit.postgresql.xml tests/PostgreSQL/RecoveryReconciliationConcurrencyTest.php  # 仅限独立临时数据库",
+    "go test -count=1 ./internal/{operation,recovery,agent,update,cli,deployment,coordination,recoverycontrol}  # 在配套 Updater 指定版本执行",
+    "go test -c -o /tmp/geoflow-agent.test ./internal/agent  # 在配套 Updater 指定版本执行",
+    "python3 tests/Browser/account_batch_f.py --agent-test-binary /tmp/geoflow-agent.test",
+    "python3 tests/Browser/account_batch_f.py --postgres --agent-test-binary /tmp/geoflow-agent.test",
+    "vendor/bin/phpunit --do-not-cache-result tests/Feature/AccountGovernanceTest.php tests/Feature/AccountDistributionTest.php tests/Feature/AccountContentTest.php tests/Feature/AccountIntelligenceTest.php tests/Feature/AccountTaskPilotTest.php tests/Unit/GeoFlowCli/ApiClientTest.php",
+    "python3 -B -m unittest discover -s .agents/skills/geoflow/evals -p 'test_*.py'",
+    "php packages/geoflow-cli/smoke.php",
+    "ADMIN_BASE_PATH=geo_admin php scripts/export-management-coverage.php --check"
+  ],
+  "verified_sha256": {
+    ".agents/skills/geoflow/SKILL.md": "9d6a4beae83c258e9e9088b7ee0cea174cb7a8acd3247c3070e8502e47eba424",
+    ".agents/skills/geoflow/agents/interface.yaml": "febfd4ba0b16d992a5aa8a3e7a3b3b4795d601bf2df495e6cebb0c3bd60227af",
+    ".agents/skills/geoflow/agents/openai.yaml": "f63b7ada5c14e47eb2740d36d21924dedd7a448580e1294438dd4d93ba65dd4d",
+    ".agents/skills/geoflow/evals/test_account_contract.py": "6fa08dffc2b11e9aadbb253b113c42ddeeaa2ddd95e20a624620aa4bbc6ffa9c",
+    ".agents/skills/geoflow/evals/trigger_cases.json": "9cb5e85438a244020eb223bd98dc331565f4d2fa0f6a3cf0d837730230be53ef",
+    ".agents/skills/geoflow/manifest.json": "d711a704b5a8f6ea3994180a394fcc99e1578e4a05ba64c5151927ab420cec0d",
+    ".agents/skills/geoflow/references/account-task.md": "4415bb038da6381320160e6c8b46d52897713306671f1ba8bac54cecac056b8c",
+    ".agents/skills/geoflow/reports/security_trust_report.md": "d917e664493aa248e788bc47ec05620defde6e2dc15f3c4513090ff6f0ec3067",
+    ".agents/skills/geoflow/reports/skill-ir.json": "a88f053a73789774ef353b5ac0b9911b73c928cd7a44e9c05425b0cc0382f053",
+    ".agents/skills/geoflow/scripts/account_task.py": "5cab4f790d5066873ef3f6c9b1b956b3b0fb6bd83d31da208cdd2c915ef0707e",
+    ".agents/skills/geoflow/security/network_policy.json": "c2408f2fad01fc7b06ce89cbbef026808cd8426630b348153489009c577c0e4b",
+    "app/Console/GeoFlowCli/AccountHandler.php": "3e0716a3f8d966133515f86751d441a584f1c12251849ee6ee47bc19e5baa597",
+    "app/Console/GeoFlowCli/CommandRuntime.php": "643f9bed91f7d8f4efe9842284cfc1e821cc41630931fee430d84db4ddf0fcce",
+    "app/Console/GeoFlowCli/CommandSpec.php": "f219734369af0caeca7f6b50bb72c0df02d9dede13a87acdf47c0b2efa7d2a46",
+    "app/Console/GeoFlowCli/UpdaterHandler.php": "4c7c269dfdf0df5595cd0daca8d52839dd5ac00311a1fcc74fe6a6ce77ec28d4",
+    "app/Http/Controllers/Api/V1/AccountTaskController.php": "dc9fe19cb052ea2f694b84b99457bab65e390d95f33c669109d66b7a241ee68f",
+    "app/Http/Middleware/GuardRecoveryTraffic.php": "615b087505fe00ba360af04b8780b59f0873f57b461b037f3b9be7e1d5709954",
+    "app/Services/Api/AccountContent.php": "ac37b887ca38a8d9e56a757550d471b2edc132097bccf8f98995acefb23194e2",
+    "app/Services/Api/AccountManagement.php": "75c77756975d50f4510052039ba540d1bdd87a459eae6915b1ffc12b09454de4",
+    "app/Services/Api/AccountSession.php": "7fc4ff772df6c420511b1dd664ab564f5faa930d8aed6e5758019992c0c306e6",
+    "app/Services/Api/ContentAction.php": "699e11ded1cad74acf95a5d1347c4415b87259b71dc05ecba49030fcf8e94b3f",
+    "app/Services/Api/ContentResult.php": "a367f6fe83f109fc7fc42d6239aeb7c7b87598d4282c7134aefc6417cc809b13",
+    "app/Services/Api/GovernanceTargets.php": "5406e12ad3e1536eca2003ba1872bde7eecb305225617e1671d11a4cf7f6d2eb",
+    "app/Services/SystemUpdater/RemoteUpdaterService.php": "f36bcd4fcd987f1066b819fa3c30b802261960da61836bd8ec9f2ef0ff918e8c",
+    "app/Support/Api/ContentCatalog.php": "5d7b6fe5ddf2ea3b9e528f706181c1c227f1ec4c2c7b9692653664949d72884f",
+    "app/Support/Api/GovernanceCatalog.php": "2e3ae2bbb49b61bc50a769c3bc097b7dc31520228e9d68bc8fe1a696fb2fd46f",
+    "app/Support/Api/ManagementOperationRegistry.php": "d6510f7f19456067ff4e6a163fd892cc114c48b68d51c3d221690ddd6388d313",
+    "tests/Browser/account_batch_f.py": "eaab7853e43a16d9eef2343a0e4301c184f991efb5d8c8226850a1b680a34cf5",
+    "tests/Browser/account_governance.php": "80984495248ff685ddf08d36f99e3debe296e6b86e06d8d8e6086daffaebdbb9",
+    "tests/Browser/account_task_pilot.php": "124699cf9e460550e5421f686542fd497df8c1bd1f46b239f5fb5dee1901ce91",
+    "tests/Browser/account_task_pilot.py": "2a4b115f5b25cdcd2ed9595bb0f834c5f541b5bc2298b019772a4393e82db84d",
+    "tests/Feature/AccountGovernanceTest.php": "edd305a55bdb078b116145e132959db4d88cc0353a3b773048cb91502f497bca"
+  }
+}

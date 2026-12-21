@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\Api\V1\AccountTaskController;
 use App\Services\SystemUpdater\RecoveryState;
+use App\Support\Api\GovernanceCatalog;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,7 +25,7 @@ class GuardRecoveryTraffic
 
     /** Explicitly audited API reads; a new GET action is held until reviewed. */
     private const READ_ACTIONS = [
-        'ManagementSiteController@index', 'ManagementSiteController@show',
+        'AccountTaskController@session', 'AccountTaskController@receipt', 'ManagementSiteController@index', 'ManagementSiteController@show',
         'ManagementOperationController@lookup', 'ManagementOperationController@show',
         'ThemeWorkspaceController@themes', 'ThemeWorkspaceController@contract',
         'ThemeWorkspaceController@show', 'ThemeWorkspaceController@file',
@@ -32,7 +34,7 @@ class GuardRecoveryTraffic
     ];
 
     private const CONTROL_ROUTES = [
-        'admin.login.attempt', 'admin.logout', 'api.v1.auth.login', 'api.v1.auth.logout', 'api.v1.browser-session.logout',
+        'api.v1.account.login', 'admin.login.attempt', 'admin.logout', 'api.v1.auth.login', 'api.v1.auth.logout', 'api.v1.browser-session.logout',
         'admin.system-updates.updater.action-plan', 'admin.system-updates.updater.submit',
         'admin.system-updates.updater.plan', 'admin.system-updates.updater.switch-back',
         'admin.system-updates.updater.update', 'admin.system-updates.updater.backup', 'admin.system-updates.updater.rollback',
@@ -55,6 +57,14 @@ class GuardRecoveryTraffic
 
     private function allowedWhileHeld(Request $request): bool
     {
+        $handler = $request->route()?->getActionName();
+        if ($handler === AccountTaskController::class.'@action') {
+            return $request->isMethod('POST') && $request->isJson()
+                && in_array($request->json('action'), GovernanceCatalog::HELD_ACTIONS, true);
+        }
+        if ($handler === AccountTaskController::class.'@logout') {
+            return $request->isMethod('POST');
+        }
         if (! $request->isMethodSafe()) {
             return $request->routeIs(...self::CONTROL_ROUTES);
         }

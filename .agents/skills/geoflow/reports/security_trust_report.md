@@ -2,6 +2,15 @@
 
 # Security Trust Report
 
+## Account task pilot supplement
+
+- Outbound or delegated-live network entrypoints: `4`
+- Network policy covered scripts: `4`
+- `scripts/account_task.py` delegates admin accounts, audit, API token and security management, coordinated system updates, site settings, theme packages and replications, dashboards, analytics, AI visibility, distribution, hosted site, city subsite, link pool, knowledge, fact, model, prompt, provider, workspace, article, topic, material, classification, manual publication, URL, project, member, task, lead, form, export, optimization, device and personal operations to the installed CLI. Use private input files for protected actions and keys. The CLI writes one-time secrets, agent packages and import error files only to exclusive local files. These values are excluded from replay and receipts. The helper checks the binary digest during each invocation and verifies the contract before invoking a command. Its integration test uses an isolated profile and a loopback instance.
+- The historical scanner totals and hash below apply to the previous package only.
+
+## Historical results
+
 - OK: `True`
 - Automated scanner files: `46`
 - Script files: `12` (`10` Python, `2` Bash)
@@ -81,3 +90,5 @@
 | scripts/prepare_theme_edit_session.py | cli | False | True | True | False | False | True | False | Default CLI classification; add SCRIPT_INTERFACE for internal modules. |
 | scripts/serve_preview.py | cli | False | True | True | False | loopback-listener | False | False | Serves a fixed allowlist from the bundled preview directory on `127.0.0.1`. |
 | scripts/validate_homepage_design_payload.py | cli | False | True | True | False | False | False | False | Default CLI classification; add SCRIPT_INTERFACE for internal modules. |
+
+Account governance uses only the selected profile. The CLI reads credentials from an owner-only regular file and writes an issued token to a new private file. A management receipt never returns the token. Updater requires the current super admin, matching instance, recovery epoch, plan, explicit confirmations and host authorization. Reconcile the original host request even if the account action fails or times out. Host access and live infrastructure are outside the isolated test evidence.

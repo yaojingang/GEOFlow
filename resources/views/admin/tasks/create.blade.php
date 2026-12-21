@@ -158,6 +158,7 @@
                 <input type="hidden" name="content_type" value="article">
                 @if ($isEdit)
                     @method('PUT')
+                    <input type="hidden" name="edit_revision" value="{{ (string) ($taskForm['edit_revision'] ?? '') }}">
                     <input type="hidden" name="task_revision" value="{{ (string) ($taskForm['task_revision'] ?? '') }}">
                     <input type="hidden" name="config_version" value="{{ max(1, (int) ($taskForm['ai_quality_config_version'] ?? 1), (int) ($taskForm['ai_quality_policy_version'] ?? 1)) }}">
                 @endif

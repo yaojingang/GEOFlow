@@ -26,7 +26,22 @@ final class CommandSpec
         return [
             'config.init' => self::spec('config.init', ['config', 'init'], 2, ['file', 'force'], null, false, 'config init --base-url URL [--token-stdin] [--file PATH] [--force]'),
             'config.show' => self::spec('config.show', ['config', 'show'], 2, [], null, false, 'config show [--config PATH]'),
-            'login' => self::spec('login', ['login'], 1, ['username', 'password', 'password-stdin', 'file', 'force', 'scopes'], 'auth.login', false, 'login --base-url URL [--profile NAME] [--scopes LIST] [--username USER] [--password-stdin] [--file PATH] [--force]'),
+            'login' => self::spec('login', ['login'], 1, ['username', 'password', 'password-stdin', 'file', 'force', 'scopes', 'permission-set'], 'auth.login', false, 'login --base-url URL [--profile NAME] [--scopes LIST | --permission-set account|tasks|read] [--username USER] [--password-stdin] [--file PATH] [--force]'),
+            'account.leads.export' => self::spec('account.leads.export', ['account', 'leads', 'export'], 3, ['input', 'output'], null, false, 'account leads export --input FILE|- --output NEW.csv'),
+            'account.manage' => self::spec('account.manage', ['account', 'manage'], 3, ['input', 'dry-run', 'plan', 'client-request-id', 'upload', 'upload-list', 'output', 'credentials-file'], null, false, 'account manage ACTION --input FILE|- [--credentials-file PRIVATE] [--upload FILE | --upload-list JSON | --output NEW] [--dry-run | --plan PLAN --client-request-id ID]'),
+            'account.info' => self::spec('account.info', ['account', 'info'], 2, [], null, false, 'account info'),
+            'account.catalog' => self::spec('account.catalog', ['account', 'catalog'], 2, [], null, false, 'account catalog'),
+            'account.describe' => self::spec('account.describe', ['account', 'describe'], 3, [], null, false, 'account describe OPERATION'),
+            'account.whoami' => self::spec('account.whoami', ['account', 'whoami'], 2, [], null, false, 'account whoami'),
+            'account.logout' => self::spec('account.logout', ['account', 'logout'], 2, [], null, false, 'account logout'),
+            'account.project.list' => self::spec('account.project.list', ['account', 'project', 'list'], 3, [], null, false, 'account project list'),
+            'account.region.search' => self::spec('account.region.search', ['account', 'region', 'search'], 3, ['project', 'search'], null, false, 'account region search --project ID --search TERM'),
+            'account.task.list' => self::spec('account.task.list', ['account', 'task', 'list'], 3, ['project', 'page'], null, false, 'account task list [--project ID] [--page N]'),
+            'account.task.get' => self::spec('account.task.get', ['account', 'task', 'get'], 4, ['project'], null, false, 'account task get ID --project ID'),
+            'account.auth.can-i' => self::spec('account.auth.can-i', ['account', 'auth', 'can-i'], 4, ['project', 'task'], null, false, 'account auth can-i tasks.enqueue|tasks.update --task ID --project ID'),
+            'account.task.update' => self::spec('account.task.update', ['account', 'task', 'update'], 4, ['project', 'input', 'dry-run', 'plan', 'client-request-id'], null, false, 'account task update ID --project ID --input FILE|- (--dry-run | --plan PLAN --client-request-id ID)'),
+            'account.task.enqueue' => self::spec('account.task.enqueue', ['account', 'task', 'enqueue'], 4, ['project', 'plan', 'client-request-id'], null, false, 'account task enqueue ID --project ID --plan PLAN --client-request-id ID'),
+            'account.receipt' => self::spec('account.receipt', ['account', 'receipt'], 3, [], null, false, 'account receipt CLIENT_REQUEST_ID'),
             'capabilities' => self::spec('capabilities', ['capabilities'], 1, [], null, false, 'capabilities'),
             'whoami' => self::spec('whoami', ['whoami'], 1, [], null, false, 'whoami'),
             'doctor' => self::spec('doctor', ['doctor'], 1, [], null, false, 'doctor'),
@@ -84,9 +99,11 @@ final class CommandSpec
             'article.ai-quality-override' => self::spec('article.ai-quality-override', ['article', 'ai-quality-override'], 3, ['reason', 'idempotency-key'], 'article.ai-quality-override', false, 'article ai-quality-override ARTICLE_ID --reason TEXT [--idempotency-key KEY]'),
             'article.ai-optimize' => self::spec('article.ai-optimize', ['article', 'ai-optimize'], 3, ['level', 'model-id', 'idempotency-key'], 'article.ai-optimize', false, 'article ai-optimize ARTICLE_ID [--level LEVEL] [--model-id MODEL_ID] [--idempotency-key KEY]'),
             'article.ai-optimization-status' => self::spec('article.ai-optimization-status', ['article', 'ai-optimization-status'], 3, [], 'article.ai-optimization-status', false, 'article ai-optimization-status ARTICLE_ID'),
-            'article.ai-optimization-candidate' => self::spec('article.ai-optimization-candidate', ['article', 'ai-optimization-candidate'], 3, [], 'article.ai-optimization-candidate', false, 'article ai-optimization-candidate ARTICLE_ID'),
+            'article.ai-optimization-candidate' => self::spec('article.ai-optimization-candidate', ['article', 'ai-optimization-candidate'], 3, ['run-id'], 'article.ai-optimization-candidate', false, 'article ai-optimization-candidate ARTICLE_ID [--run-id RUN_ID]'),
             'article.ai-optimization-apply' => self::spec('article.ai-optimization-apply', ['article', 'ai-optimization-apply'], 3, ['run-id', 'candidate-hash', 'idempotency-key'], 'article.ai-optimization-apply', false, 'article ai-optimization-apply ARTICLE_ID --run-id RUN_ID --candidate-hash HASH --idempotency-key KEY'),
             'article.ai-optimization-cancel' => self::spec('article.ai-optimization-cancel', ['article', 'ai-optimization-cancel'], 3, ['run-id', 'idempotency-key'], 'article.ai-optimization-cancel', false, 'article ai-optimization-cancel ARTICLE_ID --run-id RUN_ID --idempotency-key KEY'),
+            'article.ai-optimization-rollback' => self::spec('article.ai-optimization-rollback', ['article', 'ai-optimization-rollback'], 3, ['run-id', 'idempotency-key'], 'article.ai-optimization-rollback', false, 'article ai-optimization-rollback ARTICLE_ID --run-id RUN_ID --idempotency-key KEY'),
+            'article.ai-optimization-run-candidate' => self::spec('article.ai-optimization-run-candidate', ['article', 'ai-optimization-run-candidate'], 3, ['run-id'], 'article.ai-optimization-run-candidate', false, 'article ai-optimization-run-candidate ARTICLE_ID --run-id RUN_ID'),
             'article.trash' => self::spec('article.trash', ['article', 'trash'], 3, ['idempotency-key'], 'article.trash', false, 'article trash ARTICLE_ID [--idempotency-key KEY]'),
         ];
     }
@@ -134,7 +151,7 @@ final class CommandSpec
     public static function booleanOptions(): array
     {
         return [
-            'ai-generated', 'allow-insecure-http', 'ansi', 'enqueue-now', 'force', 'help',
+            'dry-run', 'ai-generated', 'allow-insecure-http', 'ansi', 'enqueue-now', 'force', 'help',
             'allow-maintenance', 'confirm-host-access', 'no-ansi', 'no-interaction', 'password-stdin', 'quiet', 'token-stdin', 'verbose', 'version', 'yes',
         ];
     }
@@ -192,6 +209,8 @@ final class CommandSpec
             'article.ai-optimization-candidate' => [['article', 'ai-optimization-candidate', '10'], ['article' => 10]],
             'article.ai-optimization-apply' => [['article', 'ai-optimization-apply', '10', '--run-id', '12', '--candidate-hash', str_repeat('a', 64)], ['article' => 10, 'run' => 12]],
             'article.ai-optimization-cancel' => [['article', 'ai-optimization-cancel', '10', '--run-id', '12'], ['article' => 10, 'run' => 12]],
+            'article.ai-optimization-rollback' => [['article', 'ai-optimization-rollback', '10', '--run-id', '12'], ['article' => 10, 'run' => 12]],
+            'article.ai-optimization-run-candidate' => [['article', 'ai-optimization-run-candidate', '10', '--run-id', '12'], ['article' => 10, 'run' => 12]],
             'article.trash' => [['article', 'trash', '10'], ['article' => 10]],
         ];
 

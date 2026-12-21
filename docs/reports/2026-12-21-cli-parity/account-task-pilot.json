@@ -1,0 +1,338 @@
+{
+  "title": "GEOFlow 第一阶段账号同权验证",
+  "date": "2026-12-21",
+  "verdict": "两种管理员在隔离环境的普通文章任务试点通过。建议继续 A 批，保留按账号开启的限制。",
+  "boundary": "验证现有、已启用、归属明确的普通文章任务。后台使用真实登录、表单与批量启动 HTTP 路由。Skill 使用安装包内脚本驱动独立签名 CLI。未对生产环境、浏览器交互、自然语言模型选路或全部后台操作作出结论。",
+  "base_commit": "d5b1bccd1090d5677bdb5bb46e4de0b97f983695",
+  "core_version": "3.3.0",
+  "cli_version": "0.4.0-preview.2",
+  "skill_version": "1.2.0-preview.2",
+  "contract": "task-pilot-1",
+  "pilot_enabled_by_default": false,
+  "opt_in": "GEOFLOW_ACCOUNT_PILOT_ADMIN_IDS",
+  "environment": {
+    "php": "8.4.14",
+    "app": "Laravel testing on loopback",
+    "database": "temporary SQLite",
+    "queue": "Laravel database worker",
+    "delivery": "本地内存发布适配器将接收记录写入临时文件。仅外发适配器由测试替身接管。",
+    "article": "已审核的定时发布草稿，无外部 AI 生成",
+    "install": "临时签名与验证，隔离 HOME 和无源码工作目录"
+  },
+  "comparison": "同一账号分别从相同 SQLite 快照执行。比较任务、渠道关联、城市策略、地区目标、执行记录、文章、分站标题、分发记录和接收次数。只记录两端一致的结果。null 表示该分支由另一账号覆盖。",
+  "checked_fields": [
+    "name",
+    "publish_scope",
+    "distribution_strategy",
+    "distribution_channel_ids",
+    "city_subsite_enabled",
+    "city_scope_mode",
+    "city_allowed_levels",
+    "city_region_adcodes",
+    "city_routing_strategy",
+    "city_targets_per_article",
+    "city_localization_mode",
+    "city_title_template",
+    "city_daily_limit_per_subsite"
+  ],
+  "checked_versions": [
+    "task_revision",
+    "edit_revision",
+    "config_version"
+  ],
+  "cases": [
+    {
+      "actor": "pilot_owner",
+      "read_only_denied": true,
+      "revoked_run": null,
+      "unknown_field_denied": true,
+      "fields": 13,
+      "other_project": "allowed",
+      "audit": [
+        "admin.tasks.update:submit",
+        "admin.tasks.batch:submit",
+        "account.update",
+        "account.enqueue"
+      ],
+      "lost_response_recovered": false,
+      "state": "succeeded",
+      "effects": {
+        "task": [
+          {
+            "name": "Updated",
+            "project_id": 1,
+            "publish_scope": "local_and_distribution",
+            "distribution_strategy": "broadcast",
+            "status": "active"
+          }
+        ],
+        "channels": [
+          {
+            "distribution_channel_id": 1
+          }
+        ],
+        "city": [
+          {
+            "enabled": 1,
+            "scope_mode": "selected_regions",
+            "allowed_levels": "[2]",
+            "routing_strategy": "round_robin",
+            "targets_per_article": 2,
+            "localization_mode": "title_template",
+            "title_template": "{city_short} · {title}",
+            "daily_limit_per_subsite": 8
+          }
+        ],
+        "regions": [
+          {
+            "region_adcode": "110100"
+          }
+        ],
+        "city_posts": [
+          {
+            "article_id": 1,
+            "status": "published",
+            "custom_title": "北京 · Approved article 1"
+          }
+        ],
+        "runs": [
+          {
+            "task_id": 1,
+            "article_id": 1,
+            "status": "completed"
+          }
+        ],
+        "articles": [
+          {
+            "id": 1,
+            "status": "published"
+          }
+        ],
+        "deliveries": [
+          {
+            "article_id": 1,
+            "distribution_channel_id": 1,
+            "status": "synced"
+          }
+        ],
+        "received": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "cli_sha256": "288c5f133672e73b0ce3aad51bf0b49999c57739046f83cb14c368b49f36ce7f",
+      "skill_sha256": "c7f272029fdbd3bcdd903380d9564c8943fa7139969b6c2e655ca8176ff1899b"
+    },
+    {
+      "actor": "pilot_member",
+      "read_only_denied": null,
+      "revoked_run": "cancelled",
+      "unknown_field_denied": true,
+      "fields": 13,
+      "other_project": "denied",
+      "audit": [
+        "admin.tasks.update:submit",
+        "admin.tasks.batch:submit",
+        "account.update",
+        "account.enqueue"
+      ],
+      "lost_response_recovered": true,
+      "state": "succeeded",
+      "effects": {
+        "task": [
+          {
+            "name": "Updated",
+            "project_id": 1,
+            "publish_scope": "local_and_distribution",
+            "distribution_strategy": "broadcast",
+            "status": "active"
+          }
+        ],
+        "channels": [
+          {
+            "distribution_channel_id": 1
+          }
+        ],
+        "city": [
+          {
+            "enabled": 1,
+            "scope_mode": "selected_regions",
+            "allowed_levels": "[2]",
+            "routing_strategy": "round_robin",
+            "targets_per_article": 2,
+            "localization_mode": "title_template",
+            "title_template": "{city_short} · {title}",
+            "daily_limit_per_subsite": 8
+          }
+        ],
+        "regions": [
+          {
+            "region_adcode": "110100"
+          }
+        ],
+        "city_posts": [
+          {
+            "article_id": 2,
+            "status": "published",
+            "custom_title": "北京 · Approved article 2"
+          }
+        ],
+        "runs": [
+          {
+            "task_id": 2,
+            "article_id": 2,
+            "status": "completed"
+          }
+        ],
+        "articles": [
+          {
+            "id": 2,
+            "status": "published"
+          }
+        ],
+        "deliveries": [
+          {
+            "article_id": 2,
+            "distribution_channel_id": 1,
+            "status": "synced"
+          }
+        ],
+        "received": [
+          [
+            2,
+            1
+          ]
+        ]
+      },
+      "cli_sha256": "288c5f133672e73b0ce3aad51bf0b49999c57739046f83cb14c368b49f36ce7f",
+      "skill_sha256": "c7f272029fdbd3bcdd903380d9564c8943fa7139969b6c2e655ca8176ff1899b"
+    }
+  ],
+  "automated_checks": {
+    "phpunit": {
+      "tests": 540,
+      "assertions": 3379,
+      "failed": 0,
+      "pilot_cases": [
+        "test_web_and_account_have_the_same_project_and_task_sets_and_isolate_tokens",
+        "test_preview_and_apply_persist_channels_and_city_together_and_reject_stale_plans",
+        "test_queued_work_and_receipts_recheck_membership_after_revocation",
+        "test_pilot_switch_login_limits_and_admin_changes_invalidate_sessions",
+        "test_restricted_sets_fail_closed_for_write_and_automatic_publication",
+        "test_unknown_nested_inputs_hidden_channels_and_incomplete_targets_never_change_state",
+        "test_update_plan_binds_actor_payload_expiry_revision_and_channel_state",
+        "test_local_only_preview_and_result_remove_channels_and_disable_city",
+        "test_title_readiness_errors_do_not_disclose_other_projects",
+        "test_failed_readback_rolls_back_task_pivot_city_and_receipt",
+        "test_logout_cancels_pending_job_and_same_account_can_reconcile_after_login",
+        "test_web_pilot_job_also_rechecks_membership_before_claim",
+        "test_channel_deletion_between_enqueue_and_claim_cancels_work"
+      ]
+    },
+    "skill_unittest": {
+      "tests": 48,
+      "failed": 0
+    },
+    "pint": "passed",
+    "diff_check": "passed",
+    "independent_smoke_build": {
+      "success": true,
+      "version": "0.4.0-preview.2",
+      "php_version": "8.4.14",
+      "build_seconds": 12.943,
+      "archive_sha256": "a84f17d7caf935653384892a0782b3aef29b34d99b3652391012cb4dadf85ece",
+      "archive_bytes": 12267533,
+      "signature": "temporary-test-key",
+      "candidate_reused": false,
+      "source_free_working_directory": true,
+      "api_target": "loopback-fixture",
+      "checks": [
+        "signed-build",
+        "verified-install",
+        "version",
+        "help",
+        "verified-update",
+        "login-scopes",
+        "profile-bind",
+        "whoami",
+        "site-list",
+        "logout",
+        "credential-cleanup"
+      ]
+    },
+    "existing_registry": {
+      "admin_routes": 457,
+      "legacy_operations": 39,
+      "management_operations": 24,
+      "mode": "checked"
+    },
+    "registry_note": "现有清单仅验证旧接口未漂移。试点独立注册 12 条 API 路径，457 为原始后台路由分母。"
+  },
+  "repeat": {
+    "prerequisites": "安装 Core、CLI 的 Composer 依赖，完成前端构建，Python 安装 requests 与 beautifulsoup4，PHP 启用 SQLite、Phar 和 sodium。",
+    "e2e": "python3 tests/Browser/account_task_pilot.py",
+    "phpunit": "vendor/bin/phpunit tests/Feature/{AccountTaskPilotTest,AdminProjectScopingTest,AdminProjectManagementTest,ApiManagementOperationTest,AdminTasksPageTest,ApiV1ContractTest,ApiManagementConnectionTest,ApiManagementSiteTest,TaskTransactionSafetyTest,TaskTitleReadinessLifecycleTest,TaskTitleReadinessQueueTest,AdminTaskTitleReadinessTest,TaskDraftOnlyPublishScopeTest,RecoveryAuthenticationTest,RecoveryBackgroundGuardTest,DistributionChannelDeletionServiceTest,AdminDistributionChannelDeletionTest,DistributionSendTransactionTest,ArticlePublicationIntentTest,ArticlePublicationDeliveryTest,WorkerArticleRiskWorkflowTest,AiQualityTaskConfigurationTest}.php tests/Feature/CitySubsites tests/Unit/GeoFlowCli tests/Unit/ApiTaskModelProjectionArchitectureTest.php",
+    "skill": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .agents/skills/geoflow/evals -p 'test_*.py'",
+    "signed_smoke": "php packages/geoflow-cli/smoke.php",
+    "coverage": "ADMIN_BASE_PATH=geo_admin php scripts/export-management-coverage.php --check"
+  },
+  "remaining": {
+    "basis": "本次抽样证实可共享 Web 事务、项目查询及作业复权逻辑。缺少其他领域的实测人日，暂沿用原方案每批区间，避免把单个任务外推到全站。",
+    "A": "34–48 人日。复用现有共享服务，补齐其他角色、项目成员、专题和任务全生命周期。",
+    "B": "55–82 人日。优先复用内容授权与发布服务，单独验证批量、导入导出和人工发布。",
+    "C": "44–68 人日。抽取知识与模型授权，补附件、流式调用、密钥保护及费用控制。",
+    "D": "56–86 人日。扩展渠道租约、多目标失败和重新投递，验证删除并发。",
+    "E": "40–60 人日。验证站点及统计隔离、模板绑定、缓存和回退。",
+    "F": "28–46 人日。单独演练用户、令牌、升级、恢复代次和挂起作业处理。",
+    "release": "正式推广前补生产同型 PostgreSQL 和队列并发、真实供应商沙箱、受控远端接收、其他角色、跨版本升级和自然语言意图评测。"
+  },
+  "verified_sha256": {
+    ".agents/skills/geoflow/SKILL.md": "9bf284900b211145f9845c8268cfe4c491380d91f30b577990c19c9647c4991d",
+    ".agents/skills/geoflow/agents/interface.yaml": "75864173ff5b76fb7da7731808539a07fbabb43113dceb4d423150165f40098d",
+    ".agents/skills/geoflow/agents/openai.yaml": "8222ea59a1e1b9b77210c45ff165e3c24cc96a88a152d803d32052a58133a7be",
+    ".agents/skills/geoflow/evals/expected_artifacts.json": "fa6b404df179bd19d62966fe720d9ad31daccb538594ad7ac989c60da2ebbb1e",
+    ".agents/skills/geoflow/evals/test_geoflow_scripts.py": "f0cc7830ec106b7246ab696d040733c64d4c10d0607bbe0a7f66cbfc454d4417",
+    ".agents/skills/geoflow/evals/trigger_cases.json": "aa5729cf2050357dafa1f232c81df27aab977d425fb43665023aaef29623a43e",
+    ".agents/skills/geoflow/manifest.json": "ffe7a80885caae7ca29728a052c13c7c531c1840b7276818c575c682a64b5d97",
+    ".agents/skills/geoflow/references/account-task.md": "27a82664989b84c48efad761858178d2dc19b2efab752a061a683495583a5bfb",
+    ".agents/skills/geoflow/reports/security_trust_report.md": "f26d2aeb3ef5ab6b52eebc7c963e88273e15d9466a92142a8ca7110ab2820eea",
+    ".agents/skills/geoflow/reports/skill-ir.json": "d87885019b1b111390a48bf8fc45cf04f4791bc01cc684e310da3f35917f4a8f",
+    ".agents/skills/geoflow/scripts/account_task.py": "c7f272029fdbd3bcdd903380d9564c8943fa7139969b6c2e655ca8176ff1899b",
+    ".agents/skills/geoflow/security/network_policy.json": "b124899335b0e104ea25d17474dec4b57e9d8e0ffaa1b39b90cef8792b8159f8",
+    "app/Console/GeoFlowCli/AccountHandler.php": "ec211043c43c0b366622d4a84ff9b4389d20328756906eaae89f9cb0463602cf",
+    "app/Console/GeoFlowCli/ApiClient.php": "5de4f712678e58e2bcf13308c2eef2f68c27c74007f08cdbcb08b0cdd653b806",
+    "app/Console/GeoFlowCli/CommandDispatcher.php": "002ef315654f51b51525444e81c2365b665e386e32e99fc9bb96ec631a474ea3",
+    "app/Console/GeoFlowCli/CommandSpec.php": "72074e067fd0d9a913da91e1930b2bab5296114b9676df0d6bf5b2589f3c663e",
+    "app/Console/GeoFlowCli/ConfigLoginHandler.php": "366497a1f3946d3654f6a0b74a29c02f0665d4b1fa320957ebac3bf39a2078ce",
+    "app/Console/GeoFlowCli/Entrypoint.php": "105601e46754af2de2740a2e82b5c831e7a28700f882864133b2240fe08c7009",
+    "app/Console/GeoFlowCli/ManagementHandler.php": "03f54862be88a2a8e2731b0e1257feae68b3a99a868ba95ba54cc0581de44b85",
+    "app/Console/GeoFlowCli/TaskJobHandler.php": "1fc8903c06242693456f8d4e081ce4ec7d6cbdb4d94a935ff134f4326b55e23d",
+    "app/Http/Controllers/Admin/CitySubsiteController.php": "1b719c553360a0afaff8e4a0503e4e4b7c4416efd877f58baab7f6f7a9a2dec9",
+    "app/Http/Controllers/Admin/TaskController.php": "e689e84c3e4a1d21f9ca064cdf0bb76b614c2c7ba221d485c47c867e903fa28a",
+    "app/Http/Controllers/Api/V1/AccountTaskController.php": "bb37cf3b9c295f95e90fe6f76d9513ac7289e1d8c29499977e389f57679c3810",
+    "app/Http/Middleware/AuthenticateAccountSession.php": "8df68a8bdfec18a43f92e4eab383932c35767f3f65a096fa1fe761c657263478",
+    "app/Http/Middleware/AuthenticateApiToken.php": "c314411fec318a47eeebe56e27ea975aeaa0dfaea2742938877faef3ec5151f8",
+    "app/Models/ChinaRegion.php": "4b46a1a51a0853397b121394c721c584628d7ebe5d0a2258c00daba1525fbcb0",
+    "app/Services/Admin/ProjectContextResolver.php": "bd89da16688677763de6a7cdb973e53aa1ff8ddbb030450e94d4d19af1ec8592",
+    "app/Services/Admin/TaskDeliveryEditor.php": "92cc381ef39bcc17de92517a74140c07e03c31267d900fe546e45d2c00838fb6",
+    "app/Services/Api/AccountSession.php": "f20f9f03b7ba17d74cfda5d36965db3ee18444ad5b4f2d6cb76851b0b8325ba9",
+    "app/Services/Api/AccountTaskOperations.php": "1bf4ecee27c45c6cca16f0013fa249cd2464f0078d6d3e248c754297b47a0f15",
+    "app/Services/Api/AccountTaskPolicy.php": "ead616b0bc93afaca728d8c480a7b3aac9d34943a0db12b396e9e2e7e5054876",
+    "app/Services/Api/ApiAdminAuthService.php": "a08cfe4f407d410a88e775cab3260a6c7b61c92e764c968d477875aba85b06af",
+    "app/Services/Api/ManagementOperationService.php": "ef85872d00043f224becbeeffb4eca02827b62415b8a244723fd79910dde2925",
+    "app/Services/GeoFlow/JobQueueService.php": "4cf22df95b7e12be8e4580709753de1077fb8e70e5d8bfd8952b38f2f34a932c",
+    "app/Services/GeoFlow/TaskLifecycleService.php": "d767eee004e9dd8f978ab2894ea5e397975a52ea664afcea148d488b3b958729",
+    "app/Support/Api/ManagementOperationRegistry.php": "a35ec49bee03f7ce24c3c4b58564e08909db672b8d27f9618521e5969cc3168c",
+    "bootstrap/app.php": "73fca482f0b7a19da463f5ca8c3bf0f20634afe9991007f71c65e5a6025b08a7",
+    "config/geoflow.php": "59e33dabcaf76f5e35f6765dd1c9be7ef12e4b6ebb972dfa4dcc99d4233d1cbe",
+    "resources/views/admin/tasks/create.blade.php": "657a9a9ea639f1b75f94d80b5cb7e1d38030fbeb8f7adc82320a2c948360d1e1",
+    "routes/api.php": "67ede4606252314d53b86275b839cecdced188145c5342c7fbf6344a078d895d",
+    "tests/Browser/account_task_pilot.php": "4cbc55ac17b7b5c4d491b16d9d40b866c9c135c20bb6766b10ecb59307f76d00",
+    "tests/Browser/account_task_pilot.py": "7357081476a5897f61b3283278921998ed48af540f660bb64664c66210b5ce34",
+    "tests/Feature/AccountTaskPilotTest.php": "ad94c9b9c5ac0cc2922b1e68570fae9e2d1a4f781c54244f17503c9380999329",
+    "tests/Unit/GeoFlowCli/ManagementCommandTest.php": "37f5b9a1c466cfe0a4d09201f324eb030d4dbf6050b3e477930f48ebe49e2f63",
+    "tests/Unit/GeoFlowCli/OperationRegistryTest.php": "fb849a275299eadf4b5c02373d65b62497263957271e0ec7ae928ae7cfe96284"
+  }
+}

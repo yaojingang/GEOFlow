@@ -289,8 +289,7 @@ final class UrlChangeService
             $items = $this->inspector->historyBatch($change, $site, $progress['after']);
             if ($items !== []) {
                 $progress['after'] = end($items)['history_id'];
-            }
-            if (count($items) < 100) {
+            } else {
                 $progress['phase'] = 'category_histories';
                 $progress['after'] = 0;
             }

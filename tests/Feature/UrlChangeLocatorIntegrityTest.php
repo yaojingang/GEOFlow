@@ -19,6 +19,7 @@ use App\Support\Site\ArticlePermalinkPolicy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -234,6 +235,31 @@ class UrlChangeLocatorIntegrityTest extends TestCase
             'different composite separators' => ['/first/{id}/{category}-{slug}', '/other/{id}/{category}.{slug}', 'my..', 'news', '/other/1/news.my..'],
             'composite result cannot validate separate segments' => ['/first/{id}/{category}-{slug}', '/other/{id}/{category}/{slug}', 'story-post', '.', '/other/1/./story-post'],
         ];
+    }
+
+    public function test_related_publication_lookup_has_a_covering_sort_index(): void
+    {
+        $this->assertTrue(Schema::hasIndex('articles', ['category_id', 'status', 'deleted_at', 'published_at', 'id']));
+    }
+
+    public function test_history_batches_resume_across_the_last_page_of_simple_locators(): void
+    {
+        Queue::fake([CheckUrlChange::class, RefreshUrlChange::class]);
+        Storage::fake('local');
+        config(['queue.default' => 'database']);
+        $article = $this->article('story');
+        foreach (array_chunk(range(1, 501), 100) as $ids) {
+            DB::table('article_slug_histories')->insert(array_map(fn (int $id): array => [
+                'article_id' => $article->id, 'slug' => 'before-'.$id, 'created_at' => now(),
+            ], $ids));
+        }
+        $change = app(UrlChangeService::class)->start($this->admin(), 'primary', null, '/next/{category}/{slug}');
+        $inspector = app(UrlChangeInspector::class);
+        $first = $inspector->historyBatch($change, $change->sites[0], 0);
+        $this->assertCount(500, $first);
+        $last = $inspector->historyBatch($change, $change->sites[0], end($first)['history_id']);
+        $this->assertSame(['before-501'], array_column($last, 'slug'));
+        $this->assertSame('ready', $this->checked($change)->status);
     }
 
     private function checked(UrlChangeRequest $change): UrlChangeRequest

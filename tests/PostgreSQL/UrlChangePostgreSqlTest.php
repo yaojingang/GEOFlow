@@ -128,6 +128,9 @@ class UrlChangePostgreSqlTest extends PostgreSqlTestCase
             DB::statement('ANALYZE articles');
             $articlePath = $policy->currentPattern === '/article/{slug}' ? '/article/scale-1' : str_replace(['{category}', '{year}', '{slug}'], ['news', now()->format('Y'), 'scale-1'], $policy->currentPattern);
             $this->get($articlePath)->assertOk();
+            $related = DB::selectOne("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT id,title,slug,category_id,created_at,published_at FROM articles WHERE category_id=? AND status='published' AND deleted_at IS NULL AND (task_id IS NULL OR EXISTS (SELECT 1 FROM tasks WHERE tasks.id=articles.task_id AND publish_scope!='distribution_only' AND tasks.deleted_at IS NULL)) AND id!=1 AND (published_at IS NULL OR published_at<=CURRENT_TIMESTAMP) ORDER BY published_at DESC,id DESC LIMIT 6", [$category->id]);
+            $relatedPlan = json_decode($related->{'QUERY PLAN'}, true, flags: JSON_THROW_ON_ERROR)[0];
+            $this->assertStringContainsString('articles_related_publication_idx', json_encode($relatedPlan, JSON_THROW_ON_ERROR));
             $baseline = [];
             for ($sample = 0; $sample < 20; $sample++) {
                 $tick = microtime(true);
@@ -205,7 +208,7 @@ class UrlChangePostgreSqlTest extends PostgreSqlTestCase
                 return $values[(int) ceil(count($values) * 0.95) - 1];
             };
             $plan = DB::select('EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT id, slug, category_id, created_at FROM articles WHERE category_id = ? AND id > ? ORDER BY id LIMIT 500', [$category->id, $count - 1000]);
-            fwrite(STDOUT, "\nURL_SCALE ".json_encode(['articles' => $count, 'rules' => $historyRules, 'slug_histories' => DB::table('article_slug_histories')->count(), 'start_http_ms' => round($startMs, 2), 'status_http_p95_ms' => round($p95($statusSamples), 2), 'check_seconds' => round($checkSeconds, 2), 'segments' => $segments, 'batch_max_ms' => round($batchMaxMs, 2), 'memory_delta_mib' => round($memoryDelta, 2), 'apply_http_ms' => round($applyMs, 2), 'refresh_seconds' => round(microtime(true) - $refreshStarted, 2), 'front_baseline_p95_ms' => round($p95($baseline), 2), 'front_loaded_p95_ms' => round($p95(array_column($loaded, 'ms')), 2), 'lock_wait_samples' => $lockWaitSamples, 'query_plan' => $plan])."\n");
+            fwrite(STDOUT, "\nURL_SCALE ".json_encode(['articles' => $count, 'rules' => $historyRules, 'slug_histories' => DB::table('article_slug_histories')->count(), 'start_http_ms' => round($startMs, 2), 'status_http_p95_ms' => round($p95($statusSamples), 2), 'check_seconds' => round($checkSeconds, 2), 'segments' => $segments, 'batch_max_ms' => round($batchMaxMs, 2), 'memory_delta_mib' => round($memoryDelta, 2), 'apply_http_ms' => round($applyMs, 2), 'refresh_seconds' => round(microtime(true) - $refreshStarted, 2), 'related_ms' => $relatedPlan['Execution Time'], 'front_baseline_p95_ms' => round($p95($baseline), 2), 'front_loaded_p95_ms' => round($p95(array_column($loaded, 'ms')), 2), 'lock_wait_samples' => $lockWaitSamples, 'query_plan' => $plan])."\n");
             $this->assertLessThan(2000, $startMs);
             $this->assertLessThan(15000, $batchMaxMs);
             $this->assertLessThan(256, $memoryDelta);

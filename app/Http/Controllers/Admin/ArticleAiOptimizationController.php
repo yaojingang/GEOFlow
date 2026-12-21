@@ -11,6 +11,7 @@ use App\Models\AiModel;
 use App\Models\Article;
 use App\Models\ArticleAiOptimizationRun;
 use App\Services\Admin\AdminAiModelAccessResolver;
+use App\Services\Admin\ProjectContextResolver;
 use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\GeoFlow\ArticleAiOptimizationCoordinator;
 use App\Services\GeoFlow\ArticleAiOptimizationException;
@@ -127,7 +128,14 @@ class ArticleAiOptimizationController extends Controller
     {
         $admin = $request->user('admin');
         if ($admin instanceof Admin) {
-            app(ProjectScopedQueryService::class)->assertArticlesAccessible($admin, [$articleId]);
+            $queries = app(ProjectScopedQueryService::class);
+            if ($request->query->has('project_id')) {
+                $scope = app(ProjectContextResolver::class)->resolveScope($admin, $request, rememberInSession: false);
+                abort_unless($queries->applyArticlesScope(Article::query(), $scope)->whereKey($articleId)->exists(), 403);
+
+                return;
+            }
+            $queries->assertArticlesAccessible($admin, [$articleId]);
         }
     }
 

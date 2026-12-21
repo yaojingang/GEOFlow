@@ -720,6 +720,7 @@ class AdminSiteThemeReplicationTest extends TestCase
 
         $replication = $this->replicationWithDraftFiles('verified-manifest-theme');
         $version = $replication->versions()->latest('version')->firstOrFail();
+        $version->forceFill(['created_at' => now()->subDay()->startOfMinute()])->save();
         $manifestFiles = (array) (((array) $version->files_json)['files'] ?? []);
         $package = app(ThemeReplicationPackageService::class)->createPackage($replication);
 
@@ -732,6 +733,7 @@ class AdminSiteThemeReplicationTest extends TestCase
             $entry = str_starts_with($path, 'views/')
                 ? 'resources/views/theme/verified-manifest-theme/'.substr($path, strlen('views/'))
                 : 'public/themes/verified-manifest-theme/'.substr($path, strlen('assets/'));
+            $this->assertSame($version->created_at->getTimestamp(), $zip->statName($entry)['mtime']);
             $content = $zip->getFromName($entry);
 
             $this->assertIsString($content);
@@ -740,6 +742,10 @@ class AdminSiteThemeReplicationTest extends TestCase
         }
 
         $zip->close();
+
+        $digest = hash_file('sha256', $package['absolute_path']);
+        $next = app(ThemeReplicationPackageService::class)->createPackage($replication);
+        $this->assertSame($digest, hash_file('sha256', $next['absolute_path']));
     }
 
     #[DataProvider('packageCapabilityStatuses')]

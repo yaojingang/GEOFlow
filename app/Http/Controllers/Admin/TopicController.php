@@ -75,7 +75,12 @@ final class TopicController extends Controller
             $query->whereIn('id', TopicSourceInvalidation::query()->select('topic_id')->where(fn ($q) => $q->whereNull('topic_revision_id')->orWhereColumn('topic_revision_id', 'topics.public_revision_id')));
         }
         if ($request->filled('search')) {
-            $query->where('title', 'like', '%'.$request->string('search').'%');
+            $pattern = '%'.$request->string('search').'%';
+            if ($actor->isClient()) {
+                $query->whereHas('publicRevision', fn ($revision) => $revision->where('payload->title', 'like', $pattern));
+            } else {
+                $query->where('title', 'like', $pattern);
+            }
         }
         if ($request->filled('task_id') && ! $actor->isClient()) {
             $query->where('task_id', $request->integer('task_id'));
@@ -88,6 +93,9 @@ final class TopicController extends Controller
             $states[$topic->id] = $this->state($topic);
             if (! $topic->trashed()) {
                 $public = $this->topics->publicView($topic);
+                if ($actor->isClient()) {
+                    $topic->title = $topic->publicRevision?->payload['title'] ?? '';
+                }
                 $viewSource = $actor->isClient() ? ($public ?? ['article_count' => 0, 'summary' => ['one_sentence' => ''], 'intro' => '']) : $this->topics->previewView($topic);
                 $scopeText = $actor->isClient() ? '' : trim((string) ($topic->draft_payload['summary']['scope'] ?? ''));
                 $topicDetails[$topic->id] = ['count' => $viewSource['article_count'], 'scope' => $scopeText, 'intro' => mb_substr(($viewSource['summary']['one_sentence'] ?? '') ?: ($viewSource['intro'] ?? ''), 0, 100), 'public_updated' => $public['modified_at'] ?? null, 'batch_id' => ($origins[$topic->id] ?? collect())->firstWhere('batch_id', '!=', null)?->batch_id, 'failed_run_id' => ($origins[$topic->id] ?? collect())->first(fn ($r) => in_array($r->status, ['failed', 'waiting_content', 'publication_failed'], true))?->id, 'origin' => $topic->task_id ? '任务' : (($origins[$topic->id] ?? collect())->contains(fn ($r) => $r->batch_id !== null) ? '批量创建' : '手工创建')];

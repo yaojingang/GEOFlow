@@ -979,6 +979,25 @@ class TaskLifecycleService
         ];
     }
 
+    public function assertRestorable(int $taskId, int $trashSequence, bool $canManageProtectedTask, bool $lock = false): void
+    {
+        $retentionCutoff = now()
+            ->subDays(Task::TRASH_RETENTION_DAYS)
+            ->format('Y-m-d H:i:s.u');
+        $trashEntry = DB::table('task_trash_entries')
+            ->where('task_id', $taskId)
+            ->where('sequence', $trashSequence)
+            ->where('deleted_at', '>', $retentionCutoff)
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->first(['task_id', 'requires_super_admin_restore']);
+        if (! $trashEntry) {
+            throw new ApiException('task_restore_unavailable', '任务已超过垃圾箱保留期限', 409);
+        }
+        if ((bool) $trashEntry->requires_super_admin_restore && ! $canManageProtectedTask) {
+            throw new ApiException('forbidden', '该任务只能由超级管理员恢复', 403);
+        }
+    }
+
     /**
      * 从任务垃圾箱恢复任务主记录，并保持安全的暂停状态。
      *
@@ -1010,21 +1029,7 @@ class TaskLifecycleService
                 throw new ApiException('task_not_found', '任务不存在或已恢复', 404);
             }
 
-            $retentionCutoff = now()
-                ->subDays(Task::TRASH_RETENTION_DAYS)
-                ->format('Y-m-d H:i:s.u');
-            $trashEntry = DB::table('task_trash_entries')
-                ->where('task_id', $taskId)
-                ->where('sequence', $trashSequence)
-                ->where('deleted_at', '>', $retentionCutoff)
-                ->lockForUpdate()
-                ->first(['task_id', 'requires_super_admin_restore']);
-            if (! $trashEntry) {
-                throw new ApiException('task_restore_unavailable', '任务已超过垃圾箱保留期限', 409);
-            }
-            if ((bool) $trashEntry->requires_super_admin_restore && ! $canManageProtectedTask) {
-                throw new ApiException('forbidden', '该任务只能由超级管理员恢复', 403);
-            }
+            $this->assertRestorable($taskId, $trashSequence, $canManageProtectedTask, true);
 
             $task->forceFill([
                 'status' => 'paused',
@@ -1067,9 +1072,10 @@ class TaskLifecycleService
         bool $canManageHostedTask = false,
         Admin|int|null $operator = null,
         ?Admin $responseViewer = null,
+        bool $accountRequest = false,
     ): array {
         $this->ensureTaskExists($taskId);
-        $jobId = DB::transaction(function () use ($taskId, $enqueueNow, $canManageHostedTask, $operator): ?int {
+        $jobId = DB::transaction(function () use ($taskId, $enqueueNow, $canManageHostedTask, $operator, $accountRequest): ?int {
             $task = Task::query()
                 ->whereKey($taskId)
                 ->lockForUpdate()
@@ -1080,7 +1086,7 @@ class TaskLifecycleService
                 abort_unless($actor instanceof Admin, 403);
                 app(TopicTaskService::class)->start($task, $actor, false);
 
-                return $enqueueNow ? $this->queueService->enqueueTaskJob($taskId, 'generate_topic', ['source' => 'api_manual_start']) : null;
+                return $enqueueNow ? $this->queueService->enqueueTaskJob($taskId, 'generate_topic', ['source' => $accountRequest ? 'account_enqueue' : 'api_manual_start']) : null;
             }
             if ($task->content_type === CitySubsiteSyncTaskService::CONTENT_TYPE) {
                 $this->activateTask($taskId, ! $enqueueNow);
@@ -1098,7 +1104,7 @@ class TaskLifecycleService
             $this->activateTask($taskId, ! $enqueueNow);
             $jobId = null;
             if ($enqueueNow) {
-                $jobId = $this->queueService->enqueueTaskJob($taskId, 'generate_article', ['source' => 'api_manual_start']);
+                $jobId = $this->queueService->enqueueTaskJob($taskId, 'generate_article', ['source' => $accountRequest ? 'account_enqueue' : 'api_manual_start']);
                 if ($jobId !== null) {
                     Task::query()->whereKey($taskId)->update([
                         'next_run_at' => now()->addSeconds(60),
@@ -1200,17 +1206,7 @@ class TaskLifecycleService
             if (! $task) {
                 throw new ApiException('task_not_found', '任务不存在', 404);
             }
-            $this->assertCanManageHostedTask($task, $canManageHostedTask);
-
-            if (($task->status ?? 'paused') !== 'active' || (int) ($task->schedule_enabled ?? 1) !== 1) {
-                throw new ApiException('task_not_active', '任务未启用，无法入队', 409);
-            }
-
-            $this->activationGuard()->assertCanActivate($task, $operator);
-            $this->taskTitleReadinessService->assertCanActivate(
-                $this->taskTitleReadinessService->inspectTask($task),
-                409,
-            );
+            $this->assertEnqueueReady($task, $canManageHostedTask, $operator);
 
             return $this->queueService->enqueueTaskJob($taskId, $jobType, $payload);
         });
@@ -1223,6 +1219,22 @@ class TaskLifecycleService
             'job_id' => $jobId,
             'status' => 'pending',
         ];
+    }
+
+    public function assertEnqueueReady(Task $task, bool $canManageHostedTask, Admin|int|null $operator): void
+    {
+        $this->assertCanManageHostedTask($task, $canManageHostedTask);
+
+        if (($task->status ?? 'paused') !== 'active' || (int) ($task->schedule_enabled ?? 1) !== 1) {
+            throw new ApiException('task_not_active', '任务未启用，无法入队', 409);
+        }
+
+        $this->activationGuard()->assertCanActivate($task, $operator);
+        $this->taskTitleReadinessService->assertCanActivate(
+            $this->taskTitleReadinessService->inspectTask($task),
+            409,
+        );
+
     }
 
     private function assertCanManageHostedTask(Task $task, bool $canManageHostedTask): bool

@@ -75,6 +75,11 @@ final class AdminAuthorizationService
         'updates' => 'system_updates.manage',
     ];
 
+    public function permissionsFor(Admin $actor): array
+    {
+        return array_values(array_filter(array_keys(self::PERMISSIONS), fn ($key) => $this->allows($actor, $key)));
+    }
+
     public function allows(?Admin $admin, string $permission): bool
     {
         if (! $admin instanceof Admin) {

@@ -1,0 +1,1209 @@
+{
+  "title": "GEOFlow D 批账号操作验收",
+  "date": "2026-12-21",
+  "verdict": "两套隔离数据库各完成 540 组角色与动作对照，176 组获准执行，364 组按预期被拒。另有 17 组边界检查和回读。两套结果一致，适用范围见 limitations。",
+  "verified_against": "A、B、C 批本地交付基线和当前 D 批文件。验证时按上一批验收文件摘要还原，未包含其他并行改动。",
+  "base_commit": "d5b1bccd1090d5677bdb5bb46e4de0b97f983695",
+  "core_version": "3.3.0",
+  "cli_version": "0.4.0-preview.2",
+  "skill_version": "1.2.0-preview.2",
+  "account_contract": "account-d-1",
+  "enabled_by_default": false,
+  "opt_in": "兼容的 Core、CLI 和 Skill 需配套更新。仍由 GEOFLOW_ACCOUNT_PILOT_ADMIN_IDS 按账号开放，使用 account 权限包重新登录。托管站依赖 GEOFLOW_HOSTED_SITES_ENABLED。未部署、发布或替换用户已安装的工具。",
+  "plan": "docs/plans/2026-12-21-geoflow-admin-parity-coverage.json",
+  "plan_sha256": "a4b61153dfe257028cb440d789cb0e26001bf92076e46e17319cbd4dbfd52956",
+  "scope": {
+    "routes": 88,
+    "proposed_actions": 108,
+    "reads": 38,
+    "writes": 70,
+    "actions_by_cli_group": {
+      "channels": 30,
+      "city-subsites": 21,
+      "hosted-sites": 17,
+      "city-regions": 1,
+      "subsite-contents": 13,
+      "link-pool": 26
+    },
+    "actions_by_route_group": {
+      "distribution": 68,
+      "city-regions": 1,
+      "subsite-contents": 13,
+      "link-pool": 26
+    },
+    "role_action_pairs_per_engine": 540,
+    "additional_scenarios_per_engine": 17
+  },
+  "method": [
+    "同一账号分别登录后台 Web、账号 API 和临时目录中的签名 CLI。Skill 通过已安装的 CLI 调用，三条路径各自从同一数据库快照开始。Web 使用真实 HTTP 登录、CSRF、路由、中间件与控制器。",
+    "逐条检查账号目录、路由名、HTTP 方法、控制器、权限中间件、请求预演、提交及成功回执。每次允许写入后比较 16 张业务表的选定字段，拒绝写入前后检查相同快照。读路径检查授权、响应、指定样例和过滤结果。",
+    "actions 使用去掉 content. 前缀的动作名。ok 表示样例通过，denied 表示后台和 API 拒绝且 Skill 在调用前拦截。additional 包含分站过滤、专题和介绍页、二次准备、删除影响复查、旧指纹拒绝及恢复链接池开关。422 表示旧指纹被拒绝。",
+    "比对报表、错误行和迁移表文件。安装包校验 ZIP 完整性及交付摘要。一次性文件须为私有权限，回执中不得含密钥或文件正文。另测渠道版本变化、在途租约、删除中写入拒绝、重复提交、只读权限、批量动作覆盖和托管站开关。",
+    "额外运行分发、托管探测、外联策略及真实本机代理握手测试，核验目标域名、SNI、证书校验、HTTP、HTTPS 和 SOCKS 代理。",
+    "为确保主题测试覆盖，本次完整 PHP 回归在隔离目录中使用本机已安装的私有 Wikipedia 主题副本。主题文件没有进入交付清单。"
+  ],
+  "scope_notes": [
+    "地区与分站列表沿用后台当前的数据范围。分站列表使用 articles.view，支持按城市筛选。员工拥有 articles.manage。链接池读取使用 link_pool.view。全项目和指定项目管理员在本批的可用操作数相同。渠道、托管站、城市分站管理和链接池写操作由超级管理员执行。",
+    "分站列表验证 CityProof 可见、其他分站下不可见、PrivateBody 不出现在列表。编辑入口验证获准账号可读正文。分发密钥、渠道激活令牌等敏感字段不随列表返回。"
+  ],
+  "limitations": [
+    "仅覆盖隔离环境的列举场景。Web 使用 HTTP 表单和 JSON 请求，未做页面视觉比对。数据比对采用选定业务字段、状态和文件，不包含全部输入组合、时间戳、随机密钥、审计元数据和所有并发情况。",
+    "HTTP、分发发布器、DNS 和外部地址解析使用本地响应。托管站网络探测已关闭。未在生产环境操作，未验证真实域名、远端站点内容、外部系统响应或全量异步队列。测试中显式执行 URL 检查和主题适配，分发任务核对本地记录。",
+    "独立权限用例使用请求内限流缓存。生产限流、长任务中断、超时和部署可用性仍需在预发布环境确认。一次性交付文件上限 24 MiB。"
+  ],
+  "summary": {
+    "pilot_super_admin": {
+      "role": "超级管理员",
+      "ok": 108,
+      "denied": 0,
+      "additional": 7
+    },
+    "pilot_owner": {
+      "role": "全项目管理员",
+      "ok": 26,
+      "denied": 82,
+      "additional": 3
+    },
+    "pilot_member": {
+      "role": "指定项目管理员",
+      "ok": 26,
+      "denied": 82,
+      "additional": 3
+    },
+    "pilot_staff": {
+      "role": "员工",
+      "ok": 14,
+      "denied": 94,
+      "additional": 3
+    },
+    "pilot_client": {
+      "role": "客户",
+      "ok": 2,
+      "denied": 106,
+      "additional": 1
+    }
+  },
+  "outcomes_by_role": {
+    "pilot_client": {
+      "actions": {
+        "channels.activate": "denied",
+        "channels.create": "denied",
+        "channels.create-schema": "denied",
+        "channels.delete": "denied",
+        "channels.deletion.cancel": "denied",
+        "channels.deletion.prepare": "denied",
+        "channels.deletion.preview": "denied",
+        "channels.edit-context": "denied",
+        "channels.edit-schema": "denied",
+        "channels.frontend.refresh": "denied",
+        "channels.health": "denied",
+        "channels.jobs.delete": "denied",
+        "channels.jobs.edit-schema": "denied",
+        "channels.jobs.list": "denied",
+        "channels.jobs.retry": "denied",
+        "channels.jobs.show": "denied",
+        "channels.jobs.update": "denied",
+        "channels.list": "denied",
+        "channels.package.download": "denied",
+        "channels.pause": "denied",
+        "channels.secret.reveal": "denied",
+        "channels.secret.rotate": "denied",
+        "channels.settings-sync.all.apply": "denied",
+        "channels.settings-sync.all.preview": "denied",
+        "channels.settings-sync.apply": "denied",
+        "channels.settings-sync.preview": "denied",
+        "channels.settings-sync.selected.apply": "denied",
+        "channels.settings-sync.selected.preview": "denied",
+        "channels.show": "denied",
+        "channels.update": "denied",
+        "city-regions.list": "ok",
+        "city-subsites.batch.index": "denied",
+        "city-subsites.batch.launch": "denied",
+        "city-subsites.batch.noindex": "denied",
+        "city-subsites.batch.offline": "denied",
+        "city-subsites.batch.pause": "denied",
+        "city-subsites.batch.remove": "denied",
+        "city-subsites.batch.set-theme": "denied",
+        "city-subsites.bind": "denied",
+        "city-subsites.index": "denied",
+        "city-subsites.launch": "denied",
+        "city-subsites.list": "denied",
+        "city-subsites.noindex": "denied",
+        "city-subsites.offline": "denied",
+        "city-subsites.pause": "denied",
+        "city-subsites.remove": "denied",
+        "city-subsites.rollout.run": "denied",
+        "city-subsites.settings.show": "denied",
+        "city-subsites.settings.update": "denied",
+        "city-subsites.show": "denied",
+        "city-subsites.update": "denied",
+        "city-subsites.wildcard.check": "denied",
+        "hosted-sites.activate": "denied",
+        "hosted-sites.archive": "denied",
+        "hosted-sites.articles.assign": "denied",
+        "hosted-sites.create": "denied",
+        "hosted-sites.create-schema": "denied",
+        "hosted-sites.edit-context": "denied",
+        "hosted-sites.edit-schema": "denied",
+        "hosted-sites.indexing": "denied",
+        "hosted-sites.list": "denied",
+        "hosted-sites.maintenance": "denied",
+        "hosted-sites.pause": "denied",
+        "hosted-sites.permalinks.activate": "denied",
+        "hosted-sites.permalinks.migration-map": "denied",
+        "hosted-sites.permalinks.preview": "denied",
+        "hosted-sites.preflight": "denied",
+        "hosted-sites.show": "denied",
+        "hosted-sites.update": "denied",
+        "link-pool.campaigns.copy": "denied",
+        "link-pool.campaigns.create-schema": "denied",
+        "link-pool.campaigns.draft.save": "denied",
+        "link-pool.campaigns.edit-schema": "denied",
+        "link-pool.campaigns.list": "denied",
+        "link-pool.campaigns.pause": "denied",
+        "link-pool.campaigns.publish": "denied",
+        "link-pool.campaigns.show": "denied",
+        "link-pool.dashboard": "denied",
+        "link-pool.dashboard.export": "denied",
+        "link-pool.emergency.update": "denied",
+        "link-pool.imports.create": "denied",
+        "link-pool.imports.errors": "denied",
+        "link-pool.imports.preflight": "denied",
+        "link-pool.imports.schema": "denied",
+        "link-pool.imports.undo": "denied",
+        "link-pool.overview": "denied",
+        "link-pool.preview": "denied",
+        "link-pool.settings.show": "denied",
+        "link-pool.settings.update": "denied",
+        "link-pool.targets.check": "denied",
+        "link-pool.targets.list": "denied",
+        "link-pool.targets.update": "denied",
+        "link-pool.theme-adaptations.create": "denied",
+        "link-pool.theme-adaptations.rollback": "denied",
+        "link-pool.theme-adaptations.show": "denied",
+        "subsite-contents.articles.batch.delete": "denied",
+        "subsite-contents.articles.batch.hide": "denied",
+        "subsite-contents.articles.batch.publish": "denied",
+        "subsite-contents.articles.batch.transfer": "denied",
+        "subsite-contents.articles.edit-context": "denied",
+        "subsite-contents.articles.edit-schema": "denied",
+        "subsite-contents.articles.manual-assign": "denied",
+        "subsite-contents.articles.update": "denied",
+        "subsite-contents.intros.edit-context": "denied",
+        "subsite-contents.intros.edit-schema": "denied",
+        "subsite-contents.intros.update": "denied",
+        "subsite-contents.list": "ok",
+        "subsite-contents.topics.copy": "denied"
+      },
+      "additional": {
+        "filtered": "ok"
+      }
+    },
+    "pilot_member": {
+      "actions": {
+        "channels.activate": "denied",
+        "channels.create": "denied",
+        "channels.create-schema": "denied",
+        "channels.delete": "denied",
+        "channels.deletion.cancel": "denied",
+        "channels.deletion.prepare": "denied",
+        "channels.deletion.preview": "denied",
+        "channels.edit-context": "denied",
+        "channels.edit-schema": "denied",
+        "channels.frontend.refresh": "denied",
+        "channels.health": "denied",
+        "channels.jobs.delete": "denied",
+        "channels.jobs.edit-schema": "denied",
+        "channels.jobs.list": "denied",
+        "channels.jobs.retry": "denied",
+        "channels.jobs.show": "denied",
+        "channels.jobs.update": "denied",
+        "channels.list": "denied",
+        "channels.package.download": "denied",
+        "channels.pause": "denied",
+        "channels.secret.reveal": "denied",
+        "channels.secret.rotate": "denied",
+        "channels.settings-sync.all.apply": "denied",
+        "channels.settings-sync.all.preview": "denied",
+        "channels.settings-sync.apply": "denied",
+        "channels.settings-sync.preview": "denied",
+        "channels.settings-sync.selected.apply": "denied",
+        "channels.settings-sync.selected.preview": "denied",
+        "channels.show": "denied",
+        "channels.update": "denied",
+        "city-regions.list": "ok",
+        "city-subsites.batch.index": "denied",
+        "city-subsites.batch.launch": "denied",
+        "city-subsites.batch.noindex": "denied",
+        "city-subsites.batch.offline": "denied",
+        "city-subsites.batch.pause": "denied",
+        "city-subsites.batch.remove": "denied",
+        "city-subsites.batch.set-theme": "denied",
+        "city-subsites.bind": "denied",
+        "city-subsites.index": "denied",
+        "city-subsites.launch": "denied",
+        "city-subsites.list": "denied",
+        "city-subsites.noindex": "denied",
+        "city-subsites.offline": "denied",
+        "city-subsites.pause": "denied",
+        "city-subsites.remove": "denied",
+        "city-subsites.rollout.run": "denied",
+        "city-subsites.settings.show": "denied",
+        "city-subsites.settings.update": "denied",
+        "city-subsites.show": "denied",
+        "city-subsites.update": "denied",
+        "city-subsites.wildcard.check": "denied",
+        "hosted-sites.activate": "denied",
+        "hosted-sites.archive": "denied",
+        "hosted-sites.articles.assign": "denied",
+        "hosted-sites.create": "denied",
+        "hosted-sites.create-schema": "denied",
+        "hosted-sites.edit-context": "denied",
+        "hosted-sites.edit-schema": "denied",
+        "hosted-sites.indexing": "denied",
+        "hosted-sites.list": "denied",
+        "hosted-sites.maintenance": "denied",
+        "hosted-sites.pause": "denied",
+        "hosted-sites.permalinks.activate": "denied",
+        "hosted-sites.permalinks.migration-map": "denied",
+        "hosted-sites.permalinks.preview": "denied",
+        "hosted-sites.preflight": "denied",
+        "hosted-sites.show": "denied",
+        "hosted-sites.update": "denied",
+        "link-pool.campaigns.copy": "denied",
+        "link-pool.campaigns.create-schema": "ok",
+        "link-pool.campaigns.draft.save": "denied",
+        "link-pool.campaigns.edit-schema": "ok",
+        "link-pool.campaigns.list": "ok",
+        "link-pool.campaigns.pause": "denied",
+        "link-pool.campaigns.publish": "denied",
+        "link-pool.campaigns.show": "ok",
+        "link-pool.dashboard": "ok",
+        "link-pool.dashboard.export": "ok",
+        "link-pool.emergency.update": "denied",
+        "link-pool.imports.create": "denied",
+        "link-pool.imports.errors": "denied",
+        "link-pool.imports.preflight": "denied",
+        "link-pool.imports.schema": "ok",
+        "link-pool.imports.undo": "denied",
+        "link-pool.overview": "ok",
+        "link-pool.preview": "ok",
+        "link-pool.settings.show": "ok",
+        "link-pool.settings.update": "denied",
+        "link-pool.targets.check": "denied",
+        "link-pool.targets.list": "ok",
+        "link-pool.targets.update": "denied",
+        "link-pool.theme-adaptations.create": "denied",
+        "link-pool.theme-adaptations.rollback": "denied",
+        "link-pool.theme-adaptations.show": "ok",
+        "subsite-contents.articles.batch.delete": "ok",
+        "subsite-contents.articles.batch.hide": "ok",
+        "subsite-contents.articles.batch.publish": "ok",
+        "subsite-contents.articles.batch.transfer": "ok",
+        "subsite-contents.articles.edit-context": "ok",
+        "subsite-contents.articles.edit-schema": "ok",
+        "subsite-contents.articles.manual-assign": "ok",
+        "subsite-contents.articles.update": "ok",
+        "subsite-contents.intros.edit-context": "ok",
+        "subsite-contents.intros.edit-schema": "ok",
+        "subsite-contents.intros.update": "ok",
+        "subsite-contents.list": "ok",
+        "subsite-contents.topics.copy": "ok"
+      },
+      "additional": {
+        "filtered": "ok",
+        "intros": "ok",
+        "topics": "ok"
+      }
+    },
+    "pilot_owner": {
+      "actions": {
+        "channels.activate": "denied",
+        "channels.create": "denied",
+        "channels.create-schema": "denied",
+        "channels.delete": "denied",
+        "channels.deletion.cancel": "denied",
+        "channels.deletion.prepare": "denied",
+        "channels.deletion.preview": "denied",
+        "channels.edit-context": "denied",
+        "channels.edit-schema": "denied",
+        "channels.frontend.refresh": "denied",
+        "channels.health": "denied",
+        "channels.jobs.delete": "denied",
+        "channels.jobs.edit-schema": "denied",
+        "channels.jobs.list": "denied",
+        "channels.jobs.retry": "denied",
+        "channels.jobs.show": "denied",
+        "channels.jobs.update": "denied",
+        "channels.list": "denied",
+        "channels.package.download": "denied",
+        "channels.pause": "denied",
+        "channels.secret.reveal": "denied",
+        "channels.secret.rotate": "denied",
+        "channels.settings-sync.all.apply": "denied",
+        "channels.settings-sync.all.preview": "denied",
+        "channels.settings-sync.apply": "denied",
+        "channels.settings-sync.preview": "denied",
+        "channels.settings-sync.selected.apply": "denied",
+        "channels.settings-sync.selected.preview": "denied",
+        "channels.show": "denied",
+        "channels.update": "denied",
+        "city-regions.list": "ok",
+        "city-subsites.batch.index": "denied",
+        "city-subsites.batch.launch": "denied",
+        "city-subsites.batch.noindex": "denied",
+        "city-subsites.batch.offline": "denied",
+        "city-subsites.batch.pause": "denied",
+        "city-subsites.batch.remove": "denied",
+        "city-subsites.batch.set-theme": "denied",
+        "city-subsites.bind": "denied",
+        "city-subsites.index": "denied",
+        "city-subsites.launch": "denied",
+        "city-subsites.list": "denied",
+        "city-subsites.noindex": "denied",
+        "city-subsites.offline": "denied",
+        "city-subsites.pause": "denied",
+        "city-subsites.remove": "denied",
+        "city-subsites.rollout.run": "denied",
+        "city-subsites.settings.show": "denied",
+        "city-subsites.settings.update": "denied",
+        "city-subsites.show": "denied",
+        "city-subsites.update": "denied",
+        "city-subsites.wildcard.check": "denied",
+        "hosted-sites.activate": "denied",
+        "hosted-sites.archive": "denied",
+        "hosted-sites.articles.assign": "denied",
+        "hosted-sites.create": "denied",
+        "hosted-sites.create-schema": "denied",
+        "hosted-sites.edit-context": "denied",
+        "hosted-sites.edit-schema": "denied",
+        "hosted-sites.indexing": "denied",
+        "hosted-sites.list": "denied",
+        "hosted-sites.maintenance": "denied",
+        "hosted-sites.pause": "denied",
+        "hosted-sites.permalinks.activate": "denied",
+        "hosted-sites.permalinks.migration-map": "denied",
+        "hosted-sites.permalinks.preview": "denied",
+        "hosted-sites.preflight": "denied",
+        "hosted-sites.show": "denied",
+        "hosted-sites.update": "denied",
+        "link-pool.campaigns.copy": "denied",
+        "link-pool.campaigns.create-schema": "ok",
+        "link-pool.campaigns.draft.save": "denied",
+        "link-pool.campaigns.edit-schema": "ok",
+        "link-pool.campaigns.list": "ok",
+        "link-pool.campaigns.pause": "denied",
+        "link-pool.campaigns.publish": "denied",
+        "link-pool.campaigns.show": "ok",
+        "link-pool.dashboard": "ok",
+        "link-pool.dashboard.export": "ok",
+        "link-pool.emergency.update": "denied",
+        "link-pool.imports.create": "denied",
+        "link-pool.imports.errors": "denied",
+        "link-pool.imports.preflight": "denied",
+        "link-pool.imports.schema": "ok",
+        "link-pool.imports.undo": "denied",
+        "link-pool.overview": "ok",
+        "link-pool.preview": "ok",
+        "link-pool.settings.show": "ok",
+        "link-pool.settings.update": "denied",
+        "link-pool.targets.check": "denied",
+        "link-pool.targets.list": "ok",
+        "link-pool.targets.update": "denied",
+        "link-pool.theme-adaptations.create": "denied",
+        "link-pool.theme-adaptations.rollback": "denied",
+        "link-pool.theme-adaptations.show": "ok",
+        "subsite-contents.articles.batch.delete": "ok",
+        "subsite-contents.articles.batch.hide": "ok",
+        "subsite-contents.articles.batch.publish": "ok",
+        "subsite-contents.articles.batch.transfer": "ok",
+        "subsite-contents.articles.edit-context": "ok",
+        "subsite-contents.articles.edit-schema": "ok",
+        "subsite-contents.articles.manual-assign": "ok",
+        "subsite-contents.articles.update": "ok",
+        "subsite-contents.intros.edit-context": "ok",
+        "subsite-contents.intros.edit-schema": "ok",
+        "subsite-contents.intros.update": "ok",
+        "subsite-contents.list": "ok",
+        "subsite-contents.topics.copy": "ok"
+      },
+      "additional": {
+        "filtered": "ok",
+        "intros": "ok",
+        "topics": "ok"
+      }
+    },
+    "pilot_staff": {
+      "actions": {
+        "channels.activate": "denied",
+        "channels.create": "denied",
+        "channels.create-schema": "denied",
+        "channels.delete": "denied",
+        "channels.deletion.cancel": "denied",
+        "channels.deletion.prepare": "denied",
+        "channels.deletion.preview": "denied",
+        "channels.edit-context": "denied",
+        "channels.edit-schema": "denied",
+        "channels.frontend.refresh": "denied",
+        "channels.health": "denied",
+        "channels.jobs.delete": "denied",
+        "channels.jobs.edit-schema": "denied",
+        "channels.jobs.list": "denied",
+        "channels.jobs.retry": "denied",
+        "channels.jobs.show": "denied",
+        "channels.jobs.update": "denied",
+        "channels.list": "denied",
+        "channels.package.download": "denied",
+        "channels.pause": "denied",
+        "channels.secret.reveal": "denied",
+        "channels.secret.rotate": "denied",
+        "channels.settings-sync.all.apply": "denied",
+        "channels.settings-sync.all.preview": "denied",
+        "channels.settings-sync.apply": "denied",
+        "channels.settings-sync.preview": "denied",
+        "channels.settings-sync.selected.apply": "denied",
+        "channels.settings-sync.selected.preview": "denied",
+        "channels.show": "denied",
+        "channels.update": "denied",
+        "city-regions.list": "ok",
+        "city-subsites.batch.index": "denied",
+        "city-subsites.batch.launch": "denied",
+        "city-subsites.batch.noindex": "denied",
+        "city-subsites.batch.offline": "denied",
+        "city-subsites.batch.pause": "denied",
+        "city-subsites.batch.remove": "denied",
+        "city-subsites.batch.set-theme": "denied",
+        "city-subsites.bind": "denied",
+        "city-subsites.index": "denied",
+        "city-subsites.launch": "denied",
+        "city-subsites.list": "denied",
+        "city-subsites.noindex": "denied",
+        "city-subsites.offline": "denied",
+        "city-subsites.pause": "denied",
+        "city-subsites.remove": "denied",
+        "city-subsites.rollout.run": "denied",
+        "city-subsites.settings.show": "denied",
+        "city-subsites.settings.update": "denied",
+        "city-subsites.show": "denied",
+        "city-subsites.update": "denied",
+        "city-subsites.wildcard.check": "denied",
+        "hosted-sites.activate": "denied",
+        "hosted-sites.archive": "denied",
+        "hosted-sites.articles.assign": "denied",
+        "hosted-sites.create": "denied",
+        "hosted-sites.create-schema": "denied",
+        "hosted-sites.edit-context": "denied",
+        "hosted-sites.edit-schema": "denied",
+        "hosted-sites.indexing": "denied",
+        "hosted-sites.list": "denied",
+        "hosted-sites.maintenance": "denied",
+        "hosted-sites.pause": "denied",
+        "hosted-sites.permalinks.activate": "denied",
+        "hosted-sites.permalinks.migration-map": "denied",
+        "hosted-sites.permalinks.preview": "denied",
+        "hosted-sites.preflight": "denied",
+        "hosted-sites.show": "denied",
+        "hosted-sites.update": "denied",
+        "link-pool.campaigns.copy": "denied",
+        "link-pool.campaigns.create-schema": "denied",
+        "link-pool.campaigns.draft.save": "denied",
+        "link-pool.campaigns.edit-schema": "denied",
+        "link-pool.campaigns.list": "denied",
+        "link-pool.campaigns.pause": "denied",
+        "link-pool.campaigns.publish": "denied",
+        "link-pool.campaigns.show": "denied",
+        "link-pool.dashboard": "denied",
+        "link-pool.dashboard.export": "denied",
+        "link-pool.emergency.update": "denied",
+        "link-pool.imports.create": "denied",
+        "link-pool.imports.errors": "denied",
+        "link-pool.imports.preflight": "denied",
+        "link-pool.imports.schema": "denied",
+        "link-pool.imports.undo": "denied",
+        "link-pool.overview": "denied",
+        "link-pool.preview": "denied",
+        "link-pool.settings.show": "denied",
+        "link-pool.settings.update": "denied",
+        "link-pool.targets.check": "denied",
+        "link-pool.targets.list": "denied",
+        "link-pool.targets.update": "denied",
+        "link-pool.theme-adaptations.create": "denied",
+        "link-pool.theme-adaptations.rollback": "denied",
+        "link-pool.theme-adaptations.show": "denied",
+        "subsite-contents.articles.batch.delete": "ok",
+        "subsite-contents.articles.batch.hide": "ok",
+        "subsite-contents.articles.batch.publish": "ok",
+        "subsite-contents.articles.batch.transfer": "ok",
+        "subsite-contents.articles.edit-context": "ok",
+        "subsite-contents.articles.edit-schema": "ok",
+        "subsite-contents.articles.manual-assign": "ok",
+        "subsite-contents.articles.update": "ok",
+        "subsite-contents.intros.edit-context": "ok",
+        "subsite-contents.intros.edit-schema": "ok",
+        "subsite-contents.intros.update": "ok",
+        "subsite-contents.list": "ok",
+        "subsite-contents.topics.copy": "ok"
+      },
+      "additional": {
+        "filtered": "ok",
+        "intros": "ok",
+        "topics": "ok"
+      }
+    },
+    "pilot_super_admin": {
+      "actions": {
+        "channels.activate": "ok",
+        "channels.create": "ok",
+        "channels.create-schema": "ok",
+        "channels.delete": "ok",
+        "channels.deletion.cancel": "ok",
+        "channels.deletion.prepare": "ok",
+        "channels.deletion.preview": "ok",
+        "channels.edit-context": "ok",
+        "channels.edit-schema": "ok",
+        "channels.frontend.refresh": "ok",
+        "channels.health": "ok",
+        "channels.jobs.delete": "ok",
+        "channels.jobs.edit-schema": "ok",
+        "channels.jobs.list": "ok",
+        "channels.jobs.retry": "ok",
+        "channels.jobs.show": "ok",
+        "channels.jobs.update": "ok",
+        "channels.list": "ok",
+        "channels.package.download": "ok",
+        "channels.pause": "ok",
+        "channels.secret.reveal": "ok",
+        "channels.secret.rotate": "ok",
+        "channels.settings-sync.all.apply": "ok",
+        "channels.settings-sync.all.preview": "ok",
+        "channels.settings-sync.apply": "ok",
+        "channels.settings-sync.preview": "ok",
+        "channels.settings-sync.selected.apply": "ok",
+        "channels.settings-sync.selected.preview": "ok",
+        "channels.show": "ok",
+        "channels.update": "ok",
+        "city-regions.list": "ok",
+        "city-subsites.batch.index": "ok",
+        "city-subsites.batch.launch": "ok",
+        "city-subsites.batch.noindex": "ok",
+        "city-subsites.batch.offline": "ok",
+        "city-subsites.batch.pause": "ok",
+        "city-subsites.batch.remove": "ok",
+        "city-subsites.batch.set-theme": "ok",
+        "city-subsites.bind": "ok",
+        "city-subsites.index": "ok",
+        "city-subsites.launch": "ok",
+        "city-subsites.list": "ok",
+        "city-subsites.noindex": "ok",
+        "city-subsites.offline": "ok",
+        "city-subsites.pause": "ok",
+        "city-subsites.remove": "ok",
+        "city-subsites.rollout.run": "ok",
+        "city-subsites.settings.show": "ok",
+        "city-subsites.settings.update": "ok",
+        "city-subsites.show": "ok",
+        "city-subsites.update": "ok",
+        "city-subsites.wildcard.check": "ok",
+        "hosted-sites.activate": "ok",
+        "hosted-sites.archive": "ok",
+        "hosted-sites.articles.assign": "ok",
+        "hosted-sites.create": "ok",
+        "hosted-sites.create-schema": "ok",
+        "hosted-sites.edit-context": "ok",
+        "hosted-sites.edit-schema": "ok",
+        "hosted-sites.indexing": "ok",
+        "hosted-sites.list": "ok",
+        "hosted-sites.maintenance": "ok",
+        "hosted-sites.pause": "ok",
+        "hosted-sites.permalinks.activate": "ok",
+        "hosted-sites.permalinks.migration-map": "ok",
+        "hosted-sites.permalinks.preview": "ok",
+        "hosted-sites.preflight": "ok",
+        "hosted-sites.show": "ok",
+        "hosted-sites.update": "ok",
+        "link-pool.campaigns.copy": "ok",
+        "link-pool.campaigns.create-schema": "ok",
+        "link-pool.campaigns.draft.save": "ok",
+        "link-pool.campaigns.edit-schema": "ok",
+        "link-pool.campaigns.list": "ok",
+        "link-pool.campaigns.pause": "ok",
+        "link-pool.campaigns.publish": "ok",
+        "link-pool.campaigns.show": "ok",
+        "link-pool.dashboard": "ok",
+        "link-pool.dashboard.export": "ok",
+        "link-pool.emergency.update": "ok",
+        "link-pool.imports.create": "ok",
+        "link-pool.imports.errors": "ok",
+        "link-pool.imports.preflight": "ok",
+        "link-pool.imports.schema": "ok",
+        "link-pool.imports.undo": "ok",
+        "link-pool.overview": "ok",
+        "link-pool.preview": "ok",
+        "link-pool.settings.show": "ok",
+        "link-pool.settings.update": "ok",
+        "link-pool.targets.check": "ok",
+        "link-pool.targets.list": "ok",
+        "link-pool.targets.update": "ok",
+        "link-pool.theme-adaptations.create": "ok",
+        "link-pool.theme-adaptations.rollback": "ok",
+        "link-pool.theme-adaptations.show": "ok",
+        "subsite-contents.articles.batch.delete": "ok",
+        "subsite-contents.articles.batch.hide": "ok",
+        "subsite-contents.articles.batch.publish": "ok",
+        "subsite-contents.articles.batch.transfer": "ok",
+        "subsite-contents.articles.edit-context": "ok",
+        "subsite-contents.articles.edit-schema": "ok",
+        "subsite-contents.articles.manual-assign": "ok",
+        "subsite-contents.articles.update": "ok",
+        "subsite-contents.intros.edit-context": "ok",
+        "subsite-contents.intros.edit-schema": "ok",
+        "subsite-contents.intros.update": "ok",
+        "subsite-contents.list": "ok",
+        "subsite-contents.topics.copy": "ok"
+      },
+      "additional": {
+        "filtered": "ok",
+        "intros": "ok",
+        "locked-preview": "ok",
+        "prepare-again": "ok",
+        "restore": "ok",
+        "stale-impact": "422",
+        "topics": "ok"
+      }
+    }
+  },
+  "route_mapping": {
+    "channels.activate": [
+      "admin.distribution.activate",
+      "POST"
+    ],
+    "channels.jobs.delete": [
+      "admin.distribution.article.delete",
+      "POST"
+    ],
+    "channels.jobs.show": [
+      "admin.distribution.article.edit",
+      "GET"
+    ],
+    "channels.jobs.edit-schema": [
+      "admin.distribution.article.edit",
+      "GET"
+    ],
+    "channels.jobs.update": [
+      "admin.distribution.article.update",
+      "PUT"
+    ],
+    "city-subsites.launch": [
+      "admin.distribution.city-subsites.action",
+      "POST"
+    ],
+    "city-subsites.pause": [
+      "admin.distribution.city-subsites.action",
+      "POST"
+    ],
+    "city-subsites.offline": [
+      "admin.distribution.city-subsites.action",
+      "POST"
+    ],
+    "city-subsites.index": [
+      "admin.distribution.city-subsites.action",
+      "POST"
+    ],
+    "city-subsites.noindex": [
+      "admin.distribution.city-subsites.action",
+      "POST"
+    ],
+    "city-subsites.remove": [
+      "admin.distribution.city-subsites.action",
+      "POST"
+    ],
+    "city-subsites.batch.launch": [
+      "admin.distribution.city-subsites.batch",
+      "POST"
+    ],
+    "city-subsites.batch.pause": [
+      "admin.distribution.city-subsites.batch",
+      "POST"
+    ],
+    "city-subsites.batch.offline": [
+      "admin.distribution.city-subsites.batch",
+      "POST"
+    ],
+    "city-subsites.batch.index": [
+      "admin.distribution.city-subsites.batch",
+      "POST"
+    ],
+    "city-subsites.batch.noindex": [
+      "admin.distribution.city-subsites.batch",
+      "POST"
+    ],
+    "city-subsites.batch.set-theme": [
+      "admin.distribution.city-subsites.batch",
+      "POST"
+    ],
+    "city-subsites.batch.remove": [
+      "admin.distribution.city-subsites.batch",
+      "POST"
+    ],
+    "city-subsites.bind": [
+      "admin.distribution.city-subsites.bind",
+      "POST"
+    ],
+    "city-subsites.list": [
+      "admin.distribution.city-subsites.index",
+      "GET"
+    ],
+    "city-subsites.rollout.run": [
+      "admin.distribution.city-subsites.rollout.run",
+      "POST"
+    ],
+    "city-subsites.settings.show": [
+      "admin.distribution.city-subsites.settings",
+      "GET"
+    ],
+    "city-subsites.settings.update": [
+      "admin.distribution.city-subsites.settings.update",
+      "PUT"
+    ],
+    "city-subsites.show": [
+      "admin.distribution.city-subsites.show",
+      "GET"
+    ],
+    "city-subsites.update": [
+      "admin.distribution.city-subsites.update",
+      "PUT"
+    ],
+    "city-subsites.wildcard.check": [
+      "admin.distribution.city-subsites.wildcard.check",
+      "POST"
+    ],
+    "channels.create-schema": [
+      "admin.distribution.create",
+      "GET"
+    ],
+    "channels.deletion.preview": [
+      "admin.distribution.delete",
+      "GET"
+    ],
+    "channels.deletion.cancel": [
+      "admin.distribution.delete.cancel",
+      "POST"
+    ],
+    "channels.deletion.prepare": [
+      "admin.distribution.delete.prepare",
+      "POST"
+    ],
+    "channels.delete": [
+      "admin.distribution.destroy",
+      "DELETE"
+    ],
+    "channels.package.download": [
+      "admin.distribution.download-package",
+      "POST"
+    ],
+    "channels.edit-context": [
+      "admin.distribution.edit",
+      "GET"
+    ],
+    "channels.edit-schema": [
+      "admin.distribution.edit",
+      "GET"
+    ],
+    "channels.frontend.refresh": [
+      "admin.distribution.frontend-capabilities.refresh",
+      "POST"
+    ],
+    "channels.health": [
+      "admin.distribution.health",
+      "POST"
+    ],
+    "hosted-sites.activate": [
+      "admin.distribution.hosted-sites.activate",
+      "POST"
+    ],
+    "hosted-sites.archive": [
+      "admin.distribution.hosted-sites.archive",
+      "POST"
+    ],
+    "hosted-sites.permalinks.activate": [
+      "admin.distribution.hosted-sites.article-permalink.activate",
+      "POST"
+    ],
+    "hosted-sites.permalinks.migration-map": [
+      "admin.distribution.hosted-sites.article-permalink.migration-map",
+      "GET"
+    ],
+    "hosted-sites.permalinks.preview": [
+      "admin.distribution.hosted-sites.article-permalink.preview",
+      "POST"
+    ],
+    "hosted-sites.articles.assign": [
+      "admin.distribution.hosted-sites.articles.assign",
+      "POST"
+    ],
+    "hosted-sites.create-schema": [
+      "admin.distribution.hosted-sites.create",
+      "GET"
+    ],
+    "hosted-sites.edit-context": [
+      "admin.distribution.hosted-sites.edit",
+      "GET"
+    ],
+    "hosted-sites.edit-schema": [
+      "admin.distribution.hosted-sites.edit",
+      "GET"
+    ],
+    "hosted-sites.list": [
+      "admin.distribution.hosted-sites.index",
+      "GET"
+    ],
+    "hosted-sites.indexing": [
+      "admin.distribution.hosted-sites.indexing",
+      "POST"
+    ],
+    "hosted-sites.maintenance": [
+      "admin.distribution.hosted-sites.maintenance",
+      "POST"
+    ],
+    "hosted-sites.pause": [
+      "admin.distribution.hosted-sites.pause",
+      "POST"
+    ],
+    "hosted-sites.preflight": [
+      "admin.distribution.hosted-sites.preflight",
+      "POST"
+    ],
+    "hosted-sites.show": [
+      "admin.distribution.hosted-sites.show",
+      "GET"
+    ],
+    "hosted-sites.create": [
+      "admin.distribution.hosted-sites.store",
+      "POST"
+    ],
+    "hosted-sites.update": [
+      "admin.distribution.hosted-sites.update",
+      "PUT"
+    ],
+    "channels.list": [
+      "admin.distribution.index",
+      "GET"
+    ],
+    "channels.jobs.list": [
+      "admin.distribution.jobs",
+      "GET"
+    ],
+    "channels.pause": [
+      "admin.distribution.pause",
+      "POST"
+    ],
+    "channels.jobs.retry": [
+      "admin.distribution.retry",
+      "POST"
+    ],
+    "channels.secret.reveal": [
+      "admin.distribution.reveal-secret",
+      "POST"
+    ],
+    "channels.secret.rotate": [
+      "admin.distribution.rotate-secret",
+      "POST"
+    ],
+    "channels.show": [
+      "admin.distribution.show",
+      "GET"
+    ],
+    "channels.create": [
+      "admin.distribution.store",
+      "POST"
+    ],
+    "channels.settings-sync.apply": [
+      "admin.distribution.sync-settings",
+      "POST"
+    ],
+    "channels.settings-sync.all.apply": [
+      "admin.distribution.sync-settings-all",
+      "POST"
+    ],
+    "channels.settings-sync.all.preview": [
+      "admin.distribution.sync-settings-all.preview",
+      "GET"
+    ],
+    "channels.settings-sync.selected.apply": [
+      "admin.distribution.sync-settings-selected",
+      "POST"
+    ],
+    "channels.settings-sync.selected.preview": [
+      "admin.distribution.sync-settings-selected.preview",
+      "POST"
+    ],
+    "channels.settings-sync.preview": [
+      "admin.distribution.sync-settings.preview",
+      "GET"
+    ],
+    "channels.update": [
+      "admin.distribution.update",
+      "PUT"
+    ],
+    "city-regions.list": [
+      "admin.city-regions.index",
+      "GET"
+    ],
+    "subsite-contents.articles.batch.publish": [
+      "admin.subsite-contents.articles.batch",
+      "POST"
+    ],
+    "subsite-contents.articles.batch.hide": [
+      "admin.subsite-contents.articles.batch",
+      "POST"
+    ],
+    "subsite-contents.articles.batch.delete": [
+      "admin.subsite-contents.articles.batch",
+      "POST"
+    ],
+    "subsite-contents.articles.batch.transfer": [
+      "admin.subsite-contents.articles.batch",
+      "POST"
+    ],
+    "subsite-contents.articles.edit-context": [
+      "admin.subsite-contents.articles.edit",
+      "GET"
+    ],
+    "subsite-contents.articles.edit-schema": [
+      "admin.subsite-contents.articles.edit",
+      "GET"
+    ],
+    "subsite-contents.articles.manual-assign": [
+      "admin.subsite-contents.articles.manual-assign",
+      "POST"
+    ],
+    "subsite-contents.articles.update": [
+      "admin.subsite-contents.articles.update",
+      "PUT"
+    ],
+    "subsite-contents.list": [
+      "admin.subsite-contents.index",
+      "GET"
+    ],
+    "subsite-contents.intros.edit-context": [
+      "admin.subsite-contents.intros.edit",
+      "GET"
+    ],
+    "subsite-contents.intros.edit-schema": [
+      "admin.subsite-contents.intros.edit",
+      "GET"
+    ],
+    "subsite-contents.intros.update": [
+      "admin.subsite-contents.intros.update",
+      "PUT"
+    ],
+    "subsite-contents.topics.copy": [
+      "admin.subsite-contents.topics.copy",
+      "POST"
+    ],
+    "link-pool.campaigns.copy": [
+      "admin.link-pool.campaigns.copy",
+      "POST"
+    ],
+    "link-pool.campaigns.create-schema": [
+      "admin.link-pool.campaigns.create",
+      "GET"
+    ],
+    "link-pool.campaigns.draft.save": [
+      "admin.link-pool.campaigns.draft",
+      "POST"
+    ],
+    "link-pool.campaigns.show": [
+      "admin.link-pool.campaigns.edit",
+      "GET"
+    ],
+    "link-pool.campaigns.edit-schema": [
+      "admin.link-pool.campaigns.edit",
+      "GET"
+    ],
+    "link-pool.campaigns.list": [
+      "admin.link-pool.campaigns.index",
+      "GET"
+    ],
+    "link-pool.campaigns.pause": [
+      "admin.link-pool.campaigns.pause",
+      "POST"
+    ],
+    "link-pool.campaigns.publish": [
+      "admin.link-pool.campaigns.publish",
+      "POST"
+    ],
+    "link-pool.dashboard": [
+      "admin.link-pool.dashboard",
+      "GET"
+    ],
+    "link-pool.dashboard.export": [
+      "admin.link-pool.dashboard.csv",
+      "GET"
+    ],
+    "link-pool.emergency.update": [
+      "admin.link-pool.emergency",
+      "POST"
+    ],
+    "link-pool.imports.errors": [
+      "admin.link-pool.import.errors",
+      "POST"
+    ],
+    "link-pool.imports.schema": [
+      "admin.link-pool.import.form",
+      "GET"
+    ],
+    "link-pool.imports.preflight": [
+      "admin.link-pool.import.preflight",
+      "POST"
+    ],
+    "link-pool.imports.create": [
+      "admin.link-pool.import.store",
+      "POST"
+    ],
+    "link-pool.imports.undo": [
+      "admin.link-pool.import.undo",
+      "POST"
+    ],
+    "link-pool.overview": [
+      "admin.link-pool.overview",
+      "GET"
+    ],
+    "link-pool.preview": [
+      "admin.link-pool.preview",
+      "GET"
+    ],
+    "link-pool.settings.show": [
+      "admin.link-pool.settings",
+      "GET"
+    ],
+    "link-pool.settings.update": [
+      "admin.link-pool.settings.update",
+      "POST"
+    ],
+    "link-pool.targets.list": [
+      "admin.link-pool.targets",
+      "GET"
+    ],
+    "link-pool.targets.check": [
+      "admin.link-pool.targets.check",
+      "POST"
+    ],
+    "link-pool.targets.update": [
+      "admin.link-pool.targets.update",
+      "PATCH"
+    ],
+    "link-pool.theme-adaptations.rollback": [
+      "admin.link-pool.theme-adaptations.rollback",
+      "POST"
+    ],
+    "link-pool.theme-adaptations.show": [
+      "admin.link-pool.theme-adaptations.show",
+      "GET"
+    ],
+    "link-pool.theme-adaptations.create": [
+      "admin.link-pool.theme-adaptations.store",
+      "POST"
+    ]
+  },
+  "runs": {
+    "sqlite": {
+      "outcomes_sha256": "8a5b7da6f9e01d6b9751b39b60eb94b4380fd4c755d82673b2c2e0fb9525bc8c",
+      "log_sha256": {
+        "sql-member.log": "be1253504f12e8286c514795d63be81109c961df1194e3fa0b4aece7e7735ac3",
+        "sql-owner.log": "e1e0b9d928cbc49e643c67f072045b4468f1b70f07ee63a38d5e223827355217",
+        "sql-staff-client.log": "4ed75349cf4609a962ca819820e3f4c98d9bb41d73a4fd0eaf0688655c454a98",
+        "sql-super_admin.log": "55cd12d9a5fbe69efb4db943a2814bf7bd4ca8441cd01bf08d5e851ac2c86bbf"
+      }
+    },
+    "postgresql_18_pgvector": {
+      "outcomes_sha256": "8a5b7da6f9e01d6b9751b39b60eb94b4380fd4c755d82673b2c2e0fb9525bc8c",
+      "log_sha256": {
+        "pg-member.log": "be1253504f12e8286c514795d63be81109c961df1194e3fa0b4aece7e7735ac3",
+        "pg-owner.log": "e1e0b9d928cbc49e643c67f072045b4468f1b70f07ee63a38d5e223827355217",
+        "pg-staff-client.log": "4ed75349cf4609a962ca819820e3f4c98d9bb41d73a4fd0eaf0688655c454a98",
+        "pg-super_admin.log": "55cd12d9a5fbe69efb4db943a2814bf7bd4ca8441cd01bf08d5e851ac2c86bbf"
+      }
+    }
+  },
+  "automated_checks": {
+    "isolated_phpunit": {
+      "tests": 726,
+      "assertions": 12112
+    },
+    "outbound_and_distribution_phpunit": {
+      "tests": 190,
+      "assertions": 6793
+    },
+    "workspace_phpunit": {
+      "tests": 63,
+      "assertions": 6219
+    },
+    "workspace_routes_and_guards": 88,
+    "browser_matrix_ruff": "passed",
+    "skill_tests": 54,
+    "skill_validation": "passed",
+    "cli_smoke": [
+      "signed-build",
+      "verified-install",
+      "version",
+      "help",
+      "verified-update",
+      "login-scopes",
+      "profile-bind",
+      "whoami",
+      "site-list",
+      "logout",
+      "credential-cleanup"
+    ],
+    "coverage_check": {
+      "admin_routes": 457,
+      "legacy_operations": 41,
+      "management_operations": 24,
+      "mode": "checked"
+    },
+    "pint": "passed",
+    "git_diff_check": "passed"
+  },
+  "repeat": [
+    "python3 tests/Browser/account_batch_d.py > sqlite.log",
+    "python3 tests/Browser/account_batch_d.py --postgres > pg.log",
+    "python3 tests/Browser/account_batch_d.py --check-results sqlite.log > sqlite-results.json",
+    "python3 tests/Browser/account_batch_d.py --check-results pg.log > pg-results.json",
+    "cmp sqlite-results.json pg-results.json",
+    "vendor/bin/phpunit tests/Feature/Account*Test.php tests/Feature/*Distribution*Test.php tests/Feature/CitySubsites tests/Feature/HostedSites tests/Feature/LinkPool*Test.php tests/Unit/GeoFlowCli",
+    "vendor/bin/phpunit tests/Unit/Distribution*Test.php tests/Unit/HostedSiteTechnicalProbeTest.php tests/Unit/Outbound*Test.php tests/Unit/SafeOutboundHttpClientTest.php",
+    "vendor/bin/phpunit --do-not-cache-result tests/Feature/AccountDistributionTest.php tests/Feature/AccountContentTest.php tests/Feature/AccountIntelligenceTest.php tests/Feature/AccountTaskPilotTest.php tests/Unit/GeoFlowCli/ApiClientTest.php",
+    "python3 -B -m unittest discover -s .agents/skills/geoflow/evals -p 'test_*.py'",
+    "php packages/geoflow-cli/smoke.php",
+    "ADMIN_BASE_PATH=geo_admin php scripts/export-management-coverage.php --check"
+  ],
+  "verified_sha256": {
+    ".agents/skills/geoflow/SKILL.md": "60e2c0ec8705908781ca292f783043e9f0777e0e14a4893a91612cf9b1619266",
+    ".agents/skills/geoflow/agents/interface.yaml": "3e4470247017b6fff045c14a7772301bc25d33366a2398f1ea343948ddafbf64",
+    ".agents/skills/geoflow/agents/openai.yaml": "5e2e2da1cb5200e4fb4bb7a2f4250de257d6d0e4a30ab60a3791f0ccd29e72fe",
+    ".agents/skills/geoflow/evals/test_account_contract.py": "1ca470c13d14c320b7a9ca304e9f103c80642c8978699af611ac37f6f474869e",
+    ".agents/skills/geoflow/evals/trigger_cases.json": "409ac1cfd9dd64a7a7b8e503e174a0fda866f441c89acc466ecf19b9573529a4",
+    ".agents/skills/geoflow/manifest.json": "3fa63299ced86f944a5fc9c966b0c69a2265685230cfb52763200aad3ecf7693",
+    ".agents/skills/geoflow/references/account-task.md": "73f4e286c310bc73e695e3467647efc40670ffd74fa853c9f8fc7efcd1651ae8",
+    ".agents/skills/geoflow/reports/security_trust_report.md": "1f831955e28db251b583daeb50307eaba449f567213532c97c1fa0a1087c09d3",
+    ".agents/skills/geoflow/reports/skill-ir.json": "ab382e46905363bc76482408db58c0cdda4908ba7aaf0a3d95fb6e2b61ae42bf",
+    ".agents/skills/geoflow/scripts/account_task.py": "6df8fe09d8c2dde114b8038c30f8c31e6b0ed9de88c13ea5b67c1bfdb0f67452",
+    ".agents/skills/geoflow/security/network_policy.json": "49683ec709f2270a75baf4058610018737bcedb32a68fb9abc39287a1a2775f1",
+    "app/Console/GeoFlowCli/AccountHandler.php": "953b3f6add6fb775ae08ff99baf061be14c3e2de6e62bb4b960e1e0f8e68a016",
+    "app/Console/GeoFlowCli/ApiClient.php": "af4a6be3b608cf56caf0d316c45bcb4b155d3420fba0d6b1353d15661d9dc954",
+    "app/Services/Api/AccountContent.php": "8e5d7df451e8b9bb2bd33ecfd53f11d17aa8b008231a1fec9e0e5e4986406485",
+    "app/Services/Api/AccountManagement.php": "bd9d2273e6cf10c7b29087662ed658de9ac177b30aa514bd16292dda79aa13c3",
+    "app/Services/Api/ContentAction.php": "2e6daa8c1a4a191ec1643a6c672dd71ce0cffe3d86f92c186ba72561ac3c08a6",
+    "app/Services/Api/ContentResult.php": "247406872ad64b3c24f58f95d5bee8de9b427f364d4fc2eb27794b7a9027c8bd",
+    "app/Services/Api/DistributionTargets.php": "6f30070bf69d0cb97286d0cdc41db856f79d7e4fb53186caabce69ab6b0478c0",
+    "app/Support/Api/ContentCatalog.php": "38211d483786516e502a89fdb12f5535f4843c7c32773704410bfeb5a41c8ccb",
+    "app/Support/Api/DistributionCatalog.php": "29cb3a5ae0ce95d8fd49e6f37a328c00a8db69879bdc7f2ed887d1da095f9693",
+    "app/Support/Api/ManagementOperationRegistry.php": "189883f375db79c860df8452fad4119143eb76e9abd99173b5fc5fdbcb48b103",
+    "tests/Browser/account_batch_d.py": "8da925c38960e6910492d061d0cb2a2681626d047e721f978e454d26a05f4de7",
+    "tests/Browser/account_distribution.php": "8d5afe95a6f93cd6a1a651dc69f9731e0f150df2ba96f71d3a4b1fa9f455f2a4",
+    "tests/Browser/account_task_pilot.php": "4c30dadabe4aad20a402815609ec946f0dd29366aa8b198196d6d73c421c5ea5",
+    "tests/Browser/account_task_pilot.py": "bbd17ffd4623ff524486aefff7f270a37b68b61be3b976a6e6e4d785e5e85056",
+    "tests/Feature/AccountDistributionTest.php": "259edfb2e276ffad32547a606a28d09f6bb0eb49b4d8d8ac8c48abf4045c36ba"
+  }
+}

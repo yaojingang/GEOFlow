@@ -4,6 +4,10 @@
 
 正式候选、固定版本下载、独立信任根、历史回滚和四组件发行证据见 [正式分发说明](DISTRIBUTION.md)。
 
+## 账号管理
+
+使用 `geoflow account info` 确认当前契约。登录后用 `geoflow account catalog --profile ops` 查看账号可用动作，用 `geoflow account describe projects.get --profile ops` 查看单项说明。授权规则、分域配置、安装验收和异常恢复见[账号管理指南](../../docs/api/account-rollout.md)。
+
 ## 构建
 
 在 GEOFlow 开发仓库执行：

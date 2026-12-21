@@ -3,6 +3,7 @@
 namespace Tests\PostgreSQL;
 
 use App\Contracts\ArticleAiOptimizationRefiner;
+use App\Contracts\Outbound\HostResolver;
 use App\Jobs\ProcessArticleDistributionJob;
 use App\Models\Admin;
 use App\Models\AiModel;
@@ -38,6 +39,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\FakeHostResolver;
 
 class ArticleWorkflowConcurrencyTest extends PostgreSqlTestCase
 {
@@ -166,7 +168,10 @@ class ArticleWorkflowConcurrencyTest extends PostgreSqlTestCase
             'distribution_channel_id' => $channel->id, 'key_id' => 'pg-ack-secret', 'status' => 'active',
             'secret_ciphertext' => app(ApiKeyCrypto::class)->encrypt('test-only-secret'), 'scopes' => ['article.publish'],
         ]);
-        Http::fake(['*' => Http::response(['ok' => true, 'remote_id' => 'pg-remote-1', 'remote_url' => 'https://example.com/article'])]);
+        // Keep the fake receiver independent of external DNS while retaining outbound policy checks.
+        $this->app->instance(HostResolver::class, new FakeHostResolver);
+        Http::preventStrayRequests();
+        Http::fake(['https://example.com/*' => Http::response(['ok' => true, 'remote_id' => 'pg-remote-1', 'remote_url' => 'https://example.com/article'])]);
         $service = app(DistributionOrchestrator::class);
         $service->syncTaskChannels($task, [$channel->id]);
         $id = $service->enqueueForArticle($article->fresh(), throwOnFailure: true)[0];

@@ -6,13 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateAdminAccountPasswordRequest;
 use App\Http\Requests\Admin\UpdateAdminAccountProfileRequest;
 use App\Models\Admin;
-use App\Support\AdminAccountProfileVersion;
+use App\Services\Admin\AccountSettings;
 use App\Support\AdminWeb;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 final class AdminAccountController extends Controller
@@ -36,20 +33,7 @@ final class AdminAccountController extends Controller
         $admin = $request->user('admin');
         $payload = $request->validated();
 
-        DB::transaction(function () use ($admin, $payload): void {
-            $lockedAdmin = Admin::query()->whereKey($admin->getKey())->lockForUpdate()->firstOrFail();
-            $currentVersion = AdminAccountProfileVersion::for($lockedAdmin);
-            if (! hash_equals($currentVersion, (string) $payload['profile_version'])) {
-                throw ValidationException::withMessages([
-                    'profile_version' => __('admin.account.validation.profile_conflict'),
-                ]);
-            }
-
-            $lockedAdmin->update([
-                'display_name' => $payload['display_name'] ?? null,
-                'email' => $payload['email'] ?? null,
-            ]);
-        });
+        app(AccountSettings::class)->updateProfile($admin, $payload);
 
         return back()->with('message', __('admin.account.message.profile_updated'));
     }
@@ -60,17 +44,7 @@ final class AdminAccountController extends Controller
         $admin = $request->user('admin');
         $payload = $request->validated();
 
-        DB::transaction(function () use ($admin, $payload): void {
-            $lockedAdmin = Admin::query()->whereKey($admin->getKey())->lockForUpdate()->firstOrFail();
-            if (! Hash::check((string) $payload['current_password'], (string) $lockedAdmin->password)) {
-                throw ValidationException::withMessages([
-                    'current_password' => __('admin.account.validation.current_password'),
-                ]);
-            }
-
-            $lockedAdmin->forceFill(['password' => (string) $payload['password']])->save();
-            $lockedAdmin->revokeAuthenticationCredentials();
-        });
+        app(AccountSettings::class)->updatePassword($admin, $payload);
 
         Auth::guard('admin')->logout();
         $request->session()->invalidate();

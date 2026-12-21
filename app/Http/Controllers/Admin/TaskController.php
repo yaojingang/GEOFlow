@@ -8,40 +8,28 @@ use App\Exceptions\TaskTitleReadinessException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\TaskTitleReadinessRequest;
 use App\Models\Admin;
-use App\Models\AiModel;
 use App\Models\Article;
-use App\Models\Author;
 use App\Models\Category;
-use App\Models\ChinaRegion;
 use App\Models\CitySubsite;
-use App\Models\DistributionChannel;
-use App\Models\ImageLibrary;
-use App\Models\KnowledgeBase;
 use App\Models\Project;
-use App\Models\Prompt;
 use App\Models\Task;
-use App\Models\TaskCitySubsitePolicy;
-use App\Models\Title;
-use App\Models\TitleLibrary;
 use App\Models\Topic;
-use App\Services\Admin\AdminAiModelAccessResolver;
 use App\Services\Admin\ProjectContextResolver;
 use App\Services\Admin\ProjectScopedQueryService;
+use App\Services\Admin\TaskDeliveryEditor;
+use App\Services\Admin\TaskForms;
+use App\Services\Api\AccountSession;
+use App\Services\Api\AccountTaskOperations;
 use App\Services\Api\IdempotencyService;
-use App\Services\CitySubsites\CitySubsiteDeliveryService;
 use App\Services\CitySubsites\CitySubsiteSyncTaskService;
-use App\Services\GeoFlow\AiQualityRetrievalReadinessService;
 use App\Services\GeoFlow\DistributionOrchestrator;
 use App\Services\GeoFlow\TaskDistributionChannelSelector;
 use App\Services\GeoFlow\TaskLifecycleService;
 use App\Services\GeoFlow\TaskMonitoringQueryService;
 use App\Services\GeoFlow\TaskTitleReadinessService;
-use App\Services\Topics\TopicFreshnessService;
-use App\Services\Topics\TopicImportRows;
 use App\Services\Topics\TopicTaskProgress;
 use App\Services\Topics\TopicTaskService;
 use App\Support\AdminWeb;
-use App\Support\GeoFlow\AiQualityRetrievalMode;
 use App\Support\TopicAdminContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -50,7 +38,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Throwable;
@@ -68,11 +55,10 @@ class TaskController extends Controller
      */
     public function __construct(
         private readonly TaskLifecycleService $taskLifecycleService,
+        private readonly TaskDeliveryEditor $deliveryEditor,
         private readonly TaskMonitoringQueryService $taskMonitoringQueryService,
         private readonly DistributionOrchestrator $distributionOrchestrator,
         private readonly TaskTitleReadinessService $taskTitleReadinessService,
-        private readonly AiQualityRetrievalReadinessService $aiQualityRetrievalReadinessService,
-        private readonly AdminAiModelAccessResolver $adminAiModelAccessResolver,
     ) {}
 
     public function titleReadiness(TaskTitleReadinessRequest $request): JsonResponse
@@ -91,7 +77,7 @@ class TaskController extends Controller
             $taskId,
         );
 
-        return response()->json($this->presentTitleReadiness($report));
+        return response()->json(app(TaskForms::class)->presentTitleReadiness($report, $this->authenticatedAdmin()));
     }
 
     /**
@@ -111,7 +97,7 @@ class TaskController extends Controller
                 50,
                 $projectScope,
             );
-            $tasks = $this->decorateTaskManageability($overview['tasks']);
+            $tasks = app(TaskForms::class)->decorateTaskManageability($this->authenticatedAdmin(), $overview['tasks']);
             $workers = $overview['worker_overview'];
             $queueStats = $overview['queue_overview'];
             $recentJobs = $overview['recent_runs'];
@@ -123,7 +109,7 @@ class TaskController extends Controller
                 $trashSnapshotId,
                 $projectScope,
             );
-            $trashedTasks = $this->decorateTaskTrashManageability($trashHistory['items']);
+            $trashedTasks = app(TaskForms::class)->decorateTaskTrashManageability($this->authenticatedAdmin(), $trashHistory['items']);
             $trashPagination = $trashHistory['pagination'];
             $error = null;
         } catch (Throwable $e) {
@@ -289,7 +275,7 @@ class TaskController extends Controller
             $report = $e->getDetails()['title_readiness'] ?? [];
 
             return back()
-                ->with('title_readiness_report', $this->presentTitleReadiness($report))
+                ->with('title_readiness_report', app(TaskForms::class)->presentTitleReadiness($report, $this->authenticatedAdmin()))
                 ->withErrors($e->getMessage());
         } catch (ApiException $e) {
             return back()->withInput()->withErrors($e->getDetails()['field_errors'] ?? $e->getMessage());
@@ -361,7 +347,7 @@ class TaskController extends Controller
             || old('content_type') === CitySubsiteSyncTaskService::CONTENT_TYPE) {
             return $this->citySyncForm($request);
         }
-        $formOptions = $this->loadTaskFormOptions($this->authenticatedAdmin());
+        $formOptions = app(TaskForms::class)->loadTaskFormOptions($this->authenticatedAdmin());
 
         // 创建页选项与 tasks.php 数据口径一致（库/模型/作者/分类）。
         return view('admin.tasks.form', [
@@ -375,7 +361,7 @@ class TaskController extends Controller
             'taskForm' => null,
             'taskId' => null,
             'canManageProtectedWorkflows' => auth('admin')->user()?->canManageProtectedWorkflows() === true,
-            'citySubsitePolicyData' => $this->presentCitySubsitePolicy(null),
+            'citySubsitePolicyData' => $this->deliveryEditor->presentCitySubsitePolicy(null),
             'onlineCitySubsitesCount' => Schema::hasTable('city_subsites')
                 ? CitySubsite::query()->onlineOrWarming()->count()
                 : 0,
@@ -399,39 +385,22 @@ class TaskController extends Controller
                 ->withErrors(__('admin.task_create.error.no_categories_configured'));
         }
 
-        $payload = $this->validateTaskForm($request);
-        $taskData = $this->buildTaskPayload($request, $payload);
-        $channelIds = $this->selectedDistributionChannelIds($request);
-        $cityPolicyInput = $this->extractCitySubsitePolicyInput($request, (string) $taskData['publish_scope']);
-        $this->validateHostedChannelContract($taskData, $channelIds);
+        $payload = app(TaskForms::class)->validateTaskForm($request);
+        $taskData = app(TaskForms::class)->buildTaskPayload($request, $payload);
+        $channelIds = app(TaskForms::class)->selectedDistributionChannelIds($request);
+        $cityPolicyInput = $this->deliveryEditor->extractCitySubsitePolicyInput($request, (string) $taskData['publish_scope']);
+        $this->deliveryEditor->validateHostedChannelContract($this->authenticatedAdmin(), $taskData, $channelIds);
         $this->assertChannelsInProjectScope($channelIds);
         $targetProjectId = $this->resolveProjectIdForTaskCreation($request, $channelIds);
 
         try {
-            DB::transaction(function () use ($taskData, $channelIds, $cityPolicyInput, $targetProjectId): void {
-                $this->distributionOrchestrator->lockTaskChannelSelection(null, $channelIds);
-                $createdTask = $this->taskLifecycleService->createTask(
-                    $taskData,
-                    (int) auth('admin')->id(),
-                );
-                $createdTaskId = (int) ($createdTask['id'] ?? 0);
-                if ($createdTaskId) {
-                    $taskModel = Task::query()->whereKey($createdTaskId)->firstOrFail();
-                    if ($targetProjectId !== null && Schema::hasColumn('tasks', 'project_id')) {
-                        $taskModel->forceFill(['project_id' => $targetProjectId])->save();
-                    }
-                    $this->distributionOrchestrator->syncTaskChannels($taskModel, $channelIds);
-                    if (Schema::hasTable('task_city_subsite_policies') && $cityPolicyInput['enabled']) {
-                        app(CitySubsiteDeliveryService::class)->syncTaskPolicy($taskModel, $cityPolicyInput);
-                    }
-                }
-            });
+            app(TaskForms::class)->create($this->authenticatedAdmin(), $taskData, $channelIds, $cityPolicyInput, $targetProjectId);
         } catch (TaskTitleReadinessException $e) {
             $report = $e->getDetails()['title_readiness'] ?? [];
 
             return back()
                 ->withInput()
-                ->with('title_readiness_report', $this->presentTitleReadiness($report))
+                ->with('title_readiness_report', app(TaskForms::class)->presentTitleReadiness($report, $this->authenticatedAdmin()))
                 ->withErrors($e->getMessage());
         } catch (ApiException $e) {
             return back()->withInput()->withErrors($e->getDetails()['field_errors'] ?? $e->getMessage());
@@ -466,7 +435,7 @@ class TaskController extends Controller
         }
 
         $taskModel = Task::query()->whereKey($taskId)->firstOrFail();
-        $formOptions = $this->loadTaskFormOptions($this->authenticatedAdmin(), $taskModel);
+        $formOptions = app(TaskForms::class)->loadTaskFormOptions($this->authenticatedAdmin(), $taskModel);
 
         return view('admin.tasks.form', [
             'pageTitle' => __('admin.task_edit.page_title'),
@@ -478,7 +447,7 @@ class TaskController extends Controller
             'isEdit' => true,
             'taskId' => $taskId,
             'canManageProtectedWorkflows' => auth('admin')->user()?->canManageProtectedWorkflows() === true,
-            'citySubsitePolicyData' => $this->presentCitySubsitePolicy($taskModel),
+            'citySubsitePolicyData' => $this->deliveryEditor->presentCitySubsitePolicy($taskModel),
             'onlineCitySubsitesCount' => Schema::hasTable('city_subsites')
                 ? CitySubsite::query()->onlineOrWarming()->count()
                 : 0,
@@ -522,6 +491,7 @@ class TaskController extends Controller
                 'distribution_strategy' => (string) ($task['distribution_strategy'] ?? TaskDistributionChannelSelector::STRATEGY_BROADCAST),
                 'distribution_channel_ids' => $this->taskDistributionChannelIds($taskId),
                 'task_revision' => $this->distributionOrchestrator->taskRevision($taskModel),
+                'edit_revision' => $this->deliveryEditor->editRevision($taskModel),
             ],
         ]);
     }
@@ -549,30 +519,16 @@ class TaskController extends Controller
                 ->withErrors(__('admin.task_create.error.no_categories_configured'));
         }
 
-        $payload = $this->validateTaskForm($request);
-        $taskData = $this->buildTaskPayload($request, $payload, true);
-        $channelIds = $this->selectedDistributionChannelIds($request);
-        $cityPolicyInput = $this->extractCitySubsitePolicyInput($request, (string) $taskData['publish_scope']);
-        $this->validateHostedChannelContract($taskData, $channelIds);
+        $payload = app(TaskForms::class)->validateTaskForm($request);
+        $taskData = app(TaskForms::class)->buildTaskPayload($request, $payload, true);
+        $channelIds = app(TaskForms::class)->selectedDistributionChannelIds($request);
+        $cityPolicyInput = $this->deliveryEditor->extractCitySubsitePolicyInput($request, (string) $taskData['publish_scope']);
+        $this->deliveryEditor->validateHostedChannelContract($this->authenticatedAdmin(), $taskData, $channelIds);
         $this->assertChannelsInProjectScope($channelIds);
         $taskRevision = (string) $payload['task_revision'];
 
         try {
-            DB::transaction(function () use ($taskId, $taskData, $channelIds, $taskRevision, $cityPolicyInput): void {
-                $this->distributionOrchestrator->lockTaskChannelSelection($taskId, $channelIds);
-                $this->distributionOrchestrator->assertTaskRevision($taskId, $taskRevision);
-                $this->taskLifecycleService->updateTask(
-                    $taskId,
-                    $taskData,
-                    $this->canManageHostedTask(),
-                    (int) auth('admin')->id(),
-                );
-                $task = Task::query()->whereKey($taskId)->firstOrFail();
-                $this->distributionOrchestrator->syncTaskChannels($task, $channelIds);
-                if (Schema::hasTable('task_city_subsite_policies')) {
-                    app(CitySubsiteDeliveryService::class)->syncTaskPolicy($task, $cityPolicyInput);
-                }
-            });
+            $this->deliveryEditor->save($this->authenticatedAdmin(), $taskId, $taskData, $channelIds, $taskRevision, $cityPolicyInput, $payload['edit_revision'] ?? null);
         } catch (DistributionTaskRevisionMismatch $e) {
             return redirect()
                 ->route('admin.tasks.edit', ['taskId' => $taskId])
@@ -582,7 +538,7 @@ class TaskController extends Controller
 
             return back()
                 ->withInput()
-                ->with('title_readiness_report', $this->presentTitleReadiness($report))
+                ->with('title_readiness_report', app(TaskForms::class)->presentTitleReadiness($report, $this->authenticatedAdmin()))
                 ->withErrors($e->getMessage());
         } catch (Throwable $e) {
             return back()->withInput()->withErrors($e->getMessage());
@@ -609,7 +565,7 @@ class TaskController extends Controller
 
             return response()->json([
                 'success' => true,
-                'tasks' => $this->decorateTaskManageability($overview['tasks']),
+                'tasks' => app(TaskForms::class)->decorateTaskManageability($this->authenticatedAdmin(), $overview['tasks']),
                 'queue_overview' => $overview['queue_overview'],
                 'worker_overview' => $overview['worker_overview'],
                 'recent_runs' => $overview['recent_runs'],
@@ -646,14 +602,12 @@ class TaskController extends Controller
 
         try {
             $taskId = (int) $payload['task_id'];
-            $result = $payload['action'] === 'start'
-                ? $this->taskLifecycleService->startTask(
-                    $taskId,
-                    true,
-                    $this->canManageHostedTask(),
-                    $this->authenticatedAdmin(),
-                )
-                : $this->taskLifecycleService->stopTask($taskId, $this->canManageHostedTask());
+            $actor = $this->authenticatedAdmin();
+            $result = match (true) {
+                $payload['action'] === 'stop' => $this->taskLifecycleService->stopTask($taskId, $this->canManageHostedTask()),
+                AccountSession::permitted($actor) => app(AccountTaskOperations::class)->startFromWeb($actor, $taskId),
+                default => $this->taskLifecycleService->startTask($taskId, true, $this->canManageHostedTask(), $actor),
+            };
 
             return response()->json([
                 'success' => true,
@@ -663,7 +617,7 @@ class TaskController extends Controller
         } catch (TaskTitleReadinessException $e) {
             $details = $e->getDetails();
             if (is_array($details['title_readiness'] ?? null)) {
-                $details['title_readiness'] = $this->presentTitleReadiness($details['title_readiness']);
+                $details['title_readiness'] = app(TaskForms::class)->presentTitleReadiness($details['title_readiness'], $this->authenticatedAdmin());
             }
 
             return response()->json([
@@ -801,7 +755,7 @@ class TaskController extends Controller
                 $batchTransferError = '批量输入已过期或没有有效标题，请返回批量新建重新检查。';
             }
         }
-        $formOptions = $this->loadTaskFormOptions($this->authenticatedAdmin(), $task);
+        $formOptions = app(TaskForms::class)->loadTaskFormOptions($this->authenticatedAdmin(), $task);
         $boundTopics = Topic::query()->where('site_key', $site)->orderBy('title')->get(['id', 'title']);
         $fromTopic = $request->integer('fromTopic');
         if ($fromTopic) {
@@ -817,29 +771,7 @@ class TaskController extends Controller
 
     private function saveTopicTask(Request $request, ?Task $task = null): RedirectResponse
     {
-        if (is_array($request->input('topic_settings', []))) {
-            $settings = $request->input('topic_settings', []);
-            foreach (['category_ids', 'bound_topic_ids', 'fallback_model_ids'] as $key) {
-                $settings[$key] ??= [];
-            }$request->merge(['topic_settings' => $settings]);
-        }
-        $data = $request->validate([
-            'content_type' => ['required', 'in:topic'], 'name' => ['required', 'string', 'max:200'],
-            'target_site_key' => ['required', 'string', 'max:80'], 'title_library_id' => ['nullable', 'integer', 'exists:title_libraries,id'],
-            'ai_model_id' => ['nullable', 'integer', 'exists:ai_models,id'], 'topic_limit' => ['required', 'integer', 'between:1,99999'],
-            'interval_value' => ['required', 'integer', 'min:1'], 'interval_unit' => ['required', 'in:second,minute,hour,day'],
-            'topic_config_version' => [$task ? 'required' : 'nullable', 'integer', 'min:1'], 'status' => ['required', 'in:paused,active'],
-            'topic_settings' => ['nullable', 'array:after,template_key,target_count,rules,category_ids,bound_topic_ids,update_existing,auto_maintain,protect_manual,fallback_model_ids,freshness,matching_rules,title_overrides,title_ids'],
-            'request_key' => ['nullable', 'uuid'], 'batch_snapshot_key' => ['nullable', 'uuid'],
-            'topic_settings.category_ids' => ['nullable', 'array', 'max:100'], 'topic_settings.category_ids.*' => ['integer', 'exists:categories,id'],
-        ] + TopicFreshnessService::rules('topic_settings.freshness'));
-        $data['publish_interval'] = $data['interval_value'] * ['second' => 1, 'minute' => 60, 'hour' => 3600, 'day' => 86400][$data['interval_unit']];
-        foreach (['auto_maintain', 'protect_manual', 'update_existing'] as $flag) {
-            $data['topic_settings'][$flag] = $request->boolean('topic_settings.'.$flag);
-        }
-        $data['topic_settings']['category_ids'] = $request->input('topic_settings.category_ids', []);
-        $data['topic_settings']['bound_topic_ids'] = $request->input('topic_settings.bound_topic_ids', []);
-        $data['topic_settings']['fallback_model_ids'] = $request->input('topic_settings.fallback_model_ids', []);
+        $data = app(TaskForms::class)->topic($request, $task);
         $actor = $this->authenticatedAdmin();
         if ($task) {
             app(TopicTaskService::class)->save($data, $actor, $task);
@@ -854,29 +786,17 @@ class TaskController extends Controller
             }
             $key = $data['request_key'] ?? (string) Str::uuid();
             $payload = array_diff_key($data, ['request_key' => true]);
+            if ($request->filled('project_id')) {
+                $payload['project_id'] = $request->integer('project_id');
+            }
             $operationRequest = Request::create($request->url(), 'POST', $payload);
             $operationRequest->headers->set('X-Idempotency-Key', $key);
             IdempotencyService::executeJson($operationRequest, 'admin.topic_tasks.create:'.$actor->id, function () use ($payload, $actor, $snapshot): JsonResponse {
                 $input = $payload;
                 if ($snapshot) {
-                    $library = ! empty($input['title_library_id']) ? TitleLibrary::query()->lockForUpdate()->findOrFail($input['title_library_id']) : TitleLibrary::query()->create(['name' => mb_substr($input['name'], 0, 170).' 标题库', 'description' => '从专题批量创建导入', 'title_count' => 0]);
-                    $overrides = [];
-                    $titleIds = [];
-                    foreach ($snapshot['rows'] as $row) {
-                        $binding = app(TopicImportRows::class)->taskTitle($row, $input['topic_settings'] ?? []);
-                        $title = ! empty($binding['overrides']['topic_title']) ? Title::query()->where('library_id', $library->id)->whereRaw('lower(title) = ?', [mb_strtolower(Title::normalizeText($binding['library_title']), 'UTF-8')])->orderBy('id')->first() : null;
-                        $title ??= Title::query()->firstOrCreate(['library_id' => $library->id, 'title_fingerprint' => Title::fingerprintFor($binding['library_title'])], ['title' => $binding['library_title'], 'is_ai_generated' => 0, 'used_count' => 0]);
-                        $titleIds[] = (int) $title->id;
-                        if (! empty($binding['overrides'])) {
-                            $overrides[$title->id] = $binding['overrides'];
-                        }
-                    }
-                    $library->update(['title_count' => $library->titles()->count()]);
-                    $input['title_library_id'] = $library->id;
-                    $input['topic_settings']['title_overrides'] = $overrides;
-                    $input['topic_settings']['title_ids'] = $titleIds;
+                    $input = app(TaskForms::class)->attachBatchTitles($input, $snapshot);
                 }
-                $created = app(TopicTaskService::class)->save($input, $actor);
+                $created = app(TopicTaskService::class)->save($input, $actor, projectId: $payload['project_id'] ?? null);
 
                 return response()->json(['task_id' => $created->id], 201);
             }, fingerprintContext: ['actor_id' => (int) $actor->id, 'batch_snapshot' => $snapshot]);
@@ -901,7 +821,7 @@ class TaskController extends Controller
             'task' => $task,
             'categories' => $categories,
             'sourceTasks' => $sourceTasks,
-            'policyData' => $this->presentCitySubsitePolicy($task),
+            'policyData' => $this->deliveryEditor->presentCitySubsitePolicy($task),
             'onlineCitySubsitesCount' => Schema::hasTable('city_subsites')
                 ? CitySubsite::query()->onlineOrWarming()->count()
                 : 0,
@@ -944,544 +864,11 @@ class TaskController extends Controller
             ->with('message', $task ? '分站内容同步任务已更新。' : '分站内容同步任务已创建。');
     }
 
-    /** @return array<string,mixed> */
-    private function extractCitySubsitePolicyInput(Request $request, string $publishScope): array
-    {
-        $enabled = ! Task::disablesDistributionScope($publishScope) && $request->boolean('city_subsite_enabled');
-        $scopeMode = (string) $request->input('city_scope_mode', TaskCitySubsitePolicy::SCOPE_ALL_ONLINE);
-        $adcodes = array_values(array_unique(array_filter(array_map('strval', (array) $request->input('city_region_adcodes', [])))));
-
-        if ($enabled && $scopeMode === TaskCitySubsitePolicy::SCOPE_SELECTED_REGIONS && $adcodes === []) {
-            throw ValidationException::withMessages([
-                'city_region_adcodes' => '选择按省/市/县分发时，请至少勾选一个目标省、市或区县。',
-            ]);
-        }
-
-        return [
-            'enabled' => $enabled,
-            'scope_mode' => $scopeMode,
-            'allowed_levels' => array_map('intval', (array) $request->input('city_allowed_levels', [])),
-            'routing_strategy' => (string) $request->input('city_routing_strategy', TaskCitySubsitePolicy::ROUTING_RANDOM_BALANCED),
-            'targets_per_article' => max(1, min(50, $request->integer('city_targets_per_article', 1))),
-            'localization_mode' => (string) $request->input('city_localization_mode', TaskCitySubsitePolicy::LOCALIZATION_AS_IS),
-            'title_template' => trim((string) $request->input('city_title_template', '')) ?: null,
-            'daily_limit_per_subsite' => $request->filled('city_daily_limit_per_subsite') ? max(1, $request->integer('city_daily_limit_per_subsite')) : null,
-            'region_adcodes' => $adcodes,
-        ];
-    }
-
-    /** @return array<string,mixed> */
-    private function presentCitySubsitePolicy(?Task $task): array
-    {
-        $policy = $task && Schema::hasTable('task_city_subsite_policies')
-            ? $task->citySubsitePolicy()->with('targets')->first()
-            : null;
-
-        $selectedAdcodes = $policy
-            ? $policy->targets->pluck('region_adcode')->filter()->map('strval')->values()->all()
-            : [];
-        $selectedLabels = [];
-        if ($selectedAdcodes !== [] && Schema::hasTable('china_regions')) {
-            foreach (ChinaRegion::query()->whereIn('adcode', $selectedAdcodes)->get(['adcode', 'name', 'level', 'province_short_name']) as $r) {
-                $selectedLabels[$r->adcode] = $r->level === 1
-                    ? $r->name.'（全省）'
-                    : $r->province_short_name.' · '.$r->name;
-            }
-        }
-
-        return [
-            'enabled' => (bool) ($policy?->enabled ?? false),
-            'scope_mode' => (string) ($policy?->scope_mode ?? TaskCitySubsitePolicy::SCOPE_ALL_ONLINE),
-            'allowed_levels' => (array) ($policy?->allowed_levels ?? [2]),
-            'routing_strategy' => (string) ($policy?->routing_strategy ?? TaskCitySubsitePolicy::ROUTING_RANDOM_BALANCED),
-            'targets_per_article' => (int) ($policy?->targets_per_article ?? 1),
-            'localization_mode' => (string) ($policy?->localization_mode ?? TaskCitySubsitePolicy::LOCALIZATION_AS_IS),
-            'title_template' => (string) ($policy?->title_template ?? '{city_short}{title}'),
-            'daily_limit_per_subsite' => $policy?->daily_limit_per_subsite,
-            'region_adcodes' => $selectedAdcodes,
-            'region_labels' => $selectedLabels,
-            'sync_source_config' => is_array($policy?->sync_source_config) ? $policy->sync_source_config : [
-                'category_ids' => [],
-                'source_task_ids' => [],
-                'batch_size' => 3,
-                'skip_already_synced' => true,
-            ],
-        ];
-    }
-
-    private function loadTaskFormOptions(Admin $actor, ?Task $task = null): array
-    {
-        // 直接附带标题总数与可用数，避免 Blade 层再次查询。
-        $titleLibraries = TitleLibrary::query()
-            ->select(['id', 'name'])
-            ->selectRaw('(SELECT COUNT(*) FROM titles WHERE titles.library_id = title_libraries.id) AS title_count')
-            ->selectRaw('(SELECT COUNT(*) FROM titles WHERE titles.library_id = title_libraries.id AND (titles.used_count IS NULL OR titles.used_count <= 0)) AS available_title_count')
-            ->orderByDesc('id')
-            ->get()
-            ->map(static function (TitleLibrary $row): array {
-                return [
-                    'id' => (int) $row->id,
-                    'name' => (string) $row->name,
-                    'count' => (int) ($row->title_count ?? 0),
-                    'used' => max(0, (int) ($row->title_count ?? 0) - (int) ($row->available_title_count ?? 0)),
-                    'available' => (int) ($row->available_title_count ?? 0),
-                    'manage_url' => route('admin.title-libraries.detail', ['libraryId' => (int) $row->id]),
-                ];
-            })
-            ->all();
-
-        $prompts = Prompt::query()
-            ->select(['id', 'name'])
-            ->where('type', 'content')
-            ->orderByDesc('id')
-            ->get()
-            ->map(static fn (Prompt $row): array => ['id' => (int) $row->id, 'name' => (string) $row->name])
-            ->all();
-
-        $qualityPrompts = Prompt::query()
-            ->select(['id', 'name', 'system_key', 'system_version'])
-            ->where('type', 'quality_check')
-            ->orderByRaw('system_key IS NULL')
-            ->orderByDesc('id')
-            ->get()
-            ->map(static fn (Prompt $row): array => [
-                'id' => (int) $row->id,
-                'name' => (string) $row->name,
-                'system_managed' => filled($row->system_key),
-                'version' => (string) ($row->system_version ?? ''),
-            ])
-            ->all();
-
-        $aiModels = $this->adminAiModelAccessResolver
-            ->usableQuery($actor)
-            ->where(function ($query): void {
-                $query->whereNull('model_type')
-                    ->orWhere('model_type', '')
-                    ->orWhere('model_type', 'chat');
-            })
-            ->orderBy('failover_priority')
-            ->get()
-            ->map(static fn ($row): array => ['id' => (int) $row->id, 'name' => (string) $row->name])
-            ->all();
-        $inaccessibleCurrentFields = collect([
-            'ai_model_id' => (int) ($task?->ai_model_id ?? 0),
-            'ai_quality_model_id' => (int) ($task?->ai_quality_model_id ?? 0),
-        ])->filter(static fn (int $modelId): bool => $modelId > 0)
-            ->reject(static fn (int $modelId): bool => collect($aiModels)->contains('id', $modelId))
-            ->groupBy(static fn (int $modelId): int => $modelId);
-        foreach ($inaccessibleCurrentFields->keys() as $modelId) {
-            $currentModel = AiModel::query()->select(['id', 'name'])->find((int) $modelId);
-            if (! $currentModel instanceof AiModel) {
-                continue;
-            }
-            $fields = collect(['ai_model_id', 'ai_quality_model_id'])
-                ->filter(static fn (string $field): bool => (int) ($task?->{$field} ?? 0) === (int) $modelId)
-                ->values()
-                ->all();
-            $aiModels[] = [
-                'id' => (int) $currentModel->id,
-                'name' => (string) $currentModel->name,
-                'disabled' => true,
-                'current_inaccessible' => true,
-                'current_inaccessible_for' => $fields,
-            ];
-        }
-
-        // 兼容上游展示：图库名称 + 图片数量。
-        $imageLibraries = ImageLibrary::query()
-            ->select(['id', 'name'])
-            ->selectRaw('(SELECT COUNT(*) FROM images WHERE images.library_id = image_libraries.id) AS image_count')
-            ->orderBy('name')
-            ->get()
-            ->map(static function (ImageLibrary $row): array {
-                return [
-                    'id' => (int) $row->id,
-                    'name' => (string) $row->name,
-                    'count' => (int) ($row->image_count ?? 0),
-                ];
-            })
-            ->all();
-
-        $knowledgeBases = KnowledgeBase::query()
-            ->select(['id', 'name'])
-            ->orderBy('name')
-            ->get()
-            ->map(static fn (KnowledgeBase $row): array => ['id' => (int) $row->id, 'name' => (string) $row->name])
-            ->all();
-        $retrievalReadiness = $this->aiQualityRetrievalReadinessService->inspect(
-            array_column($knowledgeBases, 'id'),
-        );
-        $retrievalReadinessByKnowledgeBase = collect($retrievalReadiness['knowledge_bases'] ?? [])
-            ->mapWithKeys(static fn (array $row): array => [(string) $row['id'] => $row])
-            ->all();
-
-        $authors = Author::query()
-            ->select(['id', 'name'])
-            ->orderBy('name')
-            ->get()
-            ->map(static fn (Author $row): array => ['id' => (int) $row->id, 'name' => (string) $row->name])
-            ->all();
-
-        $categories = Category::query()
-            ->select(['id', 'name'])
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get()
-            ->map(static fn (Category $row): array => ['id' => (int) $row->id, 'name' => (string) $row->name])
-            ->all();
-
-        $channelQuery = DistributionChannel::query()
-            ->select(['id', 'name', 'domain'])
-            ->where('status', 'active')
-            ->when(
-                $actor->isSuperAdmin() !== true,
-                fn ($query) => $query->where('channel_type', '!=', DistributionChannel::TYPE_HOSTED_SITE)
-            );
-        if ($actor->usesAssignedProjectScope()) {
-            $allowedChannelIds = app(ProjectContextResolver::class)->fullAuthorizedScope($actor)->distributionChannelIds;
-            if ($allowedChannelIds === []) {
-                $channelQuery->whereRaw('1 = 0');
-            } else {
-                $channelQuery->whereIn('id', $allowedChannelIds);
-            }
-        }
-        $distributionChannels = $channelQuery
-            ->orderBy('name')
-            ->get()
-            ->map(static fn (DistributionChannel $row): array => [
-                'id' => (int) $row->id,
-                'name' => (string) $row->name,
-                'domain' => (string) $row->domain,
-            ])
-            ->all();
-
-        return [
-            'titleLibraries' => $titleLibraries,
-            'prompts' => $prompts,
-            'qualityPrompts' => $qualityPrompts,
-            'aiModels' => $aiModels,
-            'imageLibraries' => $imageLibraries,
-            'knowledgeBases' => $knowledgeBases,
-            'aiQualityRetrievalReadinessByKnowledgeBase' => $retrievalReadinessByKnowledgeBase,
-            'configurationCapabilities' => $this->taskLifecycleService->taskConfigurationCapabilities([]),
-            'authors' => $authors,
-            'categories' => $categories,
-            'distributionChannels' => $distributionChannels,
-        ];
-    }
-
-    /** @param array<string,mixed> $report @return array<string,mixed> */
-    private function presentTitleReadiness(array $report): array
-    {
-        $report = $this->redactProtectedTitleReadinessConflicts($report);
-        $library = is_array($report['library'] ?? null) ? $report['library'] : [];
-        $task = is_array($report['task'] ?? null) ? $report['task'] : [];
-        $replace = [
-            'name' => (string) ($library['name'] ?? ''),
-            'total' => (int) ($library['total'] ?? 0),
-            'used' => (int) ($library['used'] ?? 0),
-            'available' => (int) ($library['available'] ?? 0),
-            'remaining' => (int) ($task['remaining'] ?? 0),
-            'shortage' => (int) ($report['shortage'] ?? 0),
-            'max' => (int) ($report['suggested_article_limit'] ?? 0),
-        ];
-
-        $report['issues'] = collect($report['issues'] ?? [])->map(
-            static function (array $issue) use ($replace): array {
-                $code = (string) ($issue['code'] ?? 'request_failed');
-                $key = 'admin.task_create.readiness.issue.'.$code;
-                $suggestionIndexes = [1, 2, 3];
-                if ($replace['max'] < 1 && $code === 'title_library_exhausted') {
-                    $suggestionIndexes = [1, 2];
-                } elseif ($replace['max'] < 1 && $code === 'title_library_shortage') {
-                    $suggestionIndexes = [1, 3];
-                }
-
-                return $issue + [
-                    'title' => __($key.'.title', $replace),
-                    'message' => __($key.'.message', $replace),
-                    'impact' => __($key.'.impact', $replace),
-                    'suggestions' => collect($suggestionIndexes)
-                        ->map(static fn (int $index): string => __($key.'.suggestion_'.$index, $replace))
-                        ->filter(static fn (string $value): bool => $value !== '' && ! str_contains($value, 'admin.task_create.readiness.'))
-                        ->values()
-                        ->all(),
-                ];
-            }
-        )->values()->all();
-        $libraryId = (int) ($library['id'] ?? 0);
-        $taskId = (int) ($task['id'] ?? 0);
-        $report['manage_url'] = $libraryId > 0
-            ? route('admin.title-libraries.detail', ['libraryId' => $libraryId])
-            : null;
-        $report['edit_url'] = $taskId > 0
-            ? route('admin.tasks.edit', ['taskId' => $taskId])
-            : null;
-        $report['summary'] = __('admin.task_create.readiness.summary', $replace);
-        $report['recommendation'] = (int) ($report['suggested_article_limit'] ?? 0) >= 1
-            ? __('admin.task_create.readiness.recommendation', $replace)
-            : __('admin.task_create.readiness.recommendation_without_limit', $replace);
-        $report['paused_hint'] = ($task['status'] ?? '') === 'paused'
-            ? __('admin.task_create.readiness.paused_hint')
-            : null;
-
-        return $report;
-    }
-
-    /** @param array<string,mixed> $report @return array<string,mixed> */
-    private function redactProtectedTitleReadinessConflicts(array $report): array
-    {
-        $conflicts = is_array($report['conflicts'] ?? null) ? $report['conflicts'] : [];
-        if ($conflicts === [] || auth('admin')->user()?->isSuperAdmin() === true) {
-            return $report;
-        }
-
-        $taskIds = collect($conflicts)
-            ->pluck('id')
-            ->map(static fn ($id): int => (int) $id)
-            ->filter()
-            ->values();
-        $protectedTaskIds = Task::query()
-            ->whereIn('id', $taskIds)
-            ->where(fn ($query) => $query->whereHas('distributionChannels', fn ($channels) => $channels->where(
-                'channel_type', DistributionChannel::TYPE_HOSTED_SITE
-            ))->orWhere(fn ($topics) => $topics->where('content_type', 'topic')->where('target_site_key', '!=', 'primary')))
-            ->pluck('id')
-            ->mapWithKeys(static fn ($id): array => [(int) $id => true]);
-
-        $actor = auth('admin')->user();
-        if ($actor instanceof Admin && $actor->usesAssignedProjectScope()) {
-            $scopedQuery = Task::query()->whereIn('id', $taskIds);
-            app(ProjectScopedQueryService::class)->applyTasksScope(
-                $scopedQuery,
-                app(ProjectContextResolver::class)->fullAuthorizedScope($actor),
-                'tasks',
-            );
-            $allowedTaskIds = $scopedQuery->pluck('id')->mapWithKeys(static fn ($id): array => [(int) $id => true]);
-            foreach ($taskIds as $conflictTaskId) {
-                if (! $allowedTaskIds->has((int) $conflictTaskId)) {
-                    $protectedTaskIds->put((int) $conflictTaskId, true);
-                }
-            }
-        }
-
-        $report['conflicts'] = collect($conflicts)
-            ->reject(static fn (array $conflict): bool => $protectedTaskIds->has((int) ($conflict['id'] ?? 0)))
-            ->values()
-            ->all();
-        $report['redacted_conflict_count'] = $protectedTaskIds->count();
-
-        return $report;
-    }
-
-    /**
-     * @return array{
-     *     task_name: string,
-     *     title_library_id: int,
-     *     prompt_id: int,
-     *     ai_model_id: int,
-     *     author_id: int|null,
-     *     image_library_id: int|null,
-     *     image_count: int|null,
-     *     knowledge_base_id: int|null,
-     *     knowledge_base_ids: list<int>,
-     *     fixed_category_id: int|null,
-     *     status: string,
-     *     article_limit: int|null,
-     *     draft_limit: int|null,
-     *     publish_interval: int|null,
-     *     category_mode: string|null,
-     *     model_selection_mode: string|null,
-     *     distribution_strategy: string|null
-     * }
-     */
-    private function validateTaskForm(Request $request): array
-    {
-        return $request->validate([
-            'task_name' => ['required', 'string', 'max:200'],
-            'title_library_id' => ['required', 'integer', 'min:1'],
-            'prompt_id' => ['required', 'integer', 'min:1'],
-            'ai_model_id' => ['required', 'integer', 'min:1'],
-            'author_id' => ['nullable', 'integer', 'min:0'],
-            'image_library_id' => ['nullable', 'integer', 'min:1'],
-            'image_count' => ['nullable', 'integer', 'min:0', 'max:5'],
-            'knowledge_base_id' => ['nullable', 'integer', 'min:1', 'exists:knowledge_bases,id'],
-            'knowledge_base_ids' => ['nullable', 'array', 'max:5'],
-            'knowledge_base_ids.*' => ['integer', 'min:1', 'distinct', 'exists:knowledge_bases,id'],
-            'fixed_category_id' => ['nullable', 'integer', 'min:1'],
-            'status' => ['required', 'string', 'in:active,paused'],
-            'article_limit' => ['required', 'integer', 'min:1', 'max:99999'],
-            'draft_limit' => ['nullable', 'integer', 'min:1', 'max:9999'],
-            'publish_interval' => ['nullable', 'integer', 'min:1'],
-            'category_mode' => ['nullable', 'string', 'in:smart,fixed,random'],
-            'model_selection_mode' => ['nullable', 'string', 'in:fixed,smart_failover'],
-            'publish_scope' => ['nullable', 'string', 'in:'.implode(',', Task::publishScopes())],
-            'distribution_strategy' => ['nullable', 'string', 'in:'.implode(',', TaskDistributionChannelSelector::strategies())],
-            'distribution_channel_ids' => ['nullable', 'array'],
-            'distribution_channel_ids.*' => ['integer', 'min:1'],
-            'ai_quality_enabled' => ['nullable', 'boolean'],
-            'ai_quality_retrieval_mode' => [
-                Rule::requiredIf(fn (): bool => $request->boolean('ai_quality_enabled')
-                    && $request->boolean('ai_quality_retrieval_mode_touched')),
-                'nullable',
-                'string',
-                'in:'.implode(',', AiQualityRetrievalMode::values()),
-            ],
-            'ai_quality_retrieval_mode_touched' => ['nullable', 'boolean'],
-            'ai_quality_timeout_sampling_enabled' => ['nullable', 'boolean'],
-            'ai_quality_auto_optimize_enabled' => ['nullable', 'boolean'],
-            'ai_quality_optimization_level' => ['nullable', 'string', 'in:pass,excellent_80,excellent_90'],
-            'ai_quality_prompt_id' => ['nullable', 'integer', 'min:1', 'exists:prompts,id'],
-            'ai_quality_model_id' => ['nullable', 'integer', 'min:1', 'exists:ai_models,id'],
-            'ai_quality_pass_score' => ['nullable', 'integer', 'min:1', 'max:100'],
-            'ai_quality_manual_override_min_score' => ['nullable', 'integer', 'min:0', 'max:99', 'lt:ai_quality_pass_score'],
-            'task_revision' => [$request->routeIs('admin.tasks.update') ? 'required' : 'nullable', 'string', 'size:64'],
-            'config_version' => [$request->routeIs('admin.tasks.update') ? 'required' : 'nullable', 'integer', 'min:1'],
-        ]);
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     * @return array<string, int|string|null>
-     */
-    private function buildTaskPayload(Request $request, array $payload, bool $isUpdate = false): array
-    {
-        $categoryMode = (string) ($payload['category_mode'] ?? 'smart');
-
-        $knowledgeBaseIds = $this->selectedKnowledgeBaseIds($payload);
-
-        $data = [
-            'name' => (string) $payload['task_name'],
-            'title_library_id' => (int) $payload['title_library_id'],
-            'image_library_id' => isset($payload['image_library_id']) ? (int) $payload['image_library_id'] : null,
-            'image_count' => (int) ($payload['image_count'] ?? 0),
-            'prompt_id' => (int) $payload['prompt_id'],
-            'ai_model_id' => (int) $payload['ai_model_id'],
-            'author_id' => isset($payload['author_id']) && (int) $payload['author_id'] > 0 ? (int) $payload['author_id'] : null,
-            'knowledge_base_id' => $knowledgeBaseIds[0] ?? null,
-            'knowledge_base_ids' => $knowledgeBaseIds,
-            'fixed_category_id' => isset($payload['fixed_category_id']) ? (int) $payload['fixed_category_id'] : null,
-            'status' => (string) $payload['status'],
-            'publish_scope' => (string) ($payload['publish_scope'] ?? 'local_and_distribution'),
-            'distribution_strategy' => (string) ($payload['distribution_strategy'] ?? TaskDistributionChannelSelector::STRATEGY_BROADCAST),
-            'article_limit' => (int) ($payload['article_limit'] ?? 10),
-            'draft_limit' => (int) ($payload['draft_limit'] ?? 10),
-            'publish_interval' => max(1, (int) ($payload['publish_interval'] ?? 60)) * 60,
-            'need_review' => $request->boolean('need_review') ? 1 : 0,
-            'is_loop' => $request->boolean('is_loop') ? 1 : 0,
-            'category_mode' => $categoryMode,
-            'model_selection_mode' => (string) ($payload['model_selection_mode'] ?? 'fixed'),
-            'auto_keywords' => $request->boolean('auto_keywords') ? 1 : 0,
-            'auto_description' => $request->boolean('auto_description') ? 1 : 0,
-            'ai_quality_enabled' => $request->boolean('ai_quality_enabled'),
-            ...isset($payload['ai_quality_retrieval_mode'])
-                ? ['ai_quality_retrieval_mode' => (string) $payload['ai_quality_retrieval_mode']]
-                : [],
-            'ai_quality_timeout_sampling_enabled' => $request->boolean('ai_quality_enabled')
-                && $request->boolean('ai_quality_timeout_sampling_enabled'),
-            'ai_quality_auto_optimize_enabled' => $request->boolean('ai_quality_enabled')
-                && $request->boolean('ai_quality_auto_optimize_enabled'),
-            'ai_quality_optimization_level' => (string) ($payload['ai_quality_optimization_level'] ?? 'excellent_80'),
-            'ai_quality_prompt_id' => isset($payload['ai_quality_prompt_id']) ? (int) $payload['ai_quality_prompt_id'] : null,
-            'ai_quality_model_id' => isset($payload['ai_quality_model_id']) ? (int) $payload['ai_quality_model_id'] : null,
-            'ai_quality_pass_score' => (int) ($payload['ai_quality_pass_score'] ?? 85),
-            'ai_quality_manual_override_min_score' => (int) ($payload['ai_quality_manual_override_min_score'] ?? 70),
-            ...isset($payload['config_version']) ? ['config_version' => (int) $payload['config_version']] : [],
-        ];
-
-        if ($isUpdate) {
-            foreach (['publish_interval', 'ai_quality_optimization_level', 'ai_quality_prompt_id', 'ai_quality_model_id', 'ai_quality_pass_score', 'ai_quality_manual_override_min_score'] as $field) {
-                if (! array_key_exists($field, $payload)) {
-                    unset($data[$field]);
-                }
-            }
-        }
-
-        return $data;
-    }
-
-    /**
-     * @return list<int>
-     */
-    private function selectedKnowledgeBaseIds(array $payload): array
-    {
-        $ids = isset($payload['knowledge_base_ids']) && is_array($payload['knowledge_base_ids'])
-            ? $payload['knowledge_base_ids']
-            : [];
-
-        if (empty($ids) && isset($payload['knowledge_base_id'])) {
-            $ids = [(int) $payload['knowledge_base_id']];
-        }
-
-        return collect($ids)
-            ->map(static fn ($id): int => (int) $id)
-            ->filter(static fn (int $id): bool => $id > 0)
-            ->unique()
-            ->take(5)
-            ->values()
-            ->all();
-    }
-
-    /**
-     * @return list<int>
-     */
-    private function selectedDistributionChannelIds(Request $request): array
-    {
-        if (Task::disablesDistributionScope((string) $request->input('publish_scope', Task::PUBLISH_SCOPE_LOCAL_AND_DISTRIBUTION))) {
-            return [];
-        }
-
-        return collect($request->input('distribution_channel_ids', []))
-            ->map(static fn ($id): int => (int) $id)
-            ->filter(static fn (int $id): bool => $id > 0)
-            ->unique()
-            ->values()
-            ->all();
-    }
-
-    /** @param array<string,int|string|null> $taskData @param list<int> $channelIds */
-    private function validateHostedChannelContract(array $taskData, array $channelIds): void
-    {
-        if ($channelIds === []) {
-            return;
-        }
-
-        $hostedCount = DistributionChannel::query()
-            ->whereIn('id', $channelIds)
-            ->where('channel_type', DistributionChannel::TYPE_HOSTED_SITE)
-            ->count();
-        if ($hostedCount > 0 && auth('admin')->user()?->isSuperAdmin() !== true) {
-            throw ValidationException::withMessages([
-                'distribution_channel_ids' => '托管站点只能由超级管理员绑定到任务。',
-            ]);
-        }
-        if ($hostedCount > 1) {
-            throw ValidationException::withMessages([
-                'distribution_channel_ids' => '阶段一任务最多只能绑定一个托管站点。',
-            ]);
-        }
-        if ($hostedCount === 1 && (string) ($taskData['publish_scope'] ?? '') !== 'distribution_only') {
-            throw ValidationException::withMessages([
-                'publish_scope' => '绑定托管站点的任务必须使用仅发布到渠道站点。',
-            ]);
-        }
-    }
-
     private function assertCanManageHostedTask(int $taskId): void
     {
         $this->assertTaskInProjectScope($taskId);
 
-        if (auth('admin')->user()?->isSuperAdmin() === true) {
-            return;
-        }
-
-        $hasHostedChannel = Task::query()
-            ->whereKey($taskId)
-            ->where(fn ($query) => $query->whereHas('distributionChannels', fn ($channels) => $channels->where(
-                'channel_type', DistributionChannel::TYPE_HOSTED_SITE
-            ))->orWhere(fn ($topics) => $topics->where('content_type', 'topic')->where('target_site_key', '!=', 'primary')))
-            ->exists();
-        abort_if($hasHostedChannel, 403);
+        $this->deliveryEditor->assertManageable($this->authenticatedAdmin(), $taskId);
     }
 
     /**
@@ -1581,56 +968,6 @@ class TaskController extends Controller
         abort_unless($admin instanceof Admin, 401);
 
         return $admin;
-    }
-
-    /**
-     * @param  list<array<string,mixed>>  $tasks
-     * @return list<array<string,mixed>>
-     */
-    private function decorateTaskManageability(array $tasks): array
-    {
-        if ($tasks === [] || auth('admin')->user()?->isSuperAdmin() === true) {
-            return array_map(static function (array $task): array {
-                $task['can_manage'] = true;
-
-                return $task;
-            }, $tasks);
-        }
-
-        $taskIds = collect($tasks)
-            ->pluck('id')
-            ->map(static fn ($id): int => (int) $id)
-            ->filter()
-            ->values();
-        $hostedTaskIds = Task::query()
-            ->whereIn('id', $taskIds)
-            ->where(fn ($query) => $query->whereHas('distributionChannels', fn ($channels) => $channels->where(
-                'channel_type', DistributionChannel::TYPE_HOSTED_SITE
-            ))->orWhere(fn ($topics) => $topics->where('content_type', 'topic')->where('target_site_key', '!=', 'primary')))
-            ->pluck('id')
-            ->mapWithKeys(static fn ($id): array => [(int) $id => true]);
-
-        return array_map(static function (array $task) use ($hostedTaskIds): array {
-            $task['can_manage'] = ! $hostedTaskIds->has((int) ($task['id'] ?? 0));
-
-            return $task;
-        }, $tasks);
-    }
-
-    /**
-     * @param  list<array<string,mixed>>  $tasks
-     * @return list<array<string,mixed>>
-     */
-    private function decorateTaskTrashManageability(array $tasks): array
-    {
-        $canManageProtectedTask = $this->canManageHostedTask();
-
-        return array_map(static function (array $task) use ($canManageProtectedTask): array {
-            $task['can_restore'] = $canManageProtectedTask
-                || ! (bool) ($task['requires_super_admin_restore'] ?? false);
-
-            return $task;
-        }, $tasks);
     }
 
     /**

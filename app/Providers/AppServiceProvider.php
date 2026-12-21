@@ -197,7 +197,7 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(30)->by('admin-login-ip:'.$request->ip());
         });
         RateLimiter::for('admin-sensitive', function (Request $request): array {
-            $adminId = (int) ($request->user('admin')?->getAuthIdentifier() ?? 0);
+            $adminId = (int) ($request->attributes->get('account_actor')?->getAuthIdentifier() ?? $request->user('admin')?->getAuthIdentifier() ?? 0);
 
             return [
                 Limit::perMinute(5)->by('admin-sensitive:admin:'.$adminId),
@@ -252,7 +252,7 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
         RateLimiter::for('admin-recent-read', function (Request $request): array {
-            $adminId = (int) ($request->user('admin')?->getAuthIdentifier() ?? 0);
+            $adminId = (int) ($request->attributes->get('account_actor')?->getAuthIdentifier() ?? $request->user('admin')?->getAuthIdentifier() ?? 0);
 
             return [
                 Limit::perMinute(60)->by('admin-recent-read:admin:'.$adminId),
@@ -318,7 +318,12 @@ class AppServiceProvider extends ServiceProvider
                 max(1, (int) config('geoflow.admin_remember_minutes', 43200))
             );
         }
-        View::composer(['site.layout', 'theme.*.layout'], SiteLayoutComposer::class);
+        View::composer([
+            'site.layout',
+            'theme.*.layout',
+            'theme.sungrow-replica.home',
+            'theme.sungrow-replica.category',
+        ], SiteLayoutComposer::class);
 
         View::composer('admin.layouts.app', function ($view): void {
             $admin = auth('admin')->user();

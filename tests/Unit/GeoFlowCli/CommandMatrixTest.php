@@ -112,11 +112,11 @@ class CommandMatrixTest extends TestCase
     }
 
     #[Test]
-    public function public_contract_keeps_39_operations_on_37_routes(): void
+    public function public_contract_keeps_41_operations_on_39_routes(): void
     {
-        $this->assertCount(39, self::contracts());
-        $this->assertCount(39, OperationRegistry::all());
-        $this->assertCount(37, OperationRegistry::routeSignatures());
+        $this->assertCount(41, self::contracts());
+        $this->assertCount(41, OperationRegistry::all());
+        $this->assertCount(39, OperationRegistry::routeSignatures());
     }
 
     /** @return iterable<string,array{array<string,mixed>}> */
@@ -350,6 +350,17 @@ class CommandMatrixTest extends TestCase
                 'articles/10/ai-quality/optimization/12/cancel',
                 idempotencyKey: 'article-ai-optimization-cancel-10',
                 body: [],
+            ),
+            'article.ai-optimization-rollback' => self::contract(
+                ['article', 'ai-optimization-rollback', '10', '--run-id', '12'],
+                'POST',
+                'articles/10/ai-quality/optimization/12/rollback',
+                idempotencyKey: 'article-ai-optimization-rollback-10',
+                body: [],
+            ),
+            'article.ai-optimization-run-candidate' => self::contract(
+                ['article', 'ai-optimization-run-candidate', '10', '--run-id', '12'],
+                'GET', 'articles/10/ai-quality/optimization/12/candidate',
             ),
             'article.trash' => self::contract(
                 ['article', 'trash', '10'],

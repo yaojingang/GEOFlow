@@ -132,32 +132,7 @@ final class UpdaterHandler
 
             return $this->validateCredentials($values);
         }
-        $path = $this->runtime->configuration->expandPath((string) $file);
-        $stat = @lstat($path);
-        if (! is_array($stat) || ($stat['mode'] & 0170000) !== 0100000 || ($stat['mode'] & 0077) !== 0
-            || (function_exists('posix_geteuid') && $stat['uid'] !== posix_geteuid())) {
-            throw new CliException('运维授权输入必须是当前用户拥有且权限为 0600 的普通文件');
-        }
-        $stream = @fopen($path, 'rb');
-        if ($stream === false) {
-            throw new CliException('无法读取受保护的运维授权输入');
-        }
-        try {
-            $opened = fstat($stream);
-            if ($opened === false || ($opened['mode'] & 0170000) !== 0100000 || ($opened['mode'] & 0077) !== 0
-                || $opened['dev'] !== $stat['dev'] || $opened['ino'] !== $stat['ino']) {
-                throw new CliException('运维授权输入在读取时发生变化');
-            }
-            $raw = stream_get_contents($stream, 8193);
-            if (! is_string($raw) || strlen($raw) > 8192) {
-                throw new CliException('运维授权输入超过 8 KiB');
-            }
-            $credentials = json_decode($raw, true, 8, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            throw new CliException('运维授权输入必须是 JSON 对象');
-        } finally {
-            fclose($stream);
-        }
+        $credentials = $this->runtime->credentialsFile((string) $file);
 
         return $this->validateCredentials($credentials);
     }

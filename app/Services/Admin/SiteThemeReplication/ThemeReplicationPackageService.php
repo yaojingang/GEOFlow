@@ -87,7 +87,9 @@ class ThemeReplicationPackageService
             $zipIsOpen = true;
 
             foreach ($files as $file) {
-                if (! $zip->addFromString($file['entry'], $file['content'])) {
+                // Chunked downloads must hash to the same archive when a version is rebuilt.
+                if (! $zip->addFromString($file['entry'], $file['content'])
+                    || ! $zip->setMtimeName($file['entry'], $version->created_at?->getTimestamp() ?? 315532800)) {
                     throw new RuntimeException(__('admin.theme_replication.error.package_create_failed'));
                 }
             }

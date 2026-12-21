@@ -56,3 +56,7 @@ Legacy command idempotency and new receipt support use separate request headers.
 The current server reports `theme_publication.available: false` with missing prerequisites. Publish/apply, field-level rollback, managed-revision sources, large-file staging, a remote configuration adapter, and full backend/hosted-site/Agent management are tracked in the upgrade coverage ledger. Their commands must not be claimed available. Existing Web operations retain their own contracts and require authorization for their actual effect. Do not silently switch to a template-package upload workflow when the requested remote operation is missing.
 
 Output: selected profile and redacted instance/account identity; discovered operation IDs; workspace/revision/version or receipt IDs; performed checks and current state; unresolved transport outcomes; unavailable capabilities and unverified environment layers.
+
+### Run-specific optimization on an existing legacy profile
+
+Use the [account workflow](account-task.md) for account sessions. Only when the user selected an existing legacy profile with the relevant scopes, query `article ai-optimization-run-candidate ARTICLE_ID --run-id RUN_ID` with articles:read. The candidate command also accepts --run-id. For an explicitly approved rollback, verify the article, run and can_rollback first, then use `article ai-optimization-rollback ARTICLE_ID --run-id RUN_ID --idempotency-key KEY` with articles:publish. Keep the same profile and key for recovery. Never switch authentication modes to recover from a denial.

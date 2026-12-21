@@ -1,8 +1,10 @@
 {
   "name": "geoflow",
-  "version": "1.2.0-preview.2",
+  "version": "1.2.0-preview.3",
   "owner": "Yao Team",
-  "updated_at": "2026-10-01",
+  "updated_at": "2026-12-21",
+  "skill_ir_source": "reports/skill-ir.json",
+  "account_contract": "account-g-1",
   "status": "active",
   "catalog_maturity": "beta",
   "maturity_tier": "production",

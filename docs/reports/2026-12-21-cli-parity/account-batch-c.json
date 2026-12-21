@@ -1,0 +1,1121 @@
+{
+  "title": "GEOFlow C 批账号操作验收",
+  "date": "2026-12-21",
+  "verdict": "两套隔离数据库各完成 490 组角色与动作对照，292 组获准执行，198 组按预期被拒。另有 34 组边界检查和回读。两套结果一致，适用范围见 limitations。",
+  "base_commit": "d5b1bccd1090d5677bdb5bb46e4de0b97f983695",
+  "core_version": "3.3.0",
+  "cli_version": "0.4.0-preview.2",
+  "skill_version": "1.2.0-preview.2",
+  "account_contract": "account-c-1",
+  "enabled_by_default": false,
+  "opt_in": "兼容的 Core、CLI 和 Skill 需配套更新。仍由 GEOFLOW_ACCOUNT_PILOT_ADMIN_IDS 按账号开放，使用 account 权限包重新登录。工作台依赖 GEOFLOW_ADMIN_UI_V3_ENABLED。未部署、发布或替换用户已安装的工具。",
+  "plan": "docs/plans/2026-12-21-geoflow-admin-parity-coverage.json",
+  "plan_sha256": "a4b61153dfe257028cb440d789cb0e26001bf92076e46e17319cbd4dbfd52956",
+  "scope": {
+    "routes": 94,
+    "proposed_actions": 98,
+    "reads": 33,
+    "writes": 65,
+    "actions_by_route_group": {
+      "enterprise-knowledge": 11,
+      "knowledge-bases": 35,
+      "ai-models": 11,
+      "ai-prompts": 13,
+      "ai-source-providers": 11,
+      "ai-special-prompts": 3,
+      "ai-workspace": 13,
+      "ai": 1
+    },
+    "role_action_pairs_per_engine": 490,
+    "additional_scenarios_per_engine": 34
+  },
+  "method": [
+    "同一账号分别登录后台 Web、账号 API 和临时目录中的签名 CLI。Skill 通过已安装的 CLI 调用，三条路径各自从同一数据库快照开始。Web 使用真实 HTTP 登录、CSRF、路由、中间件与控制器。",
+    "按计划核对路由名、方法、处理器及动作 ID。检查身份与动作目录、表单、预演和提交、业务表选定字段、授权与拒绝、附件字节、流式终态和成功回执。拒绝路径检查选定业务字段没有变化。表单字段提示和企业知识列表投影调整后另跑 PHP 回归。",
+    "actions 使用去掉 content. 前缀的动作名。ok 表示测试场景获准且核对通过，denied 表示后台及 API 拒绝、Skill 按目录阻止。403 表示能发现动作，但具体目标或二次授权未通过。404 表示他人私有资源不可见。",
+    "工作台受保护操作选用创建一次性测试令牌。超级管理员使用测试口令，令牌仅写入权限受限的新文件，回执无法重放。两个普通管理员账号都在该操作的二次鉴权被拒。"
+  ],
+  "limitations": [
+    "仅覆盖隔离环境的列举场景。Web 使用 HTTP 表单和 JSON 请求，未做页面视觉比对。覆盖每个动作和角色，不涵盖所有参数组合、并发、故障与线上数据。",
+    "模型、诊断、搜索和任务助手使用本地测试响应，测试放宽了模型已验证前提。未调用实际供应商、计费服务或远端 Harness。steer 在未连接时三端均返回 delivered=false。",
+    "知识生成核对入队、查询、取消和注入的冲突样例。企业草稿和切片核对请求及可见状态。未等待外部生成、真实向量索引或后台队列全量跑完。提示词取消测试使用已产生结果的运行，未模拟运行中的并发取消。",
+    "为逐条独立验证访问控制，测试使用请求内限流缓存。生产限流阈值、进程中断后的 running 回执恢复和外部系统超时需在预发布环境验收。"
+  ],
+  "summary": {
+    "pilot_super_admin": {
+      "role": "超级管理员",
+      "ok": 98,
+      "denied": 0,
+      "additional": 9
+    },
+    "pilot_owner": {
+      "role": "全项目管理员",
+      "ok": 78,
+      "denied": 20,
+      "additional": 10
+    },
+    "pilot_member": {
+      "role": "指定项目管理员",
+      "ok": 78,
+      "denied": 20,
+      "additional": 10
+    },
+    "pilot_staff": {
+      "role": "员工",
+      "ok": 38,
+      "denied": 60,
+      "additional": 5
+    },
+    "pilot_client": {
+      "role": "客户",
+      "ok": 0,
+      "denied": 98,
+      "additional": 0
+    }
+  },
+  "outcomes_by_role": {
+    "pilot_client": {
+      "actions": {
+        "ai-models.chunking.update": "denied",
+        "ai-models.create": "denied",
+        "ai-models.create-schema": "denied",
+        "ai-models.delete": "denied",
+        "ai-models.edit-schema": "denied",
+        "ai-models.embedding-default.update": "denied",
+        "ai-models.list": "denied",
+        "ai-models.personal-defaults.update": "denied",
+        "ai-models.show": "denied",
+        "ai-models.test": "denied",
+        "ai-models.update": "denied",
+        "ai-sources.bindings.test": "denied",
+        "ai-sources.bindings.update": "denied",
+        "ai-sources.bindings.upsert-model": "denied",
+        "ai-sources.create": "denied",
+        "ai-sources.create-schema": "denied",
+        "ai-sources.delete": "denied",
+        "ai-sources.edit-schema": "denied",
+        "ai-sources.list": "denied",
+        "ai-sources.show": "denied",
+        "ai-sources.test": "denied",
+        "ai-sources.update": "denied",
+        "ai.configuration-overview": "denied",
+        "enterprise-knowledge.create": "denied",
+        "enterprise-knowledge.create-schema": "denied",
+        "enterprise-knowledge.delete": "denied",
+        "enterprise-knowledge.draft.update": "denied",
+        "enterprise-knowledge.draft.validate": "denied",
+        "enterprise-knowledge.images.upload": "denied",
+        "enterprise-knowledge.list": "denied",
+        "enterprise-knowledge.publish": "denied",
+        "enterprise-knowledge.revisions.restore": "denied",
+        "enterprise-knowledge.show": "denied",
+        "enterprise-knowledge.status": "denied",
+        "knowledge-bases.chunks.list": "denied",
+        "knowledge-bases.chunks.refresh": "denied",
+        "knowledge-bases.create": "denied",
+        "knowledge-bases.create-schema": "denied",
+        "knowledge-bases.delete": "denied",
+        "knowledge-bases.detail-update": "denied",
+        "knowledge-bases.edit-context": "denied",
+        "knowledge-bases.edit-schema": "denied",
+        "knowledge-bases.files.upload": "denied",
+        "knowledge-bases.list": "denied",
+        "knowledge-bases.official.adopt": "denied",
+        "knowledge-bases.revisions.restore": "denied",
+        "knowledge-bases.show": "denied",
+        "knowledge-bases.update": "denied",
+        "knowledge-facts.archive": "denied",
+        "knowledge-facts.create": "denied",
+        "knowledge-facts.evidence.create": "denied",
+        "knowledge-facts.list": "denied",
+        "knowledge-facts.merge": "denied",
+        "knowledge-facts.publish": "denied",
+        "knowledge-facts.review": "denied",
+        "knowledge-facts.revisions.restore": "denied",
+        "knowledge-facts.split": "denied",
+        "knowledge-facts.update": "denied",
+        "knowledge-facts.values.archive": "denied",
+        "knowledge-facts.values.create": "denied",
+        "knowledge-facts.values.update": "denied",
+        "knowledge-generations.cancel": "denied",
+        "knowledge-generations.create": "denied",
+        "knowledge-generations.resolve": "denied",
+        "knowledge-generations.show": "denied",
+        "knowledge-media.create": "denied",
+        "knowledge-media.replace": "denied",
+        "knowledge-media.status.update": "denied",
+        "knowledge-media.update": "denied",
+        "prompt-tests.cancel": "denied",
+        "prompt-tests.create": "denied",
+        "prompt-tests.diagnose": "denied",
+        "prompt-tests.options": "denied",
+        "prompt-tests.show": "denied",
+        "prompts.copy": "denied",
+        "prompts.create": "denied",
+        "prompts.create-schema": "denied",
+        "prompts.delete": "denied",
+        "prompts.edit-schema": "denied",
+        "prompts.list": "denied",
+        "prompts.show": "denied",
+        "prompts.update": "denied",
+        "special-prompts.description.update": "denied",
+        "special-prompts.keyword.update": "denied",
+        "special-prompts.show": "denied",
+        "workspace.attachments.download": "denied",
+        "workspace.attachments.upload": "denied",
+        "workspace.conversations.archive": "denied",
+        "workspace.conversations.create": "denied",
+        "workspace.conversations.list": "denied",
+        "workspace.conversations.show": "denied",
+        "workspace.conversations.steer": "denied",
+        "workspace.conversations.update": "denied",
+        "workspace.interactions.resolve": "denied",
+        "workspace.media.download": "denied",
+        "workspace.messages.create": "denied",
+        "workspace.overview": "denied",
+        "workspace.protected-actions.execute": "denied"
+      },
+      "additional": {}
+    },
+    "pilot_member": {
+      "actions": {
+        "ai-models.chunking.update": "denied",
+        "ai-models.create": "ok",
+        "ai-models.create-schema": "ok",
+        "ai-models.delete": "ok",
+        "ai-models.edit-schema": "ok",
+        "ai-models.embedding-default.update": "denied",
+        "ai-models.list": "ok",
+        "ai-models.personal-defaults.update": "ok",
+        "ai-models.show": "ok",
+        "ai-models.test": "ok",
+        "ai-models.update": "ok",
+        "ai-sources.bindings.test": "denied",
+        "ai-sources.bindings.update": "denied",
+        "ai-sources.bindings.upsert-model": "denied",
+        "ai-sources.create": "denied",
+        "ai-sources.create-schema": "denied",
+        "ai-sources.delete": "denied",
+        "ai-sources.edit-schema": "denied",
+        "ai-sources.list": "denied",
+        "ai-sources.show": "denied",
+        "ai-sources.test": "denied",
+        "ai-sources.update": "denied",
+        "ai.configuration-overview": "ok",
+        "enterprise-knowledge.create": "ok",
+        "enterprise-knowledge.create-schema": "ok",
+        "enterprise-knowledge.delete": "ok",
+        "enterprise-knowledge.draft.update": "ok",
+        "enterprise-knowledge.draft.validate": "ok",
+        "enterprise-knowledge.images.upload": "ok",
+        "enterprise-knowledge.list": "ok",
+        "enterprise-knowledge.publish": "ok",
+        "enterprise-knowledge.revisions.restore": "ok",
+        "enterprise-knowledge.show": "ok",
+        "enterprise-knowledge.status": "ok",
+        "knowledge-bases.chunks.list": "ok",
+        "knowledge-bases.chunks.refresh": "ok",
+        "knowledge-bases.create": "ok",
+        "knowledge-bases.create-schema": "ok",
+        "knowledge-bases.delete": "ok",
+        "knowledge-bases.detail-update": "ok",
+        "knowledge-bases.edit-context": "ok",
+        "knowledge-bases.edit-schema": "ok",
+        "knowledge-bases.files.upload": "ok",
+        "knowledge-bases.list": "ok",
+        "knowledge-bases.official.adopt": "denied",
+        "knowledge-bases.revisions.restore": "denied",
+        "knowledge-bases.show": "ok",
+        "knowledge-bases.update": "ok",
+        "knowledge-facts.archive": "ok",
+        "knowledge-facts.create": "ok",
+        "knowledge-facts.evidence.create": "ok",
+        "knowledge-facts.list": "ok",
+        "knowledge-facts.merge": "ok",
+        "knowledge-facts.publish": "ok",
+        "knowledge-facts.review": "ok",
+        "knowledge-facts.revisions.restore": "ok",
+        "knowledge-facts.split": "ok",
+        "knowledge-facts.update": "ok",
+        "knowledge-facts.values.archive": "ok",
+        "knowledge-facts.values.create": "ok",
+        "knowledge-facts.values.update": "ok",
+        "knowledge-generations.cancel": "ok",
+        "knowledge-generations.create": "ok",
+        "knowledge-generations.resolve": "ok",
+        "knowledge-generations.show": "ok",
+        "knowledge-media.create": "denied",
+        "knowledge-media.replace": "denied",
+        "knowledge-media.status.update": "denied",
+        "knowledge-media.update": "denied",
+        "prompt-tests.cancel": "ok",
+        "prompt-tests.create": "ok",
+        "prompt-tests.diagnose": "ok",
+        "prompt-tests.options": "ok",
+        "prompt-tests.show": "ok",
+        "prompts.copy": "ok",
+        "prompts.create": "ok",
+        "prompts.create-schema": "ok",
+        "prompts.delete": "ok",
+        "prompts.edit-schema": "ok",
+        "prompts.list": "ok",
+        "prompts.show": "ok",
+        "prompts.update": "ok",
+        "special-prompts.description.update": "ok",
+        "special-prompts.keyword.update": "ok",
+        "special-prompts.show": "ok",
+        "workspace.attachments.download": "ok",
+        "workspace.attachments.upload": "ok",
+        "workspace.conversations.archive": "ok",
+        "workspace.conversations.create": "ok",
+        "workspace.conversations.list": "ok",
+        "workspace.conversations.show": "ok",
+        "workspace.conversations.steer": "ok",
+        "workspace.conversations.update": "ok",
+        "workspace.interactions.resolve": "ok",
+        "workspace.media.download": "ok",
+        "workspace.messages.create": "ok",
+        "workspace.overview": "ok",
+        "workspace.protected-actions.execute": "403"
+      },
+      "additional": {
+        "config-readback": "ok",
+        "extra": "ok",
+        "extra-value": "ok",
+        "foreign-model": "404",
+        "foreign-model-write": "404",
+        "foreign-read": "404",
+        "foreign-write": "404",
+        "review-value": "ok",
+        "reviewed-facts": "ok",
+        "system-write": "403"
+      }
+    },
+    "pilot_owner": {
+      "actions": {
+        "ai-models.chunking.update": "denied",
+        "ai-models.create": "ok",
+        "ai-models.create-schema": "ok",
+        "ai-models.delete": "ok",
+        "ai-models.edit-schema": "ok",
+        "ai-models.embedding-default.update": "denied",
+        "ai-models.list": "ok",
+        "ai-models.personal-defaults.update": "ok",
+        "ai-models.show": "ok",
+        "ai-models.test": "ok",
+        "ai-models.update": "ok",
+        "ai-sources.bindings.test": "denied",
+        "ai-sources.bindings.update": "denied",
+        "ai-sources.bindings.upsert-model": "denied",
+        "ai-sources.create": "denied",
+        "ai-sources.create-schema": "denied",
+        "ai-sources.delete": "denied",
+        "ai-sources.edit-schema": "denied",
+        "ai-sources.list": "denied",
+        "ai-sources.show": "denied",
+        "ai-sources.test": "denied",
+        "ai-sources.update": "denied",
+        "ai.configuration-overview": "ok",
+        "enterprise-knowledge.create": "ok",
+        "enterprise-knowledge.create-schema": "ok",
+        "enterprise-knowledge.delete": "ok",
+        "enterprise-knowledge.draft.update": "ok",
+        "enterprise-knowledge.draft.validate": "ok",
+        "enterprise-knowledge.images.upload": "ok",
+        "enterprise-knowledge.list": "ok",
+        "enterprise-knowledge.publish": "ok",
+        "enterprise-knowledge.revisions.restore": "ok",
+        "enterprise-knowledge.show": "ok",
+        "enterprise-knowledge.status": "ok",
+        "knowledge-bases.chunks.list": "ok",
+        "knowledge-bases.chunks.refresh": "ok",
+        "knowledge-bases.create": "ok",
+        "knowledge-bases.create-schema": "ok",
+        "knowledge-bases.delete": "ok",
+        "knowledge-bases.detail-update": "ok",
+        "knowledge-bases.edit-context": "ok",
+        "knowledge-bases.edit-schema": "ok",
+        "knowledge-bases.files.upload": "ok",
+        "knowledge-bases.list": "ok",
+        "knowledge-bases.official.adopt": "denied",
+        "knowledge-bases.revisions.restore": "denied",
+        "knowledge-bases.show": "ok",
+        "knowledge-bases.update": "ok",
+        "knowledge-facts.archive": "ok",
+        "knowledge-facts.create": "ok",
+        "knowledge-facts.evidence.create": "ok",
+        "knowledge-facts.list": "ok",
+        "knowledge-facts.merge": "ok",
+        "knowledge-facts.publish": "ok",
+        "knowledge-facts.review": "ok",
+        "knowledge-facts.revisions.restore": "ok",
+        "knowledge-facts.split": "ok",
+        "knowledge-facts.update": "ok",
+        "knowledge-facts.values.archive": "ok",
+        "knowledge-facts.values.create": "ok",
+        "knowledge-facts.values.update": "ok",
+        "knowledge-generations.cancel": "ok",
+        "knowledge-generations.create": "ok",
+        "knowledge-generations.resolve": "ok",
+        "knowledge-generations.show": "ok",
+        "knowledge-media.create": "denied",
+        "knowledge-media.replace": "denied",
+        "knowledge-media.status.update": "denied",
+        "knowledge-media.update": "denied",
+        "prompt-tests.cancel": "ok",
+        "prompt-tests.create": "ok",
+        "prompt-tests.diagnose": "ok",
+        "prompt-tests.options": "ok",
+        "prompt-tests.show": "ok",
+        "prompts.copy": "ok",
+        "prompts.create": "ok",
+        "prompts.create-schema": "ok",
+        "prompts.delete": "ok",
+        "prompts.edit-schema": "ok",
+        "prompts.list": "ok",
+        "prompts.show": "ok",
+        "prompts.update": "ok",
+        "special-prompts.description.update": "ok",
+        "special-prompts.keyword.update": "ok",
+        "special-prompts.show": "ok",
+        "workspace.attachments.download": "ok",
+        "workspace.attachments.upload": "ok",
+        "workspace.conversations.archive": "ok",
+        "workspace.conversations.create": "ok",
+        "workspace.conversations.list": "ok",
+        "workspace.conversations.show": "ok",
+        "workspace.conversations.steer": "ok",
+        "workspace.conversations.update": "ok",
+        "workspace.interactions.resolve": "ok",
+        "workspace.media.download": "ok",
+        "workspace.messages.create": "ok",
+        "workspace.overview": "ok",
+        "workspace.protected-actions.execute": "403"
+      },
+      "additional": {
+        "config-readback": "ok",
+        "extra": "ok",
+        "extra-value": "ok",
+        "foreign-model": "404",
+        "foreign-model-write": "404",
+        "foreign-read": "404",
+        "foreign-write": "404",
+        "review-value": "ok",
+        "reviewed-facts": "ok",
+        "system-write": "403"
+      }
+    },
+    "pilot_staff": {
+      "actions": {
+        "ai-models.chunking.update": "denied",
+        "ai-models.create": "denied",
+        "ai-models.create-schema": "denied",
+        "ai-models.delete": "denied",
+        "ai-models.edit-schema": "denied",
+        "ai-models.embedding-default.update": "denied",
+        "ai-models.list": "denied",
+        "ai-models.personal-defaults.update": "denied",
+        "ai-models.show": "denied",
+        "ai-models.test": "denied",
+        "ai-models.update": "denied",
+        "ai-sources.bindings.test": "denied",
+        "ai-sources.bindings.update": "denied",
+        "ai-sources.bindings.upsert-model": "denied",
+        "ai-sources.create": "denied",
+        "ai-sources.create-schema": "denied",
+        "ai-sources.delete": "denied",
+        "ai-sources.edit-schema": "denied",
+        "ai-sources.list": "denied",
+        "ai-sources.show": "denied",
+        "ai-sources.test": "denied",
+        "ai-sources.update": "denied",
+        "ai.configuration-overview": "denied",
+        "enterprise-knowledge.create": "ok",
+        "enterprise-knowledge.create-schema": "ok",
+        "enterprise-knowledge.delete": "denied",
+        "enterprise-knowledge.draft.update": "ok",
+        "enterprise-knowledge.draft.validate": "ok",
+        "enterprise-knowledge.images.upload": "ok",
+        "enterprise-knowledge.list": "ok",
+        "enterprise-knowledge.publish": "ok",
+        "enterprise-knowledge.revisions.restore": "ok",
+        "enterprise-knowledge.show": "ok",
+        "enterprise-knowledge.status": "ok",
+        "knowledge-bases.chunks.list": "ok",
+        "knowledge-bases.chunks.refresh": "ok",
+        "knowledge-bases.create": "ok",
+        "knowledge-bases.create-schema": "ok",
+        "knowledge-bases.delete": "denied",
+        "knowledge-bases.detail-update": "ok",
+        "knowledge-bases.edit-context": "ok",
+        "knowledge-bases.edit-schema": "ok",
+        "knowledge-bases.files.upload": "ok",
+        "knowledge-bases.list": "ok",
+        "knowledge-bases.official.adopt": "denied",
+        "knowledge-bases.revisions.restore": "denied",
+        "knowledge-bases.show": "ok",
+        "knowledge-bases.update": "ok",
+        "knowledge-facts.archive": "ok",
+        "knowledge-facts.create": "ok",
+        "knowledge-facts.evidence.create": "ok",
+        "knowledge-facts.list": "ok",
+        "knowledge-facts.merge": "ok",
+        "knowledge-facts.publish": "ok",
+        "knowledge-facts.review": "ok",
+        "knowledge-facts.revisions.restore": "ok",
+        "knowledge-facts.split": "ok",
+        "knowledge-facts.update": "ok",
+        "knowledge-facts.values.archive": "ok",
+        "knowledge-facts.values.create": "ok",
+        "knowledge-facts.values.update": "ok",
+        "knowledge-generations.cancel": "ok",
+        "knowledge-generations.create": "ok",
+        "knowledge-generations.resolve": "ok",
+        "knowledge-generations.show": "ok",
+        "knowledge-media.create": "denied",
+        "knowledge-media.replace": "denied",
+        "knowledge-media.status.update": "denied",
+        "knowledge-media.update": "denied",
+        "prompt-tests.cancel": "denied",
+        "prompt-tests.create": "denied",
+        "prompt-tests.diagnose": "denied",
+        "prompt-tests.options": "denied",
+        "prompt-tests.show": "denied",
+        "prompts.copy": "denied",
+        "prompts.create": "denied",
+        "prompts.create-schema": "denied",
+        "prompts.delete": "denied",
+        "prompts.edit-schema": "denied",
+        "prompts.list": "denied",
+        "prompts.show": "denied",
+        "prompts.update": "denied",
+        "special-prompts.description.update": "denied",
+        "special-prompts.keyword.update": "denied",
+        "special-prompts.show": "denied",
+        "workspace.attachments.download": "denied",
+        "workspace.attachments.upload": "denied",
+        "workspace.conversations.archive": "denied",
+        "workspace.conversations.create": "denied",
+        "workspace.conversations.list": "denied",
+        "workspace.conversations.show": "denied",
+        "workspace.conversations.steer": "denied",
+        "workspace.conversations.update": "denied",
+        "workspace.interactions.resolve": "denied",
+        "workspace.media.download": "denied",
+        "workspace.messages.create": "denied",
+        "workspace.overview": "denied",
+        "workspace.protected-actions.execute": "denied"
+      },
+      "additional": {
+        "extra": "ok",
+        "extra-value": "ok",
+        "review-value": "ok",
+        "reviewed-facts": "ok",
+        "system-write": "403"
+      }
+    },
+    "pilot_super_admin": {
+      "actions": {
+        "ai-models.chunking.update": "ok",
+        "ai-models.create": "ok",
+        "ai-models.create-schema": "ok",
+        "ai-models.delete": "ok",
+        "ai-models.edit-schema": "ok",
+        "ai-models.embedding-default.update": "ok",
+        "ai-models.list": "ok",
+        "ai-models.personal-defaults.update": "ok",
+        "ai-models.show": "ok",
+        "ai-models.test": "ok",
+        "ai-models.update": "ok",
+        "ai-sources.bindings.test": "ok",
+        "ai-sources.bindings.update": "ok",
+        "ai-sources.bindings.upsert-model": "ok",
+        "ai-sources.create": "ok",
+        "ai-sources.create-schema": "ok",
+        "ai-sources.delete": "ok",
+        "ai-sources.edit-schema": "ok",
+        "ai-sources.list": "ok",
+        "ai-sources.show": "ok",
+        "ai-sources.test": "ok",
+        "ai-sources.update": "ok",
+        "ai.configuration-overview": "ok",
+        "enterprise-knowledge.create": "ok",
+        "enterprise-knowledge.create-schema": "ok",
+        "enterprise-knowledge.delete": "ok",
+        "enterprise-knowledge.draft.update": "ok",
+        "enterprise-knowledge.draft.validate": "ok",
+        "enterprise-knowledge.images.upload": "ok",
+        "enterprise-knowledge.list": "ok",
+        "enterprise-knowledge.publish": "ok",
+        "enterprise-knowledge.revisions.restore": "ok",
+        "enterprise-knowledge.show": "ok",
+        "enterprise-knowledge.status": "ok",
+        "knowledge-bases.chunks.list": "ok",
+        "knowledge-bases.chunks.refresh": "ok",
+        "knowledge-bases.create": "ok",
+        "knowledge-bases.create-schema": "ok",
+        "knowledge-bases.delete": "ok",
+        "knowledge-bases.detail-update": "ok",
+        "knowledge-bases.edit-context": "ok",
+        "knowledge-bases.edit-schema": "ok",
+        "knowledge-bases.files.upload": "ok",
+        "knowledge-bases.list": "ok",
+        "knowledge-bases.official.adopt": "ok",
+        "knowledge-bases.revisions.restore": "ok",
+        "knowledge-bases.show": "ok",
+        "knowledge-bases.update": "ok",
+        "knowledge-facts.archive": "ok",
+        "knowledge-facts.create": "ok",
+        "knowledge-facts.evidence.create": "ok",
+        "knowledge-facts.list": "ok",
+        "knowledge-facts.merge": "ok",
+        "knowledge-facts.publish": "ok",
+        "knowledge-facts.review": "ok",
+        "knowledge-facts.revisions.restore": "ok",
+        "knowledge-facts.split": "ok",
+        "knowledge-facts.update": "ok",
+        "knowledge-facts.values.archive": "ok",
+        "knowledge-facts.values.create": "ok",
+        "knowledge-facts.values.update": "ok",
+        "knowledge-generations.cancel": "ok",
+        "knowledge-generations.create": "ok",
+        "knowledge-generations.resolve": "ok",
+        "knowledge-generations.show": "ok",
+        "knowledge-media.create": "ok",
+        "knowledge-media.replace": "ok",
+        "knowledge-media.status.update": "ok",
+        "knowledge-media.update": "ok",
+        "prompt-tests.cancel": "ok",
+        "prompt-tests.create": "ok",
+        "prompt-tests.diagnose": "ok",
+        "prompt-tests.options": "ok",
+        "prompt-tests.show": "ok",
+        "prompts.copy": "ok",
+        "prompts.create": "ok",
+        "prompts.create-schema": "ok",
+        "prompts.delete": "ok",
+        "prompts.edit-schema": "ok",
+        "prompts.list": "ok",
+        "prompts.show": "ok",
+        "prompts.update": "ok",
+        "special-prompts.description.update": "ok",
+        "special-prompts.keyword.update": "ok",
+        "special-prompts.show": "ok",
+        "workspace.attachments.download": "ok",
+        "workspace.attachments.upload": "ok",
+        "workspace.conversations.archive": "ok",
+        "workspace.conversations.create": "ok",
+        "workspace.conversations.list": "ok",
+        "workspace.conversations.show": "ok",
+        "workspace.conversations.steer": "ok",
+        "workspace.conversations.update": "ok",
+        "workspace.interactions.resolve": "ok",
+        "workspace.media.download": "ok",
+        "workspace.messages.create": "ok",
+        "workspace.overview": "ok",
+        "workspace.protected-actions.execute": "ok"
+      },
+      "additional": {
+        "config-readback": "ok",
+        "extra": "ok",
+        "extra-value": "ok",
+        "foreign-model": "404",
+        "foreign-model-write": "404",
+        "foreign-read": "404",
+        "foreign-write": "404",
+        "review-value": "ok",
+        "reviewed-facts": "ok"
+      }
+    }
+  },
+  "route_mapping": {
+    "enterprise-knowledge.draft.update": [
+      "admin.enterprise-knowledge.autosave",
+      "POST"
+    ],
+    "enterprise-knowledge.create-schema": [
+      "admin.enterprise-knowledge.create",
+      "GET"
+    ],
+    "enterprise-knowledge.delete": [
+      "admin.enterprise-knowledge.delete",
+      "POST"
+    ],
+    "enterprise-knowledge.images.upload": [
+      "admin.enterprise-knowledge.editor.images.upload",
+      "POST"
+    ],
+    "enterprise-knowledge.list": [
+      "admin.enterprise-knowledge.index",
+      "GET"
+    ],
+    "enterprise-knowledge.publish": [
+      "admin.enterprise-knowledge.publish",
+      "POST"
+    ],
+    "enterprise-knowledge.revisions.restore": [
+      "admin.enterprise-knowledge.revisions.restore",
+      "POST"
+    ],
+    "enterprise-knowledge.show": [
+      "admin.enterprise-knowledge.show",
+      "GET"
+    ],
+    "enterprise-knowledge.status": [
+      "admin.enterprise-knowledge.status",
+      "GET"
+    ],
+    "enterprise-knowledge.create": [
+      "admin.enterprise-knowledge.store",
+      "POST"
+    ],
+    "enterprise-knowledge.draft.validate": [
+      "admin.enterprise-knowledge.validate",
+      "POST"
+    ],
+    "knowledge-bases.chunks.list": [
+      "admin.knowledge-bases.chunks.index",
+      "GET"
+    ],
+    "knowledge-bases.chunks.refresh": [
+      "admin.knowledge-bases.chunks.refresh",
+      "POST"
+    ],
+    "knowledge-bases.create-schema": [
+      "admin.knowledge-bases.create",
+      "GET"
+    ],
+    "knowledge-bases.delete": [
+      "admin.knowledge-bases.delete",
+      "POST"
+    ],
+    "knowledge-bases.show": [
+      "admin.knowledge-bases.detail",
+      "GET"
+    ],
+    "knowledge-bases.detail-update": [
+      "admin.knowledge-bases.detail.update",
+      "PUT"
+    ],
+    "knowledge-bases.edit-context": [
+      "admin.knowledge-bases.edit",
+      "GET"
+    ],
+    "knowledge-bases.edit-schema": [
+      "admin.knowledge-bases.edit",
+      "GET"
+    ],
+    "knowledge-facts.evidence.create": [
+      "admin.knowledge-bases.fact-evidences.store",
+      "POST"
+    ],
+    "knowledge-generations.cancel": [
+      "admin.knowledge-bases.fact-generation.cancel",
+      "POST"
+    ],
+    "knowledge-generations.resolve": [
+      "admin.knowledge-bases.fact-generation.resolve",
+      "POST"
+    ],
+    "knowledge-generations.show": [
+      "admin.knowledge-bases.fact-generation.show",
+      "GET"
+    ],
+    "knowledge-generations.create": [
+      "admin.knowledge-bases.fact-generation.store",
+      "POST"
+    ],
+    "knowledge-facts.revisions.restore": [
+      "admin.knowledge-bases.fact-revisions.restore",
+      "POST"
+    ],
+    "knowledge-facts.values.archive": [
+      "admin.knowledge-bases.fact-values.archive",
+      "POST"
+    ],
+    "knowledge-facts.values.create": [
+      "admin.knowledge-bases.fact-values.store",
+      "POST"
+    ],
+    "knowledge-facts.values.update": [
+      "admin.knowledge-bases.fact-values.update",
+      "PUT"
+    ],
+    "knowledge-facts.archive": [
+      "admin.knowledge-bases.facts.archive",
+      "POST"
+    ],
+    "knowledge-facts.list": [
+      "admin.knowledge-bases.facts.index",
+      "GET"
+    ],
+    "knowledge-facts.merge": [
+      "admin.knowledge-bases.facts.merge",
+      "POST"
+    ],
+    "knowledge-facts.publish": [
+      "admin.knowledge-bases.facts.publish",
+      "POST"
+    ],
+    "knowledge-facts.review": [
+      "admin.knowledge-bases.facts.review",
+      "POST"
+    ],
+    "knowledge-facts.split": [
+      "admin.knowledge-bases.facts.split",
+      "POST"
+    ],
+    "knowledge-facts.create": [
+      "admin.knowledge-bases.facts.store",
+      "POST"
+    ],
+    "knowledge-facts.update": [
+      "admin.knowledge-bases.facts.update",
+      "PUT"
+    ],
+    "knowledge-bases.list": [
+      "admin.knowledge-bases.index",
+      "GET"
+    ],
+    "knowledge-media.replace": [
+      "admin.knowledge-bases.media.replace",
+      "POST"
+    ],
+    "knowledge-media.create": [
+      "admin.knowledge-bases.media.store",
+      "POST"
+    ],
+    "knowledge-media.status.update": [
+      "admin.knowledge-bases.media.toggle",
+      "POST"
+    ],
+    "knowledge-media.update": [
+      "admin.knowledge-bases.media.update",
+      "PUT"
+    ],
+    "knowledge-bases.official.adopt": [
+      "admin.knowledge-bases.official.adopt",
+      "POST"
+    ],
+    "knowledge-bases.revisions.restore": [
+      "admin.knowledge-bases.revisions.restore",
+      "POST"
+    ],
+    "knowledge-bases.create": [
+      "admin.knowledge-bases.store",
+      "POST"
+    ],
+    "knowledge-bases.update": [
+      "admin.knowledge-bases.update",
+      "PUT"
+    ],
+    "knowledge-bases.files.upload": [
+      "admin.knowledge-bases.upload",
+      "POST"
+    ],
+    "ai-models.chunking.update": [
+      "admin.ai-models.chunking-config",
+      "POST"
+    ],
+    "ai-models.create-schema": [
+      "admin.ai-models.create",
+      "GET"
+    ],
+    "ai-models.embedding-default.update": [
+      "admin.ai-models.default-embedding",
+      "POST"
+    ],
+    "ai-models.delete": [
+      "admin.ai-models.delete",
+      "POST"
+    ],
+    "ai-models.show": [
+      "admin.ai-models.edit",
+      "GET"
+    ],
+    "ai-models.edit-schema": [
+      "admin.ai-models.edit",
+      "GET"
+    ],
+    "ai-models.list": [
+      "admin.ai-models.index",
+      "GET"
+    ],
+    "ai-models.personal-defaults.update": [
+      "admin.ai-models.personal-defaults",
+      "POST"
+    ],
+    "ai-models.create": [
+      "admin.ai-models.store",
+      "POST"
+    ],
+    "ai-models.test": [
+      "admin.ai-models.test",
+      "POST"
+    ],
+    "ai-models.update": [
+      "admin.ai-models.update",
+      "PUT"
+    ],
+    "prompts.list": [
+      "admin.ai-prompts",
+      "GET"
+    ],
+    "prompts.copy": [
+      "admin.ai-prompts.copy",
+      "POST"
+    ],
+    "prompts.create-schema": [
+      "admin.ai-prompts.create",
+      "GET"
+    ],
+    "prompts.delete": [
+      "admin.ai-prompts.delete",
+      "POST"
+    ],
+    "prompts.show": [
+      "admin.ai-prompts.edit",
+      "GET"
+    ],
+    "prompts.edit-schema": [
+      "admin.ai-prompts.edit",
+      "GET"
+    ],
+    "prompts.create": [
+      "admin.ai-prompts.store",
+      "POST"
+    ],
+    "prompt-tests.create": [
+      "admin.ai-prompts.test",
+      "POST"
+    ],
+    "prompt-tests.options": [
+      "admin.ai-prompts.test-options",
+      "GET"
+    ],
+    "prompt-tests.cancel": [
+      "admin.ai-prompts.tests.cancel",
+      "POST"
+    ],
+    "prompt-tests.diagnose": [
+      "admin.ai-prompts.tests.diagnose",
+      "POST"
+    ],
+    "prompt-tests.show": [
+      "admin.ai-prompts.tests.show",
+      "GET"
+    ],
+    "prompts.update": [
+      "admin.ai-prompts.update",
+      "PUT"
+    ],
+    "ai-sources.create-schema": [
+      "admin.ai-source-providers.create",
+      "GET"
+    ],
+    "ai-sources.delete": [
+      "admin.ai-source-providers.delete",
+      "POST"
+    ],
+    "ai-sources.show": [
+      "admin.ai-source-providers.edit",
+      "GET"
+    ],
+    "ai-sources.edit-schema": [
+      "admin.ai-source-providers.edit",
+      "GET"
+    ],
+    "ai-sources.list": [
+      "admin.ai-source-providers.index",
+      "GET"
+    ],
+    "ai-sources.bindings.update": [
+      "admin.ai-source-providers.model-bindings",
+      "POST"
+    ],
+    "ai-sources.bindings.test": [
+      "admin.ai-source-providers.model-bindings.test",
+      "POST"
+    ],
+    "ai-sources.bindings.upsert-model": [
+      "admin.ai-source-providers.model-bindings.upsert-api",
+      "POST"
+    ],
+    "ai-sources.create": [
+      "admin.ai-source-providers.store",
+      "POST"
+    ],
+    "ai-sources.test": [
+      "admin.ai-source-providers.test",
+      "POST"
+    ],
+    "ai-sources.update": [
+      "admin.ai-source-providers.update",
+      "PUT"
+    ],
+    "special-prompts.show": [
+      "admin.ai-special-prompts",
+      "GET"
+    ],
+    "special-prompts.description.update": [
+      "admin.ai-special-prompts.description",
+      "POST"
+    ],
+    "special-prompts.keyword.update": [
+      "admin.ai-special-prompts.keyword",
+      "POST"
+    ],
+    "workspace.overview": [
+      "admin.ai-workspace",
+      "GET"
+    ],
+    "workspace.attachments.download": [
+      "admin.ai-workspace.attachments.download",
+      "GET"
+    ],
+    "workspace.attachments.upload": [
+      "admin.ai-workspace.attachments.store",
+      "POST"
+    ],
+    "workspace.conversations.archive": [
+      "admin.ai-workspace.conversations.archive",
+      "POST"
+    ],
+    "workspace.conversations.list": [
+      "admin.ai-workspace.conversations.index",
+      "GET"
+    ],
+    "workspace.conversations.show": [
+      "admin.ai-workspace.conversations.show",
+      "GET"
+    ],
+    "workspace.conversations.steer": [
+      "admin.ai-workspace.conversations.steer",
+      "POST"
+    ],
+    "workspace.conversations.create": [
+      "admin.ai-workspace.conversations.store",
+      "POST"
+    ],
+    "workspace.conversations.update": [
+      "admin.ai-workspace.conversations.update",
+      "PATCH"
+    ],
+    "workspace.interactions.resolve": [
+      "admin.ai-workspace.interactions.resolve",
+      "POST"
+    ],
+    "workspace.media.download": [
+      "admin.ai-workspace.media.show",
+      "GET"
+    ],
+    "workspace.messages.create": [
+      "admin.ai-workspace.messages.store",
+      "POST"
+    ],
+    "workspace.protected-actions.execute": [
+      "admin.ai-workspace.protected-actions.execute",
+      "POST"
+    ],
+    "ai.configuration-overview": [
+      "admin.ai.configurator",
+      "GET"
+    ]
+  },
+  "runs": {
+    "sqlite": {
+      "outcomes_sha256": "ddbfb24b8c9c9ab017c961e270befe182787d45574a6e6888cf3cd370424c51f",
+      "log_sha256": {
+        "sql-member.log": "69f332c0cb39750117c89364c70327dcee3d537bc97f4d346dd86a06ccd81a49",
+        "sql-owner.log": "7dc9f4a9f6b7d9858f4da05741c6e3f47cf0506db0d6aad64d73b6ac5652e394",
+        "sql-staff-client.log": "8572c5e89bd8cbf3aa876620318a29b458306796430c47da26fdc2bc6cf8d92a",
+        "sql-super_admin.log": "00d49550941bfac3fe1e7f1221e0e9af2ffcc46bc29060c99378290b4b5dd354"
+      }
+    },
+    "postgresql_18_pgvector": {
+      "outcomes_sha256": "ddbfb24b8c9c9ab017c961e270befe182787d45574a6e6888cf3cd370424c51f",
+      "log_sha256": {
+        "pg-member.log": "69f332c0cb39750117c89364c70327dcee3d537bc97f4d346dd86a06ccd81a49",
+        "pg-owner.log": "7dc9f4a9f6b7d9858f4da05741c6e3f47cf0506db0d6aad64d73b6ac5652e394",
+        "pg-staff-client.log": "8572c5e89bd8cbf3aa876620318a29b458306796430c47da26fdc2bc6cf8d92a",
+        "pg-super_admin.log": "00d49550941bfac3fe1e7f1221e0e9af2ffcc46bc29060c99378290b4b5dd354"
+      }
+    }
+  },
+  "automated_checks": {
+    "isolated_phpunit": {
+      "tests": 747,
+      "assertions": 9258
+    },
+    "workspace_phpunit": {
+      "tests": 59,
+      "assertions": 4555
+    },
+    "skill_tests": 53,
+    "skill_validation": "passed",
+    "cli_smoke": [
+      "signed-build",
+      "verified-install",
+      "version",
+      "help",
+      "verified-update",
+      "login-scopes",
+      "profile-bind",
+      "whoami",
+      "site-list",
+      "logout",
+      "credential-cleanup"
+    ],
+    "coverage_check": {
+      "admin_routes": 457,
+      "legacy_operations": 41,
+      "management_operations": 24,
+      "mode": "checked"
+    },
+    "pint": "passed",
+    "git_diff_check": "passed"
+  },
+  "repeat": [
+    "python3 tests/Browser/account_batch_c.py > sqlite.log",
+    "python3 tests/Browser/account_batch_c.py --postgres > pg.log",
+    "python3 tests/Browser/account_batch_c.py --check-results sqlite.log > sqlite-results.json",
+    "python3 tests/Browser/account_batch_c.py --check-results pg.log > pg-results.json",
+    "cmp sqlite-results.json pg-results.json",
+    "vendor/bin/phpunit tests/Feature/Account*Test.php tests/Feature/AdminAi{ModelIsolation,ModelEntryAccess,ModelsPage,PromptTest,PromptsPage,SourceProvidersPage,Workspace,WorkspaceExecutionIdentity,WorkspaceConnection}Test.php tests/Feature/Admin{EnterpriseKnowledge,EnterpriseKnowledgeAiExecutionIdentity,KnowledgeBaseNavigation,KnowledgeFactLifecycle,KnowledgeFactAiExecutionIdentity}Test.php tests/Feature/{KnowledgeFactLibrary,AiWorkspaceKnowledgeMedia,AiWorkspaceTaskCreation}Test.php tests/Unit/GeoFlowCli",
+    "python3 -B -m unittest discover -s .agents/skills/geoflow/evals -p 'test_*.py'",
+    "php packages/geoflow-cli/smoke.php",
+    "ADMIN_BASE_PATH=geo_admin php scripts/export-management-coverage.php --check"
+  ],
+  "verified_sha256": {
+    ".agents/skills/geoflow/SKILL.md": "436046116e9d81041538901fe4237269043ad1c4d65e0564b7d335384f2a0b22",
+    ".agents/skills/geoflow/agents/interface.yaml": "101e08fde8b14484d7569880f28f77d92751a14a73ef96d154e5ff490f7bcfe6",
+    ".agents/skills/geoflow/agents/openai.yaml": "7c4b8da713b2f5c12293803582f087b82b4af8f927fb3f9e299c565d4c4cda05",
+    ".agents/skills/geoflow/evals/test_account_contract.py": "89173a9e1900131276bf5b92d4fde7a2c6419377e8756e192b0f3ab259661e35",
+    ".agents/skills/geoflow/evals/trigger_cases.json": "56e1164c3c1f02c8f75d61baf995302dab8605069c80ba4b9d98a98e7dd642dd",
+    ".agents/skills/geoflow/manifest.json": "8e230c102562ffd2d0547f5358582d51c78750fee4eb4af237b7de95e7811a6e",
+    ".agents/skills/geoflow/references/account-task.md": "695450532a6d4033b16f9a02712e08a294f1affbdec95ab3731b01c741565591",
+    ".agents/skills/geoflow/reports/security_trust_report.md": "52711e36732a4d3bb121207185ef7248aead005829a7e18f9d86746db319515b",
+    ".agents/skills/geoflow/reports/skill-ir.json": "491e7b3a1342d67938e03a1260dbef442217b6578d89bc3c2f43a058614837ed",
+    ".agents/skills/geoflow/scripts/account_task.py": "c9061f85ce654b4baba8d84335e69bae2ca504e3f9fc1ccfd174cae69e37c724",
+    ".agents/skills/geoflow/security/network_policy.json": "14df035766f7aaf0f26ac9914531d232e8ab797bdf3d92b245c01f6d478fd1d5",
+    "app/Console/GeoFlowCli/AccountHandler.php": "10930318c54c49a77d7fffa0e63bf8e95b6b9f33c4bc2c9821d044ccd0e66d46",
+    "app/Console/GeoFlowCli/ApiClient.php": "b1e7bb5851c6752928a5a31616ee6850e54b46bba2436051dba46dd4162212b7",
+    "app/Console/GeoFlowCli/CommandRuntime.php": "677b8fbf185f5a552ee5e4d3a15b3fe24eef20e538dfb004fae714917601a93c",
+    "app/Services/Api/AccountContent.php": "73534368957b9f431bad2f2a2ceb6e032c71c64ddf63669ff2ebb1ce06227ec1",
+    "app/Services/Api/AccountManagement.php": "4c69f82332b6f098da65e774431ca0090c7e35534520b67994511e0d08b581fb",
+    "app/Services/Api/ContentAction.php": "3ea42e064dbc7434877890a2d88adea0c334056ec71dd2cb59032aea179c2abb",
+    "app/Services/Api/ContentResult.php": "b30a0b9e03af8442afadfefd6297ad12147024490d3e933f41509086bc742f0b",
+    "app/Services/Api/IntelligenceTargets.php": "1d61814c59f4a3ab1e61706c08d8fdbfafc71b6fdbf61cbaa03c87726fe4948f",
+    "app/Support/Api/ContentCatalog.php": "b3d1f7ee4b911043c8838e6dc5441b9bca661d11d0ee854d14eae0ef9178f3fd",
+    "app/Support/Api/IntelligenceCatalog.php": "afafb54a389ea08b9f8cec2e9ebb6fc8f347adfac60105321095f0ba6dbd0d04",
+    "app/Support/Api/ManagementOperationRegistry.php": "7507433eb43fdf7d10d23fb2ad3b16512142a29c34af1d245037bf227128f157",
+    "tests/Browser/account_batch_b.py": "84ea2d872431478aea9bc1524b1a75352ec5766a9162f6ed955432262445b19d",
+    "tests/Browser/account_batch_c.py": "577a14345ba11c3b5566c98ae9abc4de404e916a728cce8c6f95433d051fe1ac",
+    "tests/Browser/account_intelligence.php": "7a74b066a3dbe942ff5961b4764fe9bbc6711a8adabc3642aba49bf72f3f5721",
+    "tests/Browser/account_task_pilot.php": "092ed6d0d561cf0669147a1fc19c2161c408bc5f7c0d497abf53202514d9ca7a",
+    "tests/Browser/account_task_pilot.py": "634b3f1323212c32efd0ce0e7eaca73e8bbd117d0b3497b9cea76e189c8d3d32",
+    "tests/Feature/AccountContentTest.php": "6b9f4775ad82c87134a0e7b47bf7b8ecb32a4236455840ad130741d00e244347",
+    "tests/Feature/AccountIntelligenceTest.php": "95eba424bef8e6d6b2f870e6b9f7562a4a80c43f4df75e573fca6af79122b7e0",
+    "tests/Unit/GeoFlowCli/ApiClientTest.php": "6121443e95987f22661073349a8775b579a91024567883b1fa38fb97af24cb2c"
+  }
+}

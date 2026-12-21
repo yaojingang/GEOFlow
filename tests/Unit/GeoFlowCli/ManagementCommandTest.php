@@ -365,6 +365,20 @@ class ManagementCommandTest extends TestCase
         return ['legacy key only' => [[]], 'both identifiers' => [['--client-request-id', 'enqueue-request-1']]];
     }
 
+    public function test_legacy_task_update_rejects_silently_ignored_inputs_before_http(): void
+    {
+        $this->profile();
+        $factory = new Factory;
+        $factory->preventStrayRequests();
+        try {
+            $this->runCommand($factory, ['--profile', 'production', 'task', 'update', '7', '--json', '-'], '{"name":"new","city_subsite_enabled":true}');
+            $this->fail('Unsupported fields must fail before sending.');
+        } catch (CliException $e) {
+            $this->assertStringContainsString('account task update', $e->getMessage());
+            $this->assertCount(0, $factory->recorded());
+        }
+    }
+
     public function test_legacy_task_enqueue_continues_sending_only_the_idempotency_key(): void
     {
         $this->profile();

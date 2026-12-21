@@ -1,0 +1,64 @@
+name: CLI and Skill on WSL
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/cli-wsl.yml'
+      - '.agents/skills/geoflow/**'
+      - 'packages/geoflow-cli/**'
+      - 'app/Console/GeoFlowCli/**'
+      - 'tests/Browser/account_*'
+permissions:
+  contents: read
+jobs:
+  wsl:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Prepare exact tracked tree and frontend assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          git archive -o source.tar HEAD
+          npm ci
+          npm run build
+          tar -cf assets.tar public/build
+      - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 1
+          use-cache: false
+          additional-packages: ca-certificates php-cli php-curl php-xml php-mbstring php-zip php-intl php-sqlite3 composer python3-requests python3-bs4 unzip git
+      - name: Run as a non-root WSL user on Linux storage
+        shell: wsl-bash {0}
+        run: |
+          set -euo pipefail
+          useradd -m -s /bin/bash gfqa
+          mkdir /home/gfqa/source
+          tar -xf source.tar -C /home/gfqa/source
+          tar -xf assets.tar -C /home/gfqa/source
+          chown -R gfqa:gfqa /home/gfqa/source
+          runuser -u gfqa -- env HOME=/home/gfqa PATH=/usr/bin:/bin bash -euo pipefail <<'RUN'
+          cd /home/gfqa/source
+          python3 -B -c 'import sys; sys.path.insert(0,"tests/Browser"); import account_signed; print(account_signed.runtime("wsl"))'
+          composer install --no-interaction --prefer-dist --no-progress
+          composer install --working-dir=packages/geoflow-cli --no-interaction --prefer-dist --no-progress
+          python3 -B tests/Browser/account_batch_g.py > ../roles.jsonl
+          python3 -B - <<'PY'
+          import json
+          from pathlib import Path
+          rows = [json.loads(line) for line in Path("../roles.jsonl").read_text().splitlines()]
+          assert len(rows) == 5 and {r["user"] for r in rows} == {"pilot_owner","pilot_member","pilot_super_admin","pilot_staff","pilot_client"}
+          for row in rows:
+              channels = row["channels"]
+              assert set(channels) == {"web","api","cli","skill"}
+              assert all(v == channels["web"] for v in channels.values())
+              print(row["user"], channels["web"], row["cli_sha256"], row["skill_sha256"])
+          PY
+          RUN

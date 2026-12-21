@@ -236,9 +236,11 @@ final class UrlChangeInspector
     /** @param array<string,mixed> $site @return list<array{article:Article,slug:string}> */
     public function historyBatch(UrlChangeRequest $change, array $site, int $after): array
     {
+        $patterns = ArticlePermalinkPolicy::fromRaw($site['next_policy'])->patterns();
+        $limit = array_all($patterns, fn (string $pattern): bool => str_ends_with($pattern, '/{slug}')) ? 500 : 100;
         $histories = ArticleSlugHistory::query()->where('id', '>', $after)
             ->whereIn('article_id', $this->targets($change, $site)->select('articles.id'))
-            ->orderBy('id')->limit(100)->get(['id', 'article_id', 'slug']);
+            ->orderBy('id')->limit($limit)->get(['id', 'article_id', 'slug']);
         $articles = Article::withTrashed()->whereIn('id', $histories->pluck('article_id'))
             ->with('category:id,slug')->get(['id', 'title', 'slug', 'category_id', 'created_at'])->keyBy('id');
 

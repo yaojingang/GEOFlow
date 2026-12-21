@@ -10,6 +10,114 @@
   ],
   "should_trigger": [
     {
+      "text": "核对 GEOFlow 账号目录、灰度只读范围和可执行的项目操作。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "GEOFlow CLI 升级回退后，用同一账号核对原请求回执。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "通过 GEOFlow CLI 管理管理员账号，查询操作日志并核对项目权限。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow Skill 签发或撤销 API 令牌，修改本人密码和安全设置。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow 授权账号检查系统升级，生成备份计划并查询宿主机回执。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "通过 GEOFlow CLI 修改站点设置、首页模块和友情链接，核对生效结果。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow Skill 检查主题包、查看复刻进度并下载审查包。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow 账号核对项目看板和流量、内容、线索及分发统计。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "在 GEOFlow 搜索 AI 可见度样本，分配主题并管理竞品。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow CLI 预演渠道设置同步，核对渠道删除影响。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow Skill 检查托管站预检结果和文章分配。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "通过 GEOFlow 账号批量上线城市分站并调整分站文章。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow CLI 预检链接池导入，保存推荐活动草稿并导出报表。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow CLI 创建企业知识库，上传资料后检查切片和发布状态。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow Skill 复核事实值和证据，预演知识治理版本发布。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "通过 GEOFlow 账号检查 AI 配置、个人模型和提示词测试结果。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow CLI 核对 AI 工作台里我的会话和附件。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow 授权账号编辑文章、审核并导出 Markdown，核对回执。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow CLI 调整专题路径，查看专题历史和批次生成进度。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "在 GEOFlow 管理素材库和分类，更新作者、标题和图片标签。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "通过 GEOFlow Skill 核对人工发布记录、网址导入和变更报告。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow 账号授权检查我能看到的项目，预演甲项目的渠道和城市分站策略，确认后保存并查回执。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow CLI 给指定项目快捷创建客户、修改成员导出权并核对可导出的线索。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "通过 GEOFlow Skill 创建和编辑普通任务与专题任务，检查作业，停用后从回收站恢复。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "通过 GEOFlow Skill 核对我的账号资料、最近访问和浏览器设备，撤销我指定的设备。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow 按运行 ID 获取按次优化候选，核对差异和哈希后再决定应用或回滚。",
+      "family": "operations_cli"
+    },
+    {
+      "text": "用 GEOFlow CLI 查看项目线索、更新跟进状态，创建和停用收集表单并导出获授权的数据。",
+      "family": "operations_cli"
+    },
+    {
       "text": "给 GEOFlow 后台新增一个 AI 来源管理模块，包含迁移、模型、控制器、页面和测试。",
       "family": "development_admin"
     },

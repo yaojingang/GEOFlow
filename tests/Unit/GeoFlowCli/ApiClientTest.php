@@ -175,6 +175,19 @@ class ApiClientTest extends TestCase
     }
 
     #[Test]
+    public function knowledge_forms_support_large_documents_without_relaxing_other_response_limits(): void
+    {
+        $factory = new HttpFactory;
+        $content = str_repeat('k', 6 * 1024 * 1024);
+        $factory->fake(fn () => $factory->response(['success' => true, 'data' => ['content' => $content]]));
+        $client = new ApiClient($factory, 'https://api.example.com', 'secret-token', 30);
+        $response = $client->send('account.action', body: ['action' => 'content.knowledge-bases.show']);
+        self::assertSame($content, $response->payload['data']['content']);
+        $this->expectException(CliException::class);
+        $client->send('account.action', body: ['action' => 'content.prompts.show']);
+    }
+
+    #[Test]
     public function oversized_responses_are_rejected(): void
     {
         $factory = new HttpFactory;

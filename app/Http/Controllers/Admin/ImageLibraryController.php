@@ -193,7 +193,7 @@ class ImageLibraryController extends Controller
             $message .= __('admin.image_detail.message.upload_skipped', ['count' => $skippedCount]);
         }
 
-        return redirect()->route('admin.image-libraries.detail', ['libraryId' => $libraryId])->with('message', $message);
+        return redirect()->route('admin.image-libraries.detail', ['libraryId' => $libraryId])->with('message', $message)->with('image_upload', ['uploaded' => $uploadedCount, 'skipped' => $skippedCount]);
     }
 
     /**

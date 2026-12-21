@@ -42,9 +42,11 @@ final class ArticleHandler
             ], idempotencyKey: $this->runtime->idempotencyKey()),
             'ai-optimize' => $this->startOptimization($articleId()),
             'ai-optimization-status' => $this->runtime->send('article.ai-optimization-status', ['article' => $articleId()]),
-            'ai-optimization-candidate' => $this->runtime->send('article.ai-optimization-candidate', ['article' => $articleId()]),
+            'ai-optimization-candidate','ai-optimization-run-candidate' => $action === 'ai-optimization-run-candidate' || isset($this->runtime->context->options['run-id'])
+                ? $this->runtime->send('article.ai-optimization-run-candidate', ['article' => $articleId(), 'run' => $this->requiredRunId()])
+                : $this->runtime->send('article.ai-optimization-candidate', ['article' => $articleId()]),
             'ai-optimization-apply' => $this->applyOptimization($articleId()),
-            'ai-optimization-cancel' => $this->cancelOptimization($articleId()),
+            'ai-optimization-cancel','ai-optimization-rollback' => $this->changeOptimization($articleId(), $action),
             'trash' => $this->runtime->send('article.trash', ['article' => $articleId()], body: [], idempotencyKey: $this->runtime->idempotencyKey()),
         };
     }
@@ -107,10 +109,10 @@ final class ArticleHandler
         );
     }
 
-    private function cancelOptimization(int $articleId): int
+    private function changeOptimization(int $articleId, string $action): int
     {
         return $this->runtime->send(
-            'article.ai-optimization-cancel',
+            'article.'.$action,
             ['article' => $articleId, 'run' => $this->requiredRunId()],
             body: [],
             idempotencyKey: $this->requiredIdempotencyKey(),

@@ -6,6 +6,7 @@ use App\Exceptions\AiModelAccessException;
 use App\Exceptions\ApiException;
 use App\Http\ApiAuthContext;
 use App\Models\Admin;
+use App\Services\Api\AccountSession;
 use App\Services\Api\ApiTokenService;
 use Closure;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ class AuthenticateApiToken
         }
 
         $token = $this->tokenService->getActiveTokenByPlaintext($tokenValue);
-        if (! $token) {
+        if (! $token || in_array(AccountSession::MARKER, $token['scopes'], true)) {
             throw new ApiException('unauthorized', 'Token 无效或已过期', 401);
         }
 

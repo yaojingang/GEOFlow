@@ -1606,6 +1606,9 @@ class ArticleController extends Controller
             'author_id.min' => __($keyPrefix.'.author_required'),
         ]);
 
+        foreach (['excerpt', 'keywords', 'meta_description'] as $optional) {
+            $validated[$optional] ??= '';
+        }
         if ($cleanAiGenerated || (bool) ($validated['is_ai_generated'] ?? false)) {
             $validated = $this->articleCitationMarkerCleaner->cleanArticleFields($validated);
             if (trim((string) $validated['content']) === '') {

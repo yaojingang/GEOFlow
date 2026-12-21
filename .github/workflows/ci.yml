@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches:
@@ -17,7 +18,7 @@ jobs:
   application:
     name: PHP, JavaScript, build, and dependency gates
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 240 || 30 }}
 
     steps:
       - name: Check out repository
@@ -27,7 +28,7 @@ jobs:
         uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
         with:
           php-version: '8.4'
-          extensions: mbstring, intl, pdo_sqlite, sqlite3, zip, pcntl, curl, fileinfo, sodium
+          extensions: mbstring, intl, pdo_pgsql, pdo_sqlite, sqlite3, zip, pcntl, curl, fileinfo, sodium
           coverage: none
           tools: composer:v2
 
@@ -60,11 +61,37 @@ jobs:
 
       - name: Test GEOFlow skill package and compatibility helpers
         run: |
-          python3 -B .agents/skills/geoflow/evals/test_geoflow_scripts.py
-          python3 -B .agents/skills/geoflow/evals/test_topic_support.py
+          python3 -B -m unittest discover -s .agents/skills/geoflow/evals -p 'test_*.py'
 
       - name: Build production assets
         run: npm run build
+
+      - name: Compare Web, API, standalone CLI and installed Skill for five account roles
+        run: |
+          python3 -m venv "$RUNNER_TEMP/geoflow-parity"
+          source "$RUNNER_TEMP/geoflow-parity/bin/activate"
+          python -m pip install requests beautifulsoup4
+          python -B tests/Browser/test_account_preflight.py
+          python -B tests/Browser/account_batch_g.py
+
+      - name: Verify account release matrix on SQLite and disposable PostgreSQL
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          source "$RUNNER_TEMP/geoflow-parity/bin/activate"
+          python -m pip install 'psycopg[binary]>=3,<4'
+          docker pull pgvector/pgvector:pg18
+          export GEOFLOW_TEST_CANDIDATE="$RUNNER_TEMP/candidate"
+          python -B tests/Browser/account_candidate.py "$GEOFLOW_TEST_CANDIDATE"
+          python -B tests/Browser/account_acceptance.py "$GEOFLOW_TEST_CANDIDATE" --run "$RUNNER_TEMP/evidence"
+          python -B tests/Browser/account_load.py --postgres > "$RUNNER_TEMP/evidence/load.jsonl"
+
+      - name: Save account release evidence
+        if: github.event_name == 'workflow_dispatch' && always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: account-release-evidence
+          path: ${{ runner.temp }}/evidence
+          retention-days: 7
 
       - name: Run PHP test suite
         run: composer test

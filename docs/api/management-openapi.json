@@ -920,6 +920,1259 @@
                     }
                 }
             }
+        },
+        "/management/account/actions": {
+            "post": {
+                "operationId": "account.action",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-account-session": true,
+                "responses": {
+                    "200": {
+                        "description": "Inspect business state and any required host receipt."
+                    },
+                    "401": {
+                        "description": "Session invalid"
+                    },
+                    "403": {
+                        "description": "Action unavailable or forbidden"
+                    },
+                    "409": {
+                        "description": "Stale plan, epoch or request conflict"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "X-Client-Request-Id",
+                        "in": "header",
+                        "description": "Required on apply",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "action",
+                                    "mode",
+                                    "input"
+                                ],
+                                "properties": {
+                                    "action": {
+                                        "type": "string",
+                                        "enum": [
+                                            "account.locale.update",
+                                            "account.password.update",
+                                            "account.profile.update",
+                                            "account.recent.list",
+                                            "account.show",
+                                            "account.welcome.dismiss",
+                                            "browser-clients.list",
+                                            "browser-clients.revoke",
+                                            "content.admins.create",
+                                            "content.admins.create-schema",
+                                            "content.admins.delete",
+                                            "content.admins.edit-schema",
+                                            "content.admins.list",
+                                            "content.admins.show",
+                                            "content.admins.status.update",
+                                            "content.admins.update",
+                                            "content.ai-models.chunking.update",
+                                            "content.ai-models.create",
+                                            "content.ai-models.create-schema",
+                                            "content.ai-models.delete",
+                                            "content.ai-models.edit-schema",
+                                            "content.ai-models.embedding-default.update",
+                                            "content.ai-models.list",
+                                            "content.ai-models.personal-defaults.update",
+                                            "content.ai-models.show",
+                                            "content.ai-models.test",
+                                            "content.ai-models.update",
+                                            "content.ai-sources.bindings.test",
+                                            "content.ai-sources.bindings.update",
+                                            "content.ai-sources.bindings.upsert-model",
+                                            "content.ai-sources.create",
+                                            "content.ai-sources.create-schema",
+                                            "content.ai-sources.delete",
+                                            "content.ai-sources.edit-schema",
+                                            "content.ai-sources.list",
+                                            "content.ai-sources.show",
+                                            "content.ai-sources.test",
+                                            "content.ai-sources.update",
+                                            "content.ai.configuration-overview",
+                                            "content.analytics.content",
+                                            "content.analytics.distribution",
+                                            "content.analytics.leads",
+                                            "content.analytics.overview",
+                                            "content.analytics.traffic",
+                                            "content.articles.batch.force-delete",
+                                            "content.articles.batch.restore",
+                                            "content.articles.batch.review",
+                                            "content.articles.batch.status",
+                                            "content.articles.batch.trash",
+                                            "content.articles.create",
+                                            "content.articles.create-schema",
+                                            "content.articles.edit-schema",
+                                            "content.articles.editor.generate",
+                                            "content.articles.editor.images.upload",
+                                            "content.articles.editor.titles",
+                                            "content.articles.editor.wechat-export",
+                                            "content.articles.exports.create",
+                                            "content.articles.exports.download",
+                                            "content.articles.force-delete",
+                                            "content.articles.list",
+                                            "content.articles.quality.override",
+                                            "content.articles.quality.recheck",
+                                            "content.articles.quality.retry",
+                                            "content.articles.quality.status",
+                                            "content.articles.restore",
+                                            "content.articles.risk-scan",
+                                            "content.articles.show",
+                                            "content.articles.trash.empty",
+                                            "content.articles.update",
+                                            "content.audit.list",
+                                            "content.authors.create",
+                                            "content.authors.create-schema",
+                                            "content.authors.delete",
+                                            "content.authors.edit-context",
+                                            "content.authors.edit-schema",
+                                            "content.authors.list",
+                                            "content.authors.show",
+                                            "content.authors.update",
+                                            "content.browser-authorizations.approve",
+                                            "content.browser-authorizations.deny",
+                                            "content.browser-authorizations.show",
+                                            "content.categories.create",
+                                            "content.categories.create-schema",
+                                            "content.categories.delete",
+                                            "content.categories.edit-schema",
+                                            "content.categories.list",
+                                            "content.categories.show",
+                                            "content.categories.update",
+                                            "content.channels.activate",
+                                            "content.channels.create",
+                                            "content.channels.create-schema",
+                                            "content.channels.delete",
+                                            "content.channels.deletion.cancel",
+                                            "content.channels.deletion.prepare",
+                                            "content.channels.deletion.preview",
+                                            "content.channels.edit-context",
+                                            "content.channels.edit-schema",
+                                            "content.channels.frontend.refresh",
+                                            "content.channels.health",
+                                            "content.channels.jobs.delete",
+                                            "content.channels.jobs.edit-schema",
+                                            "content.channels.jobs.list",
+                                            "content.channels.jobs.retry",
+                                            "content.channels.jobs.show",
+                                            "content.channels.jobs.update",
+                                            "content.channels.list",
+                                            "content.channels.package.download",
+                                            "content.channels.pause",
+                                            "content.channels.secret.reveal",
+                                            "content.channels.secret.rotate",
+                                            "content.channels.settings-sync.all.apply",
+                                            "content.channels.settings-sync.all.preview",
+                                            "content.channels.settings-sync.apply",
+                                            "content.channels.settings-sync.preview",
+                                            "content.channels.settings-sync.selected.apply",
+                                            "content.channels.settings-sync.selected.preview",
+                                            "content.channels.show",
+                                            "content.channels.update",
+                                            "content.city-regions.list",
+                                            "content.city-subsites.batch.index",
+                                            "content.city-subsites.batch.launch",
+                                            "content.city-subsites.batch.noindex",
+                                            "content.city-subsites.batch.offline",
+                                            "content.city-subsites.batch.pause",
+                                            "content.city-subsites.batch.remove",
+                                            "content.city-subsites.batch.set-theme",
+                                            "content.city-subsites.bind",
+                                            "content.city-subsites.index",
+                                            "content.city-subsites.launch",
+                                            "content.city-subsites.list",
+                                            "content.city-subsites.noindex",
+                                            "content.city-subsites.offline",
+                                            "content.city-subsites.pause",
+                                            "content.city-subsites.remove",
+                                            "content.city-subsites.rollout.run",
+                                            "content.city-subsites.settings.show",
+                                            "content.city-subsites.settings.update",
+                                            "content.city-subsites.show",
+                                            "content.city-subsites.update",
+                                            "content.city-subsites.wildcard.check",
+                                            "content.dashboard.list",
+                                            "content.enterprise-knowledge.create",
+                                            "content.enterprise-knowledge.create-schema",
+                                            "content.enterprise-knowledge.delete",
+                                            "content.enterprise-knowledge.draft.update",
+                                            "content.enterprise-knowledge.draft.validate",
+                                            "content.enterprise-knowledge.images.upload",
+                                            "content.enterprise-knowledge.list",
+                                            "content.enterprise-knowledge.publish",
+                                            "content.enterprise-knowledge.revisions.restore",
+                                            "content.enterprise-knowledge.show",
+                                            "content.enterprise-knowledge.status",
+                                            "content.hosted-sites.activate",
+                                            "content.hosted-sites.archive",
+                                            "content.hosted-sites.articles.assign",
+                                            "content.hosted-sites.create",
+                                            "content.hosted-sites.create-schema",
+                                            "content.hosted-sites.edit-context",
+                                            "content.hosted-sites.edit-schema",
+                                            "content.hosted-sites.indexing",
+                                            "content.hosted-sites.list",
+                                            "content.hosted-sites.maintenance",
+                                            "content.hosted-sites.pause",
+                                            "content.hosted-sites.permalinks.activate",
+                                            "content.hosted-sites.permalinks.migration-map",
+                                            "content.hosted-sites.permalinks.preview",
+                                            "content.hosted-sites.preflight",
+                                            "content.hosted-sites.show",
+                                            "content.hosted-sites.update",
+                                            "content.image-libraries.create",
+                                            "content.image-libraries.create-schema",
+                                            "content.image-libraries.delete",
+                                            "content.image-libraries.detail-update",
+                                            "content.image-libraries.edit-context",
+                                            "content.image-libraries.edit-schema",
+                                            "content.image-libraries.items.create-schema",
+                                            "content.image-libraries.items.delete",
+                                            "content.image-libraries.items.tags.update",
+                                            "content.image-libraries.items.upload",
+                                            "content.image-libraries.list",
+                                            "content.image-libraries.show",
+                                            "content.image-libraries.update",
+                                            "content.keyword-libraries.create",
+                                            "content.keyword-libraries.create-schema",
+                                            "content.keyword-libraries.delete",
+                                            "content.keyword-libraries.detail-update",
+                                            "content.keyword-libraries.edit-context",
+                                            "content.keyword-libraries.edit-schema",
+                                            "content.keyword-libraries.imports.create",
+                                            "content.keyword-libraries.imports.create-schema",
+                                            "content.keyword-libraries.items.create",
+                                            "content.keyword-libraries.items.create-schema",
+                                            "content.keyword-libraries.items.delete",
+                                            "content.keyword-libraries.list",
+                                            "content.keyword-libraries.show",
+                                            "content.keyword-libraries.update",
+                                            "content.knowledge-bases.chunks.list",
+                                            "content.knowledge-bases.chunks.refresh",
+                                            "content.knowledge-bases.create",
+                                            "content.knowledge-bases.create-schema",
+                                            "content.knowledge-bases.delete",
+                                            "content.knowledge-bases.detail-update",
+                                            "content.knowledge-bases.edit-context",
+                                            "content.knowledge-bases.edit-schema",
+                                            "content.knowledge-bases.files.upload",
+                                            "content.knowledge-bases.list",
+                                            "content.knowledge-bases.official.adopt",
+                                            "content.knowledge-bases.revisions.restore",
+                                            "content.knowledge-bases.show",
+                                            "content.knowledge-bases.update",
+                                            "content.knowledge-facts.archive",
+                                            "content.knowledge-facts.create",
+                                            "content.knowledge-facts.evidence.create",
+                                            "content.knowledge-facts.list",
+                                            "content.knowledge-facts.merge",
+                                            "content.knowledge-facts.publish",
+                                            "content.knowledge-facts.review",
+                                            "content.knowledge-facts.revisions.restore",
+                                            "content.knowledge-facts.split",
+                                            "content.knowledge-facts.update",
+                                            "content.knowledge-facts.values.archive",
+                                            "content.knowledge-facts.values.create",
+                                            "content.knowledge-facts.values.update",
+                                            "content.knowledge-generations.cancel",
+                                            "content.knowledge-generations.create",
+                                            "content.knowledge-generations.resolve",
+                                            "content.knowledge-generations.show",
+                                            "content.knowledge-media.create",
+                                            "content.knowledge-media.replace",
+                                            "content.knowledge-media.status.update",
+                                            "content.knowledge-media.update",
+                                            "content.link-pool.campaigns.copy",
+                                            "content.link-pool.campaigns.create-schema",
+                                            "content.link-pool.campaigns.draft.save",
+                                            "content.link-pool.campaigns.edit-schema",
+                                            "content.link-pool.campaigns.list",
+                                            "content.link-pool.campaigns.pause",
+                                            "content.link-pool.campaigns.publish",
+                                            "content.link-pool.campaigns.show",
+                                            "content.link-pool.dashboard",
+                                            "content.link-pool.dashboard.export",
+                                            "content.link-pool.emergency.update",
+                                            "content.link-pool.imports.create",
+                                            "content.link-pool.imports.errors",
+                                            "content.link-pool.imports.preflight",
+                                            "content.link-pool.imports.schema",
+                                            "content.link-pool.imports.undo",
+                                            "content.link-pool.overview",
+                                            "content.link-pool.preview",
+                                            "content.link-pool.settings.show",
+                                            "content.link-pool.settings.update",
+                                            "content.link-pool.targets.check",
+                                            "content.link-pool.targets.list",
+                                            "content.link-pool.targets.update",
+                                            "content.link-pool.theme-adaptations.create",
+                                            "content.link-pool.theme-adaptations.rollback",
+                                            "content.link-pool.theme-adaptations.show",
+                                            "content.manual-publication-settings.accounts.create",
+                                            "content.manual-publication-settings.accounts.update",
+                                            "content.manual-publication-settings.personas.create",
+                                            "content.manual-publication-settings.personas.update",
+                                            "content.manual-publication-settings.show",
+                                            "content.manual-publications.create",
+                                            "content.manual-publications.create-schema",
+                                            "content.manual-publications.edit-context",
+                                            "content.manual-publications.edit-schema",
+                                            "content.manual-publications.export",
+                                            "content.manual-publications.list",
+                                            "content.manual-publications.show",
+                                            "content.manual-publications.transition",
+                                            "content.manual-publications.update",
+                                            "content.materials.summary",
+                                            "content.prompt-tests.cancel",
+                                            "content.prompt-tests.create",
+                                            "content.prompt-tests.diagnose",
+                                            "content.prompt-tests.options",
+                                            "content.prompt-tests.show",
+                                            "content.prompts.copy",
+                                            "content.prompts.create",
+                                            "content.prompts.create-schema",
+                                            "content.prompts.delete",
+                                            "content.prompts.edit-schema",
+                                            "content.prompts.list",
+                                            "content.prompts.show",
+                                            "content.prompts.update",
+                                            "content.security-settings.open",
+                                            "content.security-settings.password.update",
+                                            "content.security-settings.words.create",
+                                            "content.security-settings.words.delete",
+                                            "content.security.sensitive-words.create",
+                                            "content.security.sensitive-words.delete",
+                                            "content.security.sensitive-words.list",
+                                            "content.security.sensitive-words.update",
+                                            "content.site.ads.update",
+                                            "content.site.friend-links.show",
+                                            "content.site.friend-links.update",
+                                            "content.site.homepage.import",
+                                            "content.site.homepage.preset.apply",
+                                            "content.site.homepage.show",
+                                            "content.site.homepage.update",
+                                            "content.site.permalinks.activate",
+                                            "content.site.permalinks.migration-map",
+                                            "content.site.permalinks.preview",
+                                            "content.site.settings.show",
+                                            "content.site.settings.update",
+                                            "content.site.text-ads.update",
+                                            "content.site.theme.bind",
+                                            "content.site.themes.archive",
+                                            "content.site.themes.restore",
+                                            "content.special-prompts.description.update",
+                                            "content.special-prompts.keyword.update",
+                                            "content.special-prompts.show",
+                                            "content.subsite-contents.articles.batch.delete",
+                                            "content.subsite-contents.articles.batch.hide",
+                                            "content.subsite-contents.articles.batch.publish",
+                                            "content.subsite-contents.articles.batch.transfer",
+                                            "content.subsite-contents.articles.edit-context",
+                                            "content.subsite-contents.articles.edit-schema",
+                                            "content.subsite-contents.articles.manual-assign",
+                                            "content.subsite-contents.articles.update",
+                                            "content.subsite-contents.intros.edit-context",
+                                            "content.subsite-contents.intros.edit-schema",
+                                            "content.subsite-contents.intros.update",
+                                            "content.subsite-contents.list",
+                                            "content.subsite-contents.topics.copy",
+                                            "content.system-updates.check",
+                                            "content.system-updates.history.backup.show",
+                                            "content.system-updates.history.run.show",
+                                            "content.system-updates.list",
+                                            "content.theme-packages.exports.create",
+                                            "content.theme-packages.exports.download",
+                                            "content.theme-packages.imports.create",
+                                            "content.theme-packages.imports.create-schema",
+                                            "content.theme-packages.imports.file",
+                                            "content.theme-packages.imports.inspect",
+                                            "content.theme-packages.imports.install",
+                                            "content.theme-replications.archive",
+                                            "content.theme-replications.copy",
+                                            "content.theme-replications.create",
+                                            "content.theme-replications.create-schema",
+                                            "content.theme-replications.drafts.delete",
+                                            "content.theme-replications.iterate",
+                                            "content.theme-replications.package.build",
+                                            "content.theme-replications.package.download",
+                                            "content.theme-replications.preview",
+                                            "content.theme-replications.retry",
+                                            "content.theme-replications.show",
+                                            "content.theme-replications.status",
+                                            "content.themes.builtin.preview",
+                                            "content.themes.builtin.preview-frame",
+                                            "content.themes.installed.preview",
+                                            "content.themes.installed.preview-frame",
+                                            "content.title-libraries.create",
+                                            "content.title-libraries.create-schema",
+                                            "content.title-libraries.delete",
+                                            "content.title-libraries.edit-context",
+                                            "content.title-libraries.edit-schema",
+                                            "content.title-libraries.generations.cancel",
+                                            "content.title-libraries.generations.create",
+                                            "content.title-libraries.generations.retry",
+                                            "content.title-libraries.generations.schema",
+                                            "content.title-libraries.generations.show",
+                                            "content.title-libraries.imports.create",
+                                            "content.title-libraries.imports.create-schema",
+                                            "content.title-libraries.items.create",
+                                            "content.title-libraries.items.create-schema",
+                                            "content.title-libraries.items.delete",
+                                            "content.title-libraries.list",
+                                            "content.title-libraries.show",
+                                            "content.title-libraries.update",
+                                            "content.tokens.create",
+                                            "content.tokens.list",
+                                            "content.tokens.revoke",
+                                            "content.topic-batches.cancel",
+                                            "content.topic-batches.continue",
+                                            "content.topic-batches.create",
+                                            "content.topic-batches.create-schema",
+                                            "content.topic-batches.preview",
+                                            "content.topic-batches.retry",
+                                            "content.topic-batches.show",
+                                            "content.topic-batches.status",
+                                            "content.topic-runs.adopt",
+                                            "content.topic-runs.cancel",
+                                            "content.topic-runs.ignore",
+                                            "content.topic-runs.retry",
+                                            "content.topic-runs.show",
+                                            "content.topic-runs.status",
+                                            "content.topic-settings.rollback",
+                                            "content.topic-settings.show",
+                                            "content.topic-settings.update",
+                                            "content.topics.approve",
+                                            "content.topics.batch.generate",
+                                            "content.topics.batch.publish",
+                                            "content.topics.batch.retry-generation",
+                                            "content.topics.batch.trash",
+                                            "content.topics.batch.withdraw",
+                                            "content.topics.create",
+                                            "content.topics.create-schema",
+                                            "content.topics.edit-schema",
+                                            "content.topics.list",
+                                            "content.topics.paths.confirm",
+                                            "content.topics.paths.preview",
+                                            "content.topics.paths.show",
+                                            "content.topics.preview",
+                                            "content.topics.publish",
+                                            "content.topics.restore",
+                                            "content.topics.revisions.list",
+                                            "content.topics.revisions.restore",
+                                            "content.topics.revisions.show",
+                                            "content.topics.show",
+                                            "content.topics.source-articles.list",
+                                            "content.topics.trash",
+                                            "content.topics.update",
+                                            "content.topics.withdraw",
+                                            "content.updater.bootstrap.download",
+                                            "content.updater.bootstrap.prepare",
+                                            "content.updater.bootstrap.verify",
+                                            "content.updater.operations.create",
+                                            "content.updater.plan",
+                                            "content.updater.status",
+                                            "content.url-changes.articles.list",
+                                            "content.url-changes.cancel",
+                                            "content.url-changes.confirm",
+                                            "content.url-changes.create",
+                                            "content.url-changes.download",
+                                            "content.url-changes.show",
+                                            "content.url-changes.status",
+                                            "content.url-imports.commit",
+                                            "content.url-imports.create",
+                                            "content.url-imports.history",
+                                            "content.url-imports.list",
+                                            "content.url-imports.run",
+                                            "content.url-imports.show",
+                                            "content.url-imports.status",
+                                            "content.visibility.collect",
+                                            "content.visibility.competitors.create",
+                                            "content.visibility.competitors.delete",
+                                            "content.visibility.competitors.detect",
+                                            "content.visibility.overview",
+                                            "content.visibility.search",
+                                            "content.visibility.terms.assign-topic",
+                                            "content.visibility.terms.refresh",
+                                            "content.workspace.attachments.download",
+                                            "content.workspace.attachments.upload",
+                                            "content.workspace.conversations.archive",
+                                            "content.workspace.conversations.create",
+                                            "content.workspace.conversations.list",
+                                            "content.workspace.conversations.show",
+                                            "content.workspace.conversations.steer",
+                                            "content.workspace.conversations.update",
+                                            "content.workspace.interactions.resolve",
+                                            "content.workspace.media.download",
+                                            "content.workspace.messages.create",
+                                            "content.workspace.overview",
+                                            "content.workspace.protected-actions.execute",
+                                            "content.workspace.runtime.update",
+                                            "lead-forms.create",
+                                            "lead-forms.create-schema",
+                                            "lead-forms.delete",
+                                            "lead-forms.edit-schema",
+                                            "lead-forms.list",
+                                            "lead-forms.show",
+                                            "lead-forms.status.update",
+                                            "lead-forms.update",
+                                            "leads.export",
+                                            "leads.list",
+                                            "leads.show",
+                                            "leads.update",
+                                            "members.add",
+                                            "members.export",
+                                            "members.list",
+                                            "members.quick-client",
+                                            "members.remove",
+                                            "optimization.apply",
+                                            "optimization.cancel",
+                                            "optimization.candidate",
+                                            "optimization.rollback",
+                                            "optimization.start",
+                                            "optimization.status",
+                                            "projects.archive",
+                                            "projects.create",
+                                            "projects.get",
+                                            "projects.index",
+                                            "projects.options",
+                                            "projects.restore",
+                                            "projects.update",
+                                            "tasks.create",
+                                            "tasks.delete",
+                                            "tasks.edit",
+                                            "tasks.form",
+                                            "tasks.health",
+                                            "tasks.jobs",
+                                            "tasks.options",
+                                            "tasks.readiness",
+                                            "tasks.restore",
+                                            "tasks.start",
+                                            "tasks.stop",
+                                            "tasks.trash",
+                                            "tasks.workers",
+                                            "topics.create",
+                                            "topics.edit"
+                                        ]
+                                    },
+                                    "mode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "read",
+                                            "preview",
+                                            "apply"
+                                        ]
+                                    },
+                                    "input": {
+                                        "type": "object"
+                                    },
+                                    "plan": {
+                                        "type": "string",
+                                        "maxLength": 160
+                                    }
+                                },
+                                "if": {
+                                    "properties": {
+                                        "mode": {
+                                            "const": "apply"
+                                        }
+                                    }
+                                },
+                                "then": {
+                                    "required": [
+                                        "plan"
+                                    ]
+                                },
+                                "else": {
+                                    "not": {
+                                        "required": [
+                                            "plan"
+                                        ]
+                                    }
+                                }
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "envelope",
+                                    "image"
+                                ],
+                                "properties": {
+                                    "envelope": {
+                                        "type": "string"
+                                    },
+                                    "image": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/management/account/sessions": {
+            "post": {
+                "operationId": "account.login",
+                "security": [],
+                "x-account-session": false,
+                "responses": {
+                    "200": {
+                        "description": "Inspect business state and any required host receipt."
+                    },
+                    "401": {
+                        "description": "Session invalid"
+                    },
+                    "403": {
+                        "description": "Action unavailable or forbidden"
+                    },
+                    "409": {
+                        "description": "Stale plan, epoch or request conflict"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "username",
+                                    "password",
+                                    "permission_set"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                    "username": {
+                                        "type": "string",
+                                        "maxLength": 50
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "writeOnly": true
+                                    },
+                                    "permission_set": {
+                                        "type": "string",
+                                        "enum": [
+                                            "account",
+                                            "tasks",
+                                            "read"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/management/account/session": {
+            "get": {
+                "operationId": "account.session",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-account-session": true,
+                "responses": {
+                    "200": {
+                        "description": "Inspect business state and any required host receipt."
+                    },
+                    "401": {
+                        "description": "Session invalid"
+                    },
+                    "403": {
+                        "description": "Action unavailable or forbidden"
+                    },
+                    "409": {
+                        "description": "Stale plan, epoch or request conflict"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    }
+                }
+            }
+        },
+        "/management/account/logout": {
+            "post": {
+                "operationId": "account.logout",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-account-session": true,
+                "responses": {
+                    "200": {
+                        "description": "Inspect business state and any required host receipt."
+                    },
+                    "401": {
+                        "description": "Session invalid"
+                    },
+                    "403": {
+                        "description": "Action unavailable or forbidden"
+                    },
+                    "409": {
+                        "description": "Stale plan, epoch or request conflict"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    }
+                }
+            }
+        },
+        "/management/account/regions": {
+            "get": {
+                "operationId": "account.regions",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-account-session": true,
+                "responses": {
+                    "200": {
+                        "description": "Inspect business state and any required host receipt."
+                    },
+                    "401": {
+                        "description": "Session invalid"
+                    },
+                    "403": {
+                        "description": "Action unavailable or forbidden"
+                    },
+                    "409": {
+                        "description": "Stale plan, epoch or request conflict"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "project_id",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 80
+                        }
+                    }
+                ]
+            }
+        },
+        "/management/account/projects": {
+            "get": {
+                "operationId": "account.projects",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-account-session": true,
+                "responses": {
+                    "200": {
+                        "description": "Inspect business state and any required host receipt."
+                    },
+                    "401": {
+                        "description": "Session invalid"
+                    },
+                    "403": {
+                        "description": "Action unavailable or forbidden"
+                    },
+                    "409": {
+                        "description": "Stale plan, epoch or request conflict"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    }
+                }
+            }
+        },
+        "/management/account/tasks": {
+            "get": {
+                "operationId": "account.tasks",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-account-session": true,
+                "responses": {
+                    "200": {
+                        "description": "Inspect business state and any required host receipt."
+                    },
+                    "401": {
+                        "description": "Session invalid"
+                    },
+                    "403": {
+                        "description": "Action unavailable or forbidden"
+                    },
+                    "409": {
+                        "description": "Stale plan, epoch or request conflict"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "project_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                ]
+            }
+        },
+        "/management/account/tasks/{taskId}": {
+            "get": {
+                "operationId": "account.show",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-account-session": true,
+                "responses": {
+                    "200": {
+                        "description": "Inspect business state and any required host receipt."
+                    },
+                    "401": {
+                        "description": "Session invalid"
+                    },
+                    "403": {
+                        "description": "Action unavailable or forbidden"
+                    },
+                    "409": {
+                        "description": "Stale plan, epoch or request conflict"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "taskId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "project_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                ]
+            }
+        },
+        "/management/account/tasks/{taskId}/access-review": {
+            "post": {
+                "operationId": "account.review",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-account-session": true,
+                "responses": {
+                    "200": {
+                        "description": "Inspect business state and any required host receipt."
+                    },
+                    "401": {
+                        "description": "Session invalid"
+                    },
+                    "403": {
+                        "description": "Action unavailable or forbidden"
+                    },
+                    "409": {
+                        "description": "Stale plan, epoch or request conflict"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "taskId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "project_id",
+                                    "action"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                    "project_id": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                    },
+                                    "action": {
+                                        "type": "string",
+                                        "enum": [
+                                            "tasks.update",
+                                            "tasks.enqueue"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/management/account/tasks/{taskId}/preview": {
+            "post": {
+                "operationId": "account.preview",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-account-session": true,
+                "responses": {
+                    "200": {
+                        "description": "Inspect business state and any required host receipt."
+                    },
+                    "401": {
+                        "description": "Session invalid"
+                    },
+                    "403": {
+                        "description": "Action unavailable or forbidden"
+                    },
+                    "409": {
+                        "description": "Stale plan, epoch or request conflict"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "taskId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "project_id",
+                                    "changes"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                    "project_id": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                    },
+                                    "changes": {
+                                        "type": "object",
+                                        "minProperties": 1
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/management/account/tasks/{taskId}/update": {
+            "post": {
+                "operationId": "account.update",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-account-session": true,
+                "responses": {
+                    "200": {
+                        "description": "Inspect business state and any required host receipt."
+                    },
+                    "401": {
+                        "description": "Session invalid"
+                    },
+                    "403": {
+                        "description": "Action unavailable or forbidden"
+                    },
+                    "409": {
+                        "description": "Stale plan, epoch or request conflict"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "taskId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "X-Client-Request-Id",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "project_id",
+                                    "changes",
+                                    "plan"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                    "project_id": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                    },
+                                    "changes": {
+                                        "type": "object",
+                                        "minProperties": 1
+                                    },
+                                    "plan": {
+                                        "type": "string",
+                                        "maxLength": 150
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/management/account/tasks/{taskId}/enqueue": {
+            "post": {
+                "operationId": "account.enqueue",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-account-session": true,
+                "responses": {
+                    "200": {
+                        "description": "Inspect business state and any required host receipt."
+                    },
+                    "401": {
+                        "description": "Session invalid"
+                    },
+                    "403": {
+                        "description": "Action unavailable or forbidden"
+                    },
+                    "409": {
+                        "description": "Stale plan, epoch or request conflict"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "taskId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "X-Client-Request-Id",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "project_id",
+                                    "plan"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                    "project_id": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                    },
+                                    "plan": {
+                                        "type": "string",
+                                        "maxLength": 150
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/management/account/receipts/{requestId}": {
+            "get": {
+                "operationId": "account.receipt",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-account-session": true,
+                "responses": {
+                    "200": {
+                        "description": "Inspect business state and any required host receipt."
+                    },
+                    "401": {
+                        "description": "Session invalid"
+                    },
+                    "403": {
+                        "description": "Action unavailable or forbidden"
+                    },
+                    "409": {
+                        "description": "Stale plan, epoch or request conflict"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "requestId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
         }
     },
     "components": {
@@ -930,5 +2183,6 @@
             }
         }
     },
-    "x-schema-completeness": "partial: nested business schemas remain pending"
+    "x-schema-completeness": "partial: nested business schemas remain pending",
+    "x-account-contract": "account-g-1"
 }

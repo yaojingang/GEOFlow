@@ -1,0 +1,3304 @@
+{
+  "title": "GEOFlow B 批账号操作验收",
+  "date": "2026-12-21",
+  "verdict": "隔离环境下，列入计划的动作均有五类账号的调用证据。158 个新增动作在两种数据库中的允许和拒绝结果一致。生产、所有状态组合与外部服务仍需单独验收。",
+  "base_commit": "d5b1bccd1090d5677bdb5bb46e4de0b97f983695",
+  "core_version": "3.3.0",
+  "cli_version": "0.4.0-preview.2",
+  "skill_version": "1.2.0-preview.2",
+  "account_contract": "account-b-1",
+  "enabled_by_default": false,
+  "opt_in": "部署兼容的服务端和 CLI 后，沿用 GEOFLOW_ACCOUNT_PILOT_ADMIN_IDS 名单并重新登录。生产实例、用户已安装的 Skill 和 CLI 保持原状。",
+  "plan": "docs/plans/2026-12-21-geoflow-admin-parity-coverage.json",
+  "plan_sha256": "a4b61153dfe257028cb440d789cb0e26001bf92076e46e17319cbd4dbfd52956",
+  "scope": {
+    "routes": 141,
+    "proposed_actions": 163,
+    "new_content_actions": 158,
+    "reused_optimization_actions": 5,
+    "new_action_role_pairs_per_engine": 790,
+    "domains": {
+      "文章": 29,
+      "专题": 27,
+      "素材与分类": 56,
+      "人工发布": 15,
+      "网址导入与变更": 14
+    }
+  },
+  "method": [
+    "同一初始快照分别登录后台表单、账号 API、无源码目录中的 Skill。Skill 调用临时签名、验签安装的独立 CLI。每组按操作者重置隔离数据库。",
+    "写入核对选定的业务表、状态和版本。读取核对响应、关键内容和可见性。下载对照 CSV 字节、ZIP 内各文件摘要。以相同账号的实际请求检查跨项目文章、人工发布指派、公开专题和未发布工作稿。",
+    "denied 为拒绝处理，allowed 为至少一个场景可执行。两者同时出现表示资源归属或项目范围改变后结论不同。未开放的动作在 Skill 检查授权目录时终止，后台和账号 API 各自验证拒绝。",
+    "项目原有的五条按次优化路由由 A 批脚本在 SQLite 回归。优化状态查询沿用 optimization.status。重复调用、字节检查和转任务步骤均不重复计为新增动作。"
+  ],
+  "limitations": [
+    "测试按开发阶段分别构建。最后一次多文件改动使用新包复测上传、CSV 和安装流程，其他场景保留此前通过的包摘要。各组包含的输入和适用的对象状态不同。",
+    "模型正文使用模拟响应，网址导入使用预置解析结果，专题运行、质检与重试使用受控状态。未发起真实采集、付费模型调用、外部发布或生产变更。",
+    "对照后台 HTTP 表单处理，不含逐像素或浏览器点击验证。未穷举全部表单字段、非法状态组合、并发竞态、大文件极限、托管站与所有网址策略。独立 CLI 由 Skill 驱动，未额外复制第四套逐动作 CLI 数据库。",
+    "单项拒绝用例隔离限流计数。服务端只允许清单内的命名后台动作，复用控制器及其验证器和策略，依赖后台响应字段与路由契约。"
+  ],
+  "summary": {
+    "超级管理员": {
+      "fixture": "pilot_super_admin",
+      "allowed_only": 158,
+      "denied_only": 0,
+      "allowed_and_denied_on_different_objects": 0,
+      "optimization": "allowed"
+    },
+    "全项目管理员": {
+      "fixture": "pilot_owner",
+      "allowed_only": 131,
+      "denied_only": 26,
+      "allowed_and_denied_on_different_objects": 1,
+      "optimization": "allowed"
+    },
+    "指定项目管理员": {
+      "fixture": "pilot_member",
+      "allowed_only": 129,
+      "denied_only": 26,
+      "allowed_and_denied_on_different_objects": 3,
+      "optimization": "allowed"
+    },
+    "员工": {
+      "fixture": "pilot_staff",
+      "allowed_only": 124,
+      "denied_only": 31,
+      "allowed_and_denied_on_different_objects": 3,
+      "optimization": "allowed"
+    },
+    "客户": {
+      "fixture": "pilot_client",
+      "allowed_only": 3,
+      "denied_only": 155,
+      "allowed_and_denied_on_different_objects": 0,
+      "optimization": "denied"
+    }
+  },
+  "route_mapping": {
+    "admin.articles.ai-quality.optimization.apply": [
+      "optimization.apply"
+    ],
+    "admin.articles.ai-quality.optimization.cancel": [
+      "optimization.cancel"
+    ],
+    "admin.articles.ai-quality.optimization.candidate": [
+      "optimization.candidate"
+    ],
+    "admin.articles.ai-quality.optimization.rollback": [
+      "optimization.rollback"
+    ],
+    "admin.articles.ai-quality.optimization.store": [
+      "optimization.start"
+    ],
+    "admin.articles.ai-quality.override": [
+      "content.articles.quality.override"
+    ],
+    "admin.articles.ai-quality.recheck": [
+      "content.articles.quality.recheck"
+    ],
+    "admin.articles.ai-quality.status": [
+      "content.articles.quality.status"
+    ],
+    "admin.articles.ai-quality.workflow-retry": [
+      "content.articles.quality.retry"
+    ],
+    "admin.articles.batch.delete": [
+      "content.articles.batch.trash"
+    ],
+    "admin.articles.batch.export-markdown.download": [
+      "content.articles.exports.download"
+    ],
+    "admin.articles.batch.export-markdown.prepare": [
+      "content.articles.exports.create"
+    ],
+    "admin.articles.batch.force-delete": [
+      "content.articles.batch.force-delete"
+    ],
+    "admin.articles.batch.restore": [
+      "content.articles.batch.restore"
+    ],
+    "admin.articles.batch.update-review": [
+      "content.articles.batch.review"
+    ],
+    "admin.articles.batch.update-status": [
+      "content.articles.batch.status"
+    ],
+    "admin.articles.create": [
+      "content.articles.create-schema"
+    ],
+    "admin.articles.edit": [
+      "content.articles.show",
+      "content.articles.edit-schema"
+    ],
+    "admin.articles.editor.generate": [
+      "content.articles.editor.generate"
+    ],
+    "admin.articles.editor.images.upload": [
+      "content.articles.editor.images.upload"
+    ],
+    "admin.articles.editor.titles": [
+      "content.articles.editor.titles"
+    ],
+    "admin.articles.editor.wechat-html": [
+      "content.articles.editor.wechat-export"
+    ],
+    "admin.articles.force-delete": [
+      "content.articles.force-delete"
+    ],
+    "admin.articles.index": [
+      "content.articles.list"
+    ],
+    "admin.articles.restore": [
+      "content.articles.restore"
+    ],
+    "admin.articles.risk-scan": [
+      "content.articles.risk-scan"
+    ],
+    "admin.articles.store": [
+      "content.articles.create"
+    ],
+    "admin.articles.trash.empty": [
+      "content.articles.trash.empty"
+    ],
+    "admin.articles.update": [
+      "content.articles.update"
+    ],
+    "admin.topics.action": [
+      "content.topics.publish",
+      "content.topics.approve",
+      "content.topics.withdraw",
+      "content.topics.trash",
+      "content.topics.restore"
+    ],
+    "admin.topics.articles": [
+      "content.topics.source-articles.list"
+    ],
+    "admin.topics.batches.action": [
+      "content.topic-batches.cancel",
+      "content.topic-batches.retry",
+      "content.topic-batches.continue"
+    ],
+    "admin.topics.batches.create": [
+      "content.topic-batches.create-schema"
+    ],
+    "admin.topics.batches.preview": [
+      "content.topic-batches.preview"
+    ],
+    "admin.topics.batches.show": [
+      "content.topic-batches.show"
+    ],
+    "admin.topics.batches.status": [
+      "content.topic-batches.status"
+    ],
+    "admin.topics.batches.store": [
+      "content.topic-batches.create"
+    ],
+    "admin.topics.bulk": [
+      "content.topics.batch.publish",
+      "content.topics.batch.withdraw",
+      "content.topics.batch.trash",
+      "content.topics.batch.generate",
+      "content.topics.batch.retry-generation"
+    ],
+    "admin.topics.create": [
+      "content.topics.create-schema"
+    ],
+    "admin.topics.edit": [
+      "content.topics.show",
+      "content.topics.edit-schema"
+    ],
+    "admin.topics.history": [
+      "content.topics.revisions.list"
+    ],
+    "admin.topics.index": [
+      "content.topics.list"
+    ],
+    "admin.topics.paths.confirm": [
+      "content.topics.paths.confirm"
+    ],
+    "admin.topics.paths.edit": [
+      "content.topics.paths.show"
+    ],
+    "admin.topics.paths.preview": [
+      "content.topics.paths.preview"
+    ],
+    "admin.topics.preview": [
+      "content.topics.preview"
+    ],
+    "admin.topics.revisions.preview": [
+      "content.topics.revisions.show"
+    ],
+    "admin.topics.revisions.restore": [
+      "content.topics.revisions.restore"
+    ],
+    "admin.topics.runs.action": [
+      "content.topic-runs.cancel",
+      "content.topic-runs.retry",
+      "content.topic-runs.adopt",
+      "content.topic-runs.ignore"
+    ],
+    "admin.topics.runs.show": [
+      "content.topic-runs.show"
+    ],
+    "admin.topics.runs.status": [
+      "content.topic-runs.status"
+    ],
+    "admin.topics.settings": [
+      "content.topic-settings.show"
+    ],
+    "admin.topics.settings.rollback": [
+      "content.topic-settings.rollback"
+    ],
+    "admin.topics.settings.save": [
+      "content.topic-settings.update"
+    ],
+    "admin.topics.store": [
+      "content.topics.create"
+    ],
+    "admin.topics.update": [
+      "content.topics.update"
+    ],
+    "admin.authors.create": [
+      "content.authors.create-schema"
+    ],
+    "admin.authors.delete": [
+      "content.authors.delete"
+    ],
+    "admin.authors.detail": [
+      "content.authors.show"
+    ],
+    "admin.authors.edit": [
+      "content.authors.edit-context",
+      "content.authors.edit-schema"
+    ],
+    "admin.authors.index": [
+      "content.authors.list"
+    ],
+    "admin.authors.store": [
+      "content.authors.create"
+    ],
+    "admin.authors.update": [
+      "content.authors.update"
+    ],
+    "admin.categories.create": [
+      "content.categories.create-schema"
+    ],
+    "admin.categories.delete": [
+      "content.categories.delete"
+    ],
+    "admin.categories.edit": [
+      "content.categories.show",
+      "content.categories.edit-schema"
+    ],
+    "admin.categories.index": [
+      "content.categories.list"
+    ],
+    "admin.categories.store": [
+      "content.categories.create"
+    ],
+    "admin.categories.update": [
+      "content.categories.update"
+    ],
+    "admin.image-libraries.create": [
+      "content.image-libraries.create-schema"
+    ],
+    "admin.image-libraries.delete": [
+      "content.image-libraries.delete"
+    ],
+    "admin.image-libraries.detail": [
+      "content.image-libraries.show"
+    ],
+    "admin.image-libraries.detail.update": [
+      "content.image-libraries.detail-update"
+    ],
+    "admin.image-libraries.edit": [
+      "content.image-libraries.edit-context",
+      "content.image-libraries.edit-schema"
+    ],
+    "admin.image-libraries.images.create": [
+      "content.image-libraries.items.create-schema"
+    ],
+    "admin.image-libraries.images.delete": [
+      "content.image-libraries.items.delete"
+    ],
+    "admin.image-libraries.images.tags": [
+      "content.image-libraries.items.tags.update"
+    ],
+    "admin.image-libraries.images.upload": [
+      "content.image-libraries.items.upload"
+    ],
+    "admin.image-libraries.index": [
+      "content.image-libraries.list"
+    ],
+    "admin.image-libraries.store": [
+      "content.image-libraries.create"
+    ],
+    "admin.image-libraries.update": [
+      "content.image-libraries.update"
+    ],
+    "admin.keyword-libraries.create": [
+      "content.keyword-libraries.create-schema"
+    ],
+    "admin.keyword-libraries.delete": [
+      "content.keyword-libraries.delete"
+    ],
+    "admin.keyword-libraries.detail": [
+      "content.keyword-libraries.show"
+    ],
+    "admin.keyword-libraries.detail.update": [
+      "content.keyword-libraries.detail-update"
+    ],
+    "admin.keyword-libraries.edit": [
+      "content.keyword-libraries.edit-context",
+      "content.keyword-libraries.edit-schema"
+    ],
+    "admin.keyword-libraries.import": [
+      "content.keyword-libraries.imports.create"
+    ],
+    "admin.keyword-libraries.import.create": [
+      "content.keyword-libraries.imports.create-schema"
+    ],
+    "admin.keyword-libraries.index": [
+      "content.keyword-libraries.list"
+    ],
+    "admin.keyword-libraries.keywords.create": [
+      "content.keyword-libraries.items.create-schema"
+    ],
+    "admin.keyword-libraries.keywords.delete": [
+      "content.keyword-libraries.items.delete"
+    ],
+    "admin.keyword-libraries.keywords.store": [
+      "content.keyword-libraries.items.create"
+    ],
+    "admin.keyword-libraries.store": [
+      "content.keyword-libraries.create"
+    ],
+    "admin.keyword-libraries.update": [
+      "content.keyword-libraries.update"
+    ],
+    "admin.materials.index": [
+      "content.materials.summary"
+    ],
+    "admin.title-libraries.ai-generate": [
+      "content.title-libraries.generations.schema"
+    ],
+    "admin.title-libraries.ai-generate.cancel": [
+      "content.title-libraries.generations.cancel"
+    ],
+    "admin.title-libraries.ai-generate.retry": [
+      "content.title-libraries.generations.retry"
+    ],
+    "admin.title-libraries.ai-generate.status": [
+      "content.title-libraries.generations.show"
+    ],
+    "admin.title-libraries.ai-generate.submit": [
+      "content.title-libraries.generations.create"
+    ],
+    "admin.title-libraries.create": [
+      "content.title-libraries.create-schema"
+    ],
+    "admin.title-libraries.delete": [
+      "content.title-libraries.delete"
+    ],
+    "admin.title-libraries.detail": [
+      "content.title-libraries.show"
+    ],
+    "admin.title-libraries.edit": [
+      "content.title-libraries.edit-context",
+      "content.title-libraries.edit-schema"
+    ],
+    "admin.title-libraries.import": [
+      "content.title-libraries.imports.create"
+    ],
+    "admin.title-libraries.import.create": [
+      "content.title-libraries.imports.create-schema"
+    ],
+    "admin.title-libraries.index": [
+      "content.title-libraries.list"
+    ],
+    "admin.title-libraries.store": [
+      "content.title-libraries.create"
+    ],
+    "admin.title-libraries.titles.create": [
+      "content.title-libraries.items.create-schema"
+    ],
+    "admin.title-libraries.titles.delete": [
+      "content.title-libraries.items.delete"
+    ],
+    "admin.title-libraries.titles.store": [
+      "content.title-libraries.items.create"
+    ],
+    "admin.title-libraries.update": [
+      "content.title-libraries.update"
+    ],
+    "admin.manual-publications.browser-connect.decision": [
+      "content.browser-authorizations.approve",
+      "content.browser-authorizations.deny"
+    ],
+    "admin.manual-publications.browser-connect.show": [
+      "content.browser-authorizations.show"
+    ],
+    "admin.manual-publications.create": [
+      "content.manual-publications.create-schema"
+    ],
+    "admin.manual-publications.edit": [
+      "content.manual-publications.edit-context",
+      "content.manual-publications.edit-schema"
+    ],
+    "admin.manual-publications.export": [
+      "content.manual-publications.export"
+    ],
+    "admin.manual-publications.index": [
+      "content.manual-publications.list"
+    ],
+    "admin.manual-publications.settings.accounts.store": [
+      "content.manual-publication-settings.accounts.create"
+    ],
+    "admin.manual-publications.settings.accounts.update": [
+      "content.manual-publication-settings.accounts.update"
+    ],
+    "admin.manual-publications.settings.index": [
+      "content.manual-publication-settings.show"
+    ],
+    "admin.manual-publications.settings.personas.store": [
+      "content.manual-publication-settings.personas.create"
+    ],
+    "admin.manual-publications.settings.personas.update": [
+      "content.manual-publication-settings.personas.update"
+    ],
+    "admin.manual-publications.show": [
+      "content.manual-publications.show"
+    ],
+    "admin.manual-publications.store": [
+      "content.manual-publications.create"
+    ],
+    "admin.manual-publications.transition": [
+      "content.manual-publications.transition"
+    ],
+    "admin.manual-publications.update": [
+      "content.manual-publications.update"
+    ],
+    "admin.url-changes.articles": [
+      "content.url-changes.articles.list"
+    ],
+    "admin.url-changes.cancel": [
+      "content.url-changes.cancel"
+    ],
+    "admin.url-changes.confirm": [
+      "content.url-changes.confirm"
+    ],
+    "admin.url-changes.download": [
+      "content.url-changes.download"
+    ],
+    "admin.url-changes.show": [
+      "content.url-changes.show"
+    ],
+    "admin.url-changes.status": [
+      "content.url-changes.status"
+    ],
+    "admin.url-changes.store": [
+      "content.url-changes.create"
+    ],
+    "admin.url-import": [
+      "content.url-imports.list"
+    ],
+    "admin.url-import.commit": [
+      "content.url-imports.commit"
+    ],
+    "admin.url-import.history": [
+      "content.url-imports.history"
+    ],
+    "admin.url-import.run": [
+      "content.url-imports.run"
+    ],
+    "admin.url-import.show": [
+      "content.url-imports.show"
+    ],
+    "admin.url-import.status": [
+      "content.url-imports.status"
+    ],
+    "admin.url-import.store": [
+      "content.url-imports.create"
+    ]
+  },
+  "optimization_mapping": {
+    "articles.optimizations.create": "optimization.start",
+    "articles.optimizations.apply": "optimization.apply",
+    "articles.optimizations.cancel": "optimization.cancel",
+    "articles.optimizations.run-candidate": "optimization.candidate",
+    "articles.optimizations.run-rollback": "optimization.rollback"
+  },
+  "content_outcomes_by_role": {
+    "pilot_client": {
+      "articles.batch.force-delete": [
+        "denied"
+      ],
+      "articles.batch.restore": [
+        "denied"
+      ],
+      "articles.batch.review": [
+        "denied"
+      ],
+      "articles.batch.status": [
+        "denied"
+      ],
+      "articles.batch.trash": [
+        "denied"
+      ],
+      "articles.create": [
+        "denied"
+      ],
+      "articles.create-schema": [
+        "denied"
+      ],
+      "articles.edit-schema": [
+        "denied"
+      ],
+      "articles.editor.generate": [
+        "denied"
+      ],
+      "articles.editor.images.upload": [
+        "denied"
+      ],
+      "articles.editor.titles": [
+        "denied"
+      ],
+      "articles.editor.wechat-export": [
+        "denied"
+      ],
+      "articles.exports.create": [
+        "denied"
+      ],
+      "articles.exports.download": [
+        "denied"
+      ],
+      "articles.force-delete": [
+        "denied"
+      ],
+      "articles.list": [
+        "allowed"
+      ],
+      "articles.quality.override": [
+        "denied"
+      ],
+      "articles.quality.recheck": [
+        "denied"
+      ],
+      "articles.quality.retry": [
+        "denied"
+      ],
+      "articles.quality.status": [
+        "denied"
+      ],
+      "articles.restore": [
+        "denied"
+      ],
+      "articles.risk-scan": [
+        "denied"
+      ],
+      "articles.show": [
+        "denied"
+      ],
+      "articles.trash.empty": [
+        "denied"
+      ],
+      "articles.update": [
+        "denied"
+      ],
+      "authors.create": [
+        "denied"
+      ],
+      "authors.create-schema": [
+        "denied"
+      ],
+      "authors.delete": [
+        "denied"
+      ],
+      "authors.edit-context": [
+        "denied"
+      ],
+      "authors.edit-schema": [
+        "denied"
+      ],
+      "authors.list": [
+        "denied"
+      ],
+      "authors.show": [
+        "denied"
+      ],
+      "authors.update": [
+        "denied"
+      ],
+      "browser-authorizations.approve": [
+        "denied"
+      ],
+      "browser-authorizations.deny": [
+        "denied"
+      ],
+      "browser-authorizations.show": [
+        "denied"
+      ],
+      "categories.create": [
+        "denied"
+      ],
+      "categories.create-schema": [
+        "denied"
+      ],
+      "categories.delete": [
+        "denied"
+      ],
+      "categories.edit-schema": [
+        "denied"
+      ],
+      "categories.list": [
+        "denied"
+      ],
+      "categories.show": [
+        "denied"
+      ],
+      "categories.update": [
+        "denied"
+      ],
+      "image-libraries.create": [
+        "denied"
+      ],
+      "image-libraries.create-schema": [
+        "denied"
+      ],
+      "image-libraries.delete": [
+        "denied"
+      ],
+      "image-libraries.detail-update": [
+        "denied"
+      ],
+      "image-libraries.edit-context": [
+        "denied"
+      ],
+      "image-libraries.edit-schema": [
+        "denied"
+      ],
+      "image-libraries.items.create-schema": [
+        "denied"
+      ],
+      "image-libraries.items.delete": [
+        "denied"
+      ],
+      "image-libraries.items.tags.update": [
+        "denied"
+      ],
+      "image-libraries.items.upload": [
+        "denied"
+      ],
+      "image-libraries.list": [
+        "denied"
+      ],
+      "image-libraries.show": [
+        "denied"
+      ],
+      "image-libraries.update": [
+        "denied"
+      ],
+      "keyword-libraries.create": [
+        "denied"
+      ],
+      "keyword-libraries.create-schema": [
+        "denied"
+      ],
+      "keyword-libraries.delete": [
+        "denied"
+      ],
+      "keyword-libraries.detail-update": [
+        "denied"
+      ],
+      "keyword-libraries.edit-context": [
+        "denied"
+      ],
+      "keyword-libraries.edit-schema": [
+        "denied"
+      ],
+      "keyword-libraries.imports.create": [
+        "denied"
+      ],
+      "keyword-libraries.imports.create-schema": [
+        "denied"
+      ],
+      "keyword-libraries.items.create": [
+        "denied"
+      ],
+      "keyword-libraries.items.create-schema": [
+        "denied"
+      ],
+      "keyword-libraries.items.delete": [
+        "denied"
+      ],
+      "keyword-libraries.list": [
+        "denied"
+      ],
+      "keyword-libraries.show": [
+        "denied"
+      ],
+      "keyword-libraries.update": [
+        "denied"
+      ],
+      "manual-publication-settings.accounts.create": [
+        "denied"
+      ],
+      "manual-publication-settings.accounts.update": [
+        "denied"
+      ],
+      "manual-publication-settings.personas.create": [
+        "denied"
+      ],
+      "manual-publication-settings.personas.update": [
+        "denied"
+      ],
+      "manual-publication-settings.show": [
+        "denied"
+      ],
+      "manual-publications.create": [
+        "denied"
+      ],
+      "manual-publications.create-schema": [
+        "denied"
+      ],
+      "manual-publications.edit-context": [
+        "denied"
+      ],
+      "manual-publications.edit-schema": [
+        "denied"
+      ],
+      "manual-publications.export": [
+        "denied"
+      ],
+      "manual-publications.list": [
+        "denied"
+      ],
+      "manual-publications.show": [
+        "denied"
+      ],
+      "manual-publications.transition": [
+        "denied"
+      ],
+      "manual-publications.update": [
+        "denied"
+      ],
+      "materials.summary": [
+        "denied"
+      ],
+      "title-libraries.create": [
+        "denied"
+      ],
+      "title-libraries.create-schema": [
+        "denied"
+      ],
+      "title-libraries.delete": [
+        "denied"
+      ],
+      "title-libraries.edit-context": [
+        "denied"
+      ],
+      "title-libraries.edit-schema": [
+        "denied"
+      ],
+      "title-libraries.generations.cancel": [
+        "denied"
+      ],
+      "title-libraries.generations.create": [
+        "denied"
+      ],
+      "title-libraries.generations.retry": [
+        "denied"
+      ],
+      "title-libraries.generations.schema": [
+        "denied"
+      ],
+      "title-libraries.generations.show": [
+        "denied"
+      ],
+      "title-libraries.imports.create": [
+        "denied"
+      ],
+      "title-libraries.imports.create-schema": [
+        "denied"
+      ],
+      "title-libraries.items.create": [
+        "denied"
+      ],
+      "title-libraries.items.create-schema": [
+        "denied"
+      ],
+      "title-libraries.items.delete": [
+        "denied"
+      ],
+      "title-libraries.list": [
+        "denied"
+      ],
+      "title-libraries.show": [
+        "denied"
+      ],
+      "title-libraries.update": [
+        "denied"
+      ],
+      "topic-batches.cancel": [
+        "denied"
+      ],
+      "topic-batches.continue": [
+        "denied"
+      ],
+      "topic-batches.create": [
+        "denied"
+      ],
+      "topic-batches.create-schema": [
+        "denied"
+      ],
+      "topic-batches.preview": [
+        "denied"
+      ],
+      "topic-batches.retry": [
+        "denied"
+      ],
+      "topic-batches.show": [
+        "denied"
+      ],
+      "topic-batches.status": [
+        "denied"
+      ],
+      "topic-runs.adopt": [
+        "denied"
+      ],
+      "topic-runs.cancel": [
+        "denied"
+      ],
+      "topic-runs.ignore": [
+        "denied"
+      ],
+      "topic-runs.retry": [
+        "denied"
+      ],
+      "topic-runs.show": [
+        "denied"
+      ],
+      "topic-runs.status": [
+        "denied"
+      ],
+      "topic-settings.rollback": [
+        "denied"
+      ],
+      "topic-settings.show": [
+        "denied"
+      ],
+      "topic-settings.update": [
+        "denied"
+      ],
+      "topics.approve": [
+        "denied"
+      ],
+      "topics.batch.generate": [
+        "denied"
+      ],
+      "topics.batch.publish": [
+        "denied"
+      ],
+      "topics.batch.retry-generation": [
+        "denied"
+      ],
+      "topics.batch.trash": [
+        "denied"
+      ],
+      "topics.batch.withdraw": [
+        "denied"
+      ],
+      "topics.create": [
+        "denied"
+      ],
+      "topics.create-schema": [
+        "denied"
+      ],
+      "topics.edit-schema": [
+        "denied"
+      ],
+      "topics.list": [
+        "allowed"
+      ],
+      "topics.paths.confirm": [
+        "denied"
+      ],
+      "topics.paths.preview": [
+        "denied"
+      ],
+      "topics.paths.show": [
+        "denied"
+      ],
+      "topics.preview": [
+        "allowed"
+      ],
+      "topics.publish": [
+        "denied"
+      ],
+      "topics.restore": [
+        "denied"
+      ],
+      "topics.revisions.list": [
+        "denied"
+      ],
+      "topics.revisions.restore": [
+        "denied"
+      ],
+      "topics.revisions.show": [
+        "denied"
+      ],
+      "topics.show": [
+        "denied"
+      ],
+      "topics.source-articles.list": [
+        "denied"
+      ],
+      "topics.trash": [
+        "denied"
+      ],
+      "topics.update": [
+        "denied"
+      ],
+      "topics.withdraw": [
+        "denied"
+      ],
+      "url-changes.articles.list": [
+        "denied"
+      ],
+      "url-changes.cancel": [
+        "denied"
+      ],
+      "url-changes.confirm": [
+        "denied"
+      ],
+      "url-changes.create": [
+        "denied"
+      ],
+      "url-changes.download": [
+        "denied"
+      ],
+      "url-changes.show": [
+        "denied"
+      ],
+      "url-changes.status": [
+        "denied"
+      ],
+      "url-imports.commit": [
+        "denied"
+      ],
+      "url-imports.create": [
+        "denied"
+      ],
+      "url-imports.history": [
+        "denied"
+      ],
+      "url-imports.list": [
+        "denied"
+      ],
+      "url-imports.run": [
+        "denied"
+      ],
+      "url-imports.show": [
+        "denied"
+      ],
+      "url-imports.status": [
+        "denied"
+      ]
+    },
+    "pilot_member": {
+      "articles.batch.force-delete": [
+        "allowed"
+      ],
+      "articles.batch.restore": [
+        "allowed"
+      ],
+      "articles.batch.review": [
+        "allowed"
+      ],
+      "articles.batch.status": [
+        "allowed"
+      ],
+      "articles.batch.trash": [
+        "allowed",
+        "denied"
+      ],
+      "articles.create": [
+        "allowed"
+      ],
+      "articles.create-schema": [
+        "allowed"
+      ],
+      "articles.edit-schema": [
+        "allowed"
+      ],
+      "articles.editor.generate": [
+        "allowed"
+      ],
+      "articles.editor.images.upload": [
+        "allowed"
+      ],
+      "articles.editor.titles": [
+        "allowed"
+      ],
+      "articles.editor.wechat-export": [
+        "allowed"
+      ],
+      "articles.exports.create": [
+        "allowed"
+      ],
+      "articles.exports.download": [
+        "allowed"
+      ],
+      "articles.force-delete": [
+        "allowed"
+      ],
+      "articles.list": [
+        "allowed"
+      ],
+      "articles.quality.override": [
+        "allowed"
+      ],
+      "articles.quality.recheck": [
+        "allowed"
+      ],
+      "articles.quality.retry": [
+        "allowed"
+      ],
+      "articles.quality.status": [
+        "allowed"
+      ],
+      "articles.restore": [
+        "allowed"
+      ],
+      "articles.risk-scan": [
+        "allowed"
+      ],
+      "articles.show": [
+        "allowed",
+        "denied"
+      ],
+      "articles.trash.empty": [
+        "allowed"
+      ],
+      "articles.update": [
+        "allowed"
+      ],
+      "authors.create": [
+        "allowed"
+      ],
+      "authors.create-schema": [
+        "allowed"
+      ],
+      "authors.delete": [
+        "allowed"
+      ],
+      "authors.edit-context": [
+        "allowed"
+      ],
+      "authors.edit-schema": [
+        "allowed"
+      ],
+      "authors.list": [
+        "allowed"
+      ],
+      "authors.show": [
+        "allowed"
+      ],
+      "authors.update": [
+        "allowed"
+      ],
+      "browser-authorizations.approve": [
+        "allowed"
+      ],
+      "browser-authorizations.deny": [
+        "allowed"
+      ],
+      "browser-authorizations.show": [
+        "allowed"
+      ],
+      "categories.create": [
+        "allowed"
+      ],
+      "categories.create-schema": [
+        "allowed"
+      ],
+      "categories.delete": [
+        "allowed"
+      ],
+      "categories.edit-schema": [
+        "allowed"
+      ],
+      "categories.list": [
+        "allowed"
+      ],
+      "categories.show": [
+        "allowed"
+      ],
+      "categories.update": [
+        "allowed"
+      ],
+      "image-libraries.create": [
+        "allowed"
+      ],
+      "image-libraries.create-schema": [
+        "allowed"
+      ],
+      "image-libraries.delete": [
+        "allowed"
+      ],
+      "image-libraries.detail-update": [
+        "allowed"
+      ],
+      "image-libraries.edit-context": [
+        "allowed"
+      ],
+      "image-libraries.edit-schema": [
+        "allowed"
+      ],
+      "image-libraries.items.create-schema": [
+        "allowed"
+      ],
+      "image-libraries.items.delete": [
+        "allowed"
+      ],
+      "image-libraries.items.tags.update": [
+        "allowed"
+      ],
+      "image-libraries.items.upload": [
+        "allowed"
+      ],
+      "image-libraries.list": [
+        "allowed"
+      ],
+      "image-libraries.show": [
+        "allowed"
+      ],
+      "image-libraries.update": [
+        "allowed"
+      ],
+      "keyword-libraries.create": [
+        "allowed"
+      ],
+      "keyword-libraries.create-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.delete": [
+        "allowed"
+      ],
+      "keyword-libraries.detail-update": [
+        "allowed"
+      ],
+      "keyword-libraries.edit-context": [
+        "allowed"
+      ],
+      "keyword-libraries.edit-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.imports.create": [
+        "allowed"
+      ],
+      "keyword-libraries.imports.create-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.items.create": [
+        "allowed"
+      ],
+      "keyword-libraries.items.create-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.items.delete": [
+        "allowed"
+      ],
+      "keyword-libraries.list": [
+        "allowed"
+      ],
+      "keyword-libraries.show": [
+        "allowed"
+      ],
+      "keyword-libraries.update": [
+        "allowed"
+      ],
+      "manual-publication-settings.accounts.create": [
+        "denied"
+      ],
+      "manual-publication-settings.accounts.update": [
+        "denied"
+      ],
+      "manual-publication-settings.personas.create": [
+        "denied"
+      ],
+      "manual-publication-settings.personas.update": [
+        "denied"
+      ],
+      "manual-publication-settings.show": [
+        "denied"
+      ],
+      "manual-publications.create": [
+        "denied"
+      ],
+      "manual-publications.create-schema": [
+        "denied"
+      ],
+      "manual-publications.edit-context": [
+        "denied"
+      ],
+      "manual-publications.edit-schema": [
+        "denied"
+      ],
+      "manual-publications.export": [
+        "allowed"
+      ],
+      "manual-publications.list": [
+        "allowed"
+      ],
+      "manual-publications.show": [
+        "allowed",
+        "denied"
+      ],
+      "manual-publications.transition": [
+        "allowed"
+      ],
+      "manual-publications.update": [
+        "denied"
+      ],
+      "materials.summary": [
+        "allowed"
+      ],
+      "title-libraries.create": [
+        "allowed"
+      ],
+      "title-libraries.create-schema": [
+        "allowed"
+      ],
+      "title-libraries.delete": [
+        "allowed"
+      ],
+      "title-libraries.edit-context": [
+        "allowed"
+      ],
+      "title-libraries.edit-schema": [
+        "allowed"
+      ],
+      "title-libraries.generations.cancel": [
+        "allowed"
+      ],
+      "title-libraries.generations.create": [
+        "allowed"
+      ],
+      "title-libraries.generations.retry": [
+        "allowed"
+      ],
+      "title-libraries.generations.schema": [
+        "allowed"
+      ],
+      "title-libraries.generations.show": [
+        "allowed"
+      ],
+      "title-libraries.imports.create": [
+        "allowed"
+      ],
+      "title-libraries.imports.create-schema": [
+        "allowed"
+      ],
+      "title-libraries.items.create": [
+        "allowed"
+      ],
+      "title-libraries.items.create-schema": [
+        "allowed"
+      ],
+      "title-libraries.items.delete": [
+        "allowed"
+      ],
+      "title-libraries.list": [
+        "allowed"
+      ],
+      "title-libraries.show": [
+        "allowed"
+      ],
+      "title-libraries.update": [
+        "allowed"
+      ],
+      "topic-batches.cancel": [
+        "allowed"
+      ],
+      "topic-batches.continue": [
+        "allowed"
+      ],
+      "topic-batches.create": [
+        "allowed"
+      ],
+      "topic-batches.create-schema": [
+        "allowed"
+      ],
+      "topic-batches.preview": [
+        "allowed"
+      ],
+      "topic-batches.retry": [
+        "allowed"
+      ],
+      "topic-batches.show": [
+        "allowed"
+      ],
+      "topic-batches.status": [
+        "allowed"
+      ],
+      "topic-runs.adopt": [
+        "allowed"
+      ],
+      "topic-runs.cancel": [
+        "allowed"
+      ],
+      "topic-runs.ignore": [
+        "allowed"
+      ],
+      "topic-runs.retry": [
+        "allowed"
+      ],
+      "topic-runs.show": [
+        "allowed"
+      ],
+      "topic-runs.status": [
+        "allowed"
+      ],
+      "topic-settings.rollback": [
+        "denied"
+      ],
+      "topic-settings.show": [
+        "allowed"
+      ],
+      "topic-settings.update": [
+        "denied"
+      ],
+      "topics.approve": [
+        "allowed"
+      ],
+      "topics.batch.generate": [
+        "allowed"
+      ],
+      "topics.batch.publish": [
+        "allowed"
+      ],
+      "topics.batch.retry-generation": [
+        "allowed"
+      ],
+      "topics.batch.trash": [
+        "allowed"
+      ],
+      "topics.batch.withdraw": [
+        "allowed"
+      ],
+      "topics.create": [
+        "allowed"
+      ],
+      "topics.create-schema": [
+        "allowed"
+      ],
+      "topics.edit-schema": [
+        "allowed"
+      ],
+      "topics.list": [
+        "allowed"
+      ],
+      "topics.paths.confirm": [
+        "allowed"
+      ],
+      "topics.paths.preview": [
+        "allowed"
+      ],
+      "topics.paths.show": [
+        "allowed"
+      ],
+      "topics.preview": [
+        "allowed"
+      ],
+      "topics.publish": [
+        "allowed"
+      ],
+      "topics.restore": [
+        "allowed"
+      ],
+      "topics.revisions.list": [
+        "allowed"
+      ],
+      "topics.revisions.restore": [
+        "allowed"
+      ],
+      "topics.revisions.show": [
+        "allowed"
+      ],
+      "topics.show": [
+        "allowed"
+      ],
+      "topics.source-articles.list": [
+        "allowed"
+      ],
+      "topics.trash": [
+        "allowed"
+      ],
+      "topics.update": [
+        "allowed"
+      ],
+      "topics.withdraw": [
+        "allowed"
+      ],
+      "url-changes.articles.list": [
+        "denied"
+      ],
+      "url-changes.cancel": [
+        "denied"
+      ],
+      "url-changes.confirm": [
+        "denied"
+      ],
+      "url-changes.create": [
+        "denied"
+      ],
+      "url-changes.download": [
+        "denied"
+      ],
+      "url-changes.show": [
+        "denied"
+      ],
+      "url-changes.status": [
+        "denied"
+      ],
+      "url-imports.commit": [
+        "denied"
+      ],
+      "url-imports.create": [
+        "denied"
+      ],
+      "url-imports.history": [
+        "denied"
+      ],
+      "url-imports.list": [
+        "denied"
+      ],
+      "url-imports.run": [
+        "denied"
+      ],
+      "url-imports.show": [
+        "denied"
+      ],
+      "url-imports.status": [
+        "denied"
+      ]
+    },
+    "pilot_owner": {
+      "articles.batch.force-delete": [
+        "allowed"
+      ],
+      "articles.batch.restore": [
+        "allowed"
+      ],
+      "articles.batch.review": [
+        "allowed"
+      ],
+      "articles.batch.status": [
+        "allowed"
+      ],
+      "articles.batch.trash": [
+        "allowed"
+      ],
+      "articles.create": [
+        "allowed"
+      ],
+      "articles.create-schema": [
+        "allowed"
+      ],
+      "articles.edit-schema": [
+        "allowed"
+      ],
+      "articles.editor.generate": [
+        "allowed"
+      ],
+      "articles.editor.images.upload": [
+        "allowed"
+      ],
+      "articles.editor.titles": [
+        "allowed"
+      ],
+      "articles.editor.wechat-export": [
+        "allowed"
+      ],
+      "articles.exports.create": [
+        "allowed"
+      ],
+      "articles.exports.download": [
+        "allowed"
+      ],
+      "articles.force-delete": [
+        "allowed"
+      ],
+      "articles.list": [
+        "allowed"
+      ],
+      "articles.quality.override": [
+        "allowed"
+      ],
+      "articles.quality.recheck": [
+        "allowed"
+      ],
+      "articles.quality.retry": [
+        "allowed"
+      ],
+      "articles.quality.status": [
+        "allowed"
+      ],
+      "articles.restore": [
+        "allowed"
+      ],
+      "articles.risk-scan": [
+        "allowed"
+      ],
+      "articles.show": [
+        "allowed"
+      ],
+      "articles.trash.empty": [
+        "allowed"
+      ],
+      "articles.update": [
+        "allowed"
+      ],
+      "authors.create": [
+        "allowed"
+      ],
+      "authors.create-schema": [
+        "allowed"
+      ],
+      "authors.delete": [
+        "allowed"
+      ],
+      "authors.edit-context": [
+        "allowed"
+      ],
+      "authors.edit-schema": [
+        "allowed"
+      ],
+      "authors.list": [
+        "allowed"
+      ],
+      "authors.show": [
+        "allowed"
+      ],
+      "authors.update": [
+        "allowed"
+      ],
+      "browser-authorizations.approve": [
+        "allowed"
+      ],
+      "browser-authorizations.deny": [
+        "allowed"
+      ],
+      "browser-authorizations.show": [
+        "allowed"
+      ],
+      "categories.create": [
+        "allowed"
+      ],
+      "categories.create-schema": [
+        "allowed"
+      ],
+      "categories.delete": [
+        "allowed"
+      ],
+      "categories.edit-schema": [
+        "allowed"
+      ],
+      "categories.list": [
+        "allowed"
+      ],
+      "categories.show": [
+        "allowed"
+      ],
+      "categories.update": [
+        "allowed"
+      ],
+      "image-libraries.create": [
+        "allowed"
+      ],
+      "image-libraries.create-schema": [
+        "allowed"
+      ],
+      "image-libraries.delete": [
+        "allowed"
+      ],
+      "image-libraries.detail-update": [
+        "allowed"
+      ],
+      "image-libraries.edit-context": [
+        "allowed"
+      ],
+      "image-libraries.edit-schema": [
+        "allowed"
+      ],
+      "image-libraries.items.create-schema": [
+        "allowed"
+      ],
+      "image-libraries.items.delete": [
+        "allowed"
+      ],
+      "image-libraries.items.tags.update": [
+        "allowed"
+      ],
+      "image-libraries.items.upload": [
+        "allowed"
+      ],
+      "image-libraries.list": [
+        "allowed"
+      ],
+      "image-libraries.show": [
+        "allowed"
+      ],
+      "image-libraries.update": [
+        "allowed"
+      ],
+      "keyword-libraries.create": [
+        "allowed"
+      ],
+      "keyword-libraries.create-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.delete": [
+        "allowed"
+      ],
+      "keyword-libraries.detail-update": [
+        "allowed"
+      ],
+      "keyword-libraries.edit-context": [
+        "allowed"
+      ],
+      "keyword-libraries.edit-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.imports.create": [
+        "allowed"
+      ],
+      "keyword-libraries.imports.create-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.items.create": [
+        "allowed"
+      ],
+      "keyword-libraries.items.create-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.items.delete": [
+        "allowed"
+      ],
+      "keyword-libraries.list": [
+        "allowed"
+      ],
+      "keyword-libraries.show": [
+        "allowed"
+      ],
+      "keyword-libraries.update": [
+        "allowed"
+      ],
+      "manual-publication-settings.accounts.create": [
+        "denied"
+      ],
+      "manual-publication-settings.accounts.update": [
+        "denied"
+      ],
+      "manual-publication-settings.personas.create": [
+        "denied"
+      ],
+      "manual-publication-settings.personas.update": [
+        "denied"
+      ],
+      "manual-publication-settings.show": [
+        "denied"
+      ],
+      "manual-publications.create": [
+        "denied"
+      ],
+      "manual-publications.create-schema": [
+        "denied"
+      ],
+      "manual-publications.edit-context": [
+        "denied"
+      ],
+      "manual-publications.edit-schema": [
+        "denied"
+      ],
+      "manual-publications.export": [
+        "allowed"
+      ],
+      "manual-publications.list": [
+        "allowed"
+      ],
+      "manual-publications.show": [
+        "allowed",
+        "denied"
+      ],
+      "manual-publications.transition": [
+        "allowed"
+      ],
+      "manual-publications.update": [
+        "denied"
+      ],
+      "materials.summary": [
+        "allowed"
+      ],
+      "title-libraries.create": [
+        "allowed"
+      ],
+      "title-libraries.create-schema": [
+        "allowed"
+      ],
+      "title-libraries.delete": [
+        "allowed"
+      ],
+      "title-libraries.edit-context": [
+        "allowed"
+      ],
+      "title-libraries.edit-schema": [
+        "allowed"
+      ],
+      "title-libraries.generations.cancel": [
+        "allowed"
+      ],
+      "title-libraries.generations.create": [
+        "allowed"
+      ],
+      "title-libraries.generations.retry": [
+        "allowed"
+      ],
+      "title-libraries.generations.schema": [
+        "allowed"
+      ],
+      "title-libraries.generations.show": [
+        "allowed"
+      ],
+      "title-libraries.imports.create": [
+        "allowed"
+      ],
+      "title-libraries.imports.create-schema": [
+        "allowed"
+      ],
+      "title-libraries.items.create": [
+        "allowed"
+      ],
+      "title-libraries.items.create-schema": [
+        "allowed"
+      ],
+      "title-libraries.items.delete": [
+        "allowed"
+      ],
+      "title-libraries.list": [
+        "allowed"
+      ],
+      "title-libraries.show": [
+        "allowed"
+      ],
+      "title-libraries.update": [
+        "allowed"
+      ],
+      "topic-batches.cancel": [
+        "allowed"
+      ],
+      "topic-batches.continue": [
+        "allowed"
+      ],
+      "topic-batches.create": [
+        "allowed"
+      ],
+      "topic-batches.create-schema": [
+        "allowed"
+      ],
+      "topic-batches.preview": [
+        "allowed"
+      ],
+      "topic-batches.retry": [
+        "allowed"
+      ],
+      "topic-batches.show": [
+        "allowed"
+      ],
+      "topic-batches.status": [
+        "allowed"
+      ],
+      "topic-runs.adopt": [
+        "allowed"
+      ],
+      "topic-runs.cancel": [
+        "allowed"
+      ],
+      "topic-runs.ignore": [
+        "allowed"
+      ],
+      "topic-runs.retry": [
+        "allowed"
+      ],
+      "topic-runs.show": [
+        "allowed"
+      ],
+      "topic-runs.status": [
+        "allowed"
+      ],
+      "topic-settings.rollback": [
+        "denied"
+      ],
+      "topic-settings.show": [
+        "allowed"
+      ],
+      "topic-settings.update": [
+        "denied"
+      ],
+      "topics.approve": [
+        "allowed"
+      ],
+      "topics.batch.generate": [
+        "allowed"
+      ],
+      "topics.batch.publish": [
+        "allowed"
+      ],
+      "topics.batch.retry-generation": [
+        "allowed"
+      ],
+      "topics.batch.trash": [
+        "allowed"
+      ],
+      "topics.batch.withdraw": [
+        "allowed"
+      ],
+      "topics.create": [
+        "allowed"
+      ],
+      "topics.create-schema": [
+        "allowed"
+      ],
+      "topics.edit-schema": [
+        "allowed"
+      ],
+      "topics.list": [
+        "allowed"
+      ],
+      "topics.paths.confirm": [
+        "allowed"
+      ],
+      "topics.paths.preview": [
+        "allowed"
+      ],
+      "topics.paths.show": [
+        "allowed"
+      ],
+      "topics.preview": [
+        "allowed"
+      ],
+      "topics.publish": [
+        "allowed"
+      ],
+      "topics.restore": [
+        "allowed"
+      ],
+      "topics.revisions.list": [
+        "allowed"
+      ],
+      "topics.revisions.restore": [
+        "allowed"
+      ],
+      "topics.revisions.show": [
+        "allowed"
+      ],
+      "topics.show": [
+        "allowed"
+      ],
+      "topics.source-articles.list": [
+        "allowed"
+      ],
+      "topics.trash": [
+        "allowed"
+      ],
+      "topics.update": [
+        "allowed"
+      ],
+      "topics.withdraw": [
+        "allowed"
+      ],
+      "url-changes.articles.list": [
+        "denied"
+      ],
+      "url-changes.cancel": [
+        "denied"
+      ],
+      "url-changes.confirm": [
+        "denied"
+      ],
+      "url-changes.create": [
+        "denied"
+      ],
+      "url-changes.download": [
+        "denied"
+      ],
+      "url-changes.show": [
+        "denied"
+      ],
+      "url-changes.status": [
+        "denied"
+      ],
+      "url-imports.commit": [
+        "denied"
+      ],
+      "url-imports.create": [
+        "denied"
+      ],
+      "url-imports.history": [
+        "denied"
+      ],
+      "url-imports.list": [
+        "denied"
+      ],
+      "url-imports.run": [
+        "denied"
+      ],
+      "url-imports.show": [
+        "denied"
+      ],
+      "url-imports.status": [
+        "denied"
+      ]
+    },
+    "pilot_staff": {
+      "articles.batch.force-delete": [
+        "allowed"
+      ],
+      "articles.batch.restore": [
+        "allowed"
+      ],
+      "articles.batch.review": [
+        "allowed"
+      ],
+      "articles.batch.status": [
+        "allowed"
+      ],
+      "articles.batch.trash": [
+        "allowed",
+        "denied"
+      ],
+      "articles.create": [
+        "allowed"
+      ],
+      "articles.create-schema": [
+        "allowed"
+      ],
+      "articles.edit-schema": [
+        "allowed"
+      ],
+      "articles.editor.generate": [
+        "allowed"
+      ],
+      "articles.editor.images.upload": [
+        "allowed"
+      ],
+      "articles.editor.titles": [
+        "allowed"
+      ],
+      "articles.editor.wechat-export": [
+        "allowed"
+      ],
+      "articles.exports.create": [
+        "allowed"
+      ],
+      "articles.exports.download": [
+        "allowed"
+      ],
+      "articles.force-delete": [
+        "allowed"
+      ],
+      "articles.list": [
+        "allowed"
+      ],
+      "articles.quality.override": [
+        "allowed"
+      ],
+      "articles.quality.recheck": [
+        "allowed"
+      ],
+      "articles.quality.retry": [
+        "allowed"
+      ],
+      "articles.quality.status": [
+        "allowed"
+      ],
+      "articles.restore": [
+        "allowed"
+      ],
+      "articles.risk-scan": [
+        "allowed"
+      ],
+      "articles.show": [
+        "allowed",
+        "denied"
+      ],
+      "articles.trash.empty": [
+        "allowed"
+      ],
+      "articles.update": [
+        "allowed"
+      ],
+      "authors.create": [
+        "allowed"
+      ],
+      "authors.create-schema": [
+        "allowed"
+      ],
+      "authors.delete": [
+        "denied"
+      ],
+      "authors.edit-context": [
+        "allowed"
+      ],
+      "authors.edit-schema": [
+        "allowed"
+      ],
+      "authors.list": [
+        "allowed"
+      ],
+      "authors.show": [
+        "allowed"
+      ],
+      "authors.update": [
+        "allowed"
+      ],
+      "browser-authorizations.approve": [
+        "allowed"
+      ],
+      "browser-authorizations.deny": [
+        "allowed"
+      ],
+      "browser-authorizations.show": [
+        "allowed"
+      ],
+      "categories.create": [
+        "allowed"
+      ],
+      "categories.create-schema": [
+        "allowed"
+      ],
+      "categories.delete": [
+        "denied"
+      ],
+      "categories.edit-schema": [
+        "allowed"
+      ],
+      "categories.list": [
+        "allowed"
+      ],
+      "categories.show": [
+        "allowed"
+      ],
+      "categories.update": [
+        "allowed"
+      ],
+      "image-libraries.create": [
+        "allowed"
+      ],
+      "image-libraries.create-schema": [
+        "allowed"
+      ],
+      "image-libraries.delete": [
+        "denied"
+      ],
+      "image-libraries.detail-update": [
+        "allowed"
+      ],
+      "image-libraries.edit-context": [
+        "allowed"
+      ],
+      "image-libraries.edit-schema": [
+        "allowed"
+      ],
+      "image-libraries.items.create-schema": [
+        "allowed"
+      ],
+      "image-libraries.items.delete": [
+        "allowed"
+      ],
+      "image-libraries.items.tags.update": [
+        "allowed"
+      ],
+      "image-libraries.items.upload": [
+        "allowed"
+      ],
+      "image-libraries.list": [
+        "allowed"
+      ],
+      "image-libraries.show": [
+        "allowed"
+      ],
+      "image-libraries.update": [
+        "allowed"
+      ],
+      "keyword-libraries.create": [
+        "allowed"
+      ],
+      "keyword-libraries.create-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.delete": [
+        "denied"
+      ],
+      "keyword-libraries.detail-update": [
+        "allowed"
+      ],
+      "keyword-libraries.edit-context": [
+        "allowed"
+      ],
+      "keyword-libraries.edit-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.imports.create": [
+        "allowed"
+      ],
+      "keyword-libraries.imports.create-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.items.create": [
+        "allowed"
+      ],
+      "keyword-libraries.items.create-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.items.delete": [
+        "allowed"
+      ],
+      "keyword-libraries.list": [
+        "allowed"
+      ],
+      "keyword-libraries.show": [
+        "allowed"
+      ],
+      "keyword-libraries.update": [
+        "allowed"
+      ],
+      "manual-publication-settings.accounts.create": [
+        "denied"
+      ],
+      "manual-publication-settings.accounts.update": [
+        "denied"
+      ],
+      "manual-publication-settings.personas.create": [
+        "denied"
+      ],
+      "manual-publication-settings.personas.update": [
+        "denied"
+      ],
+      "manual-publication-settings.show": [
+        "denied"
+      ],
+      "manual-publications.create": [
+        "denied"
+      ],
+      "manual-publications.create-schema": [
+        "denied"
+      ],
+      "manual-publications.edit-context": [
+        "denied"
+      ],
+      "manual-publications.edit-schema": [
+        "denied"
+      ],
+      "manual-publications.export": [
+        "allowed"
+      ],
+      "manual-publications.list": [
+        "allowed"
+      ],
+      "manual-publications.show": [
+        "allowed",
+        "denied"
+      ],
+      "manual-publications.transition": [
+        "allowed"
+      ],
+      "manual-publications.update": [
+        "denied"
+      ],
+      "materials.summary": [
+        "allowed"
+      ],
+      "title-libraries.create": [
+        "allowed"
+      ],
+      "title-libraries.create-schema": [
+        "allowed"
+      ],
+      "title-libraries.delete": [
+        "denied"
+      ],
+      "title-libraries.edit-context": [
+        "allowed"
+      ],
+      "title-libraries.edit-schema": [
+        "allowed"
+      ],
+      "title-libraries.generations.cancel": [
+        "allowed"
+      ],
+      "title-libraries.generations.create": [
+        "allowed"
+      ],
+      "title-libraries.generations.retry": [
+        "allowed"
+      ],
+      "title-libraries.generations.schema": [
+        "allowed"
+      ],
+      "title-libraries.generations.show": [
+        "allowed"
+      ],
+      "title-libraries.imports.create": [
+        "allowed"
+      ],
+      "title-libraries.imports.create-schema": [
+        "allowed"
+      ],
+      "title-libraries.items.create": [
+        "allowed"
+      ],
+      "title-libraries.items.create-schema": [
+        "allowed"
+      ],
+      "title-libraries.items.delete": [
+        "allowed"
+      ],
+      "title-libraries.list": [
+        "allowed"
+      ],
+      "title-libraries.show": [
+        "allowed"
+      ],
+      "title-libraries.update": [
+        "allowed"
+      ],
+      "topic-batches.cancel": [
+        "allowed"
+      ],
+      "topic-batches.continue": [
+        "allowed"
+      ],
+      "topic-batches.create": [
+        "allowed"
+      ],
+      "topic-batches.create-schema": [
+        "allowed"
+      ],
+      "topic-batches.preview": [
+        "allowed"
+      ],
+      "topic-batches.retry": [
+        "allowed"
+      ],
+      "topic-batches.show": [
+        "allowed"
+      ],
+      "topic-batches.status": [
+        "allowed"
+      ],
+      "topic-runs.adopt": [
+        "allowed"
+      ],
+      "topic-runs.cancel": [
+        "allowed"
+      ],
+      "topic-runs.ignore": [
+        "allowed"
+      ],
+      "topic-runs.retry": [
+        "allowed"
+      ],
+      "topic-runs.show": [
+        "allowed"
+      ],
+      "topic-runs.status": [
+        "allowed"
+      ],
+      "topic-settings.rollback": [
+        "denied"
+      ],
+      "topic-settings.show": [
+        "allowed"
+      ],
+      "topic-settings.update": [
+        "denied"
+      ],
+      "topics.approve": [
+        "allowed"
+      ],
+      "topics.batch.generate": [
+        "allowed"
+      ],
+      "topics.batch.publish": [
+        "allowed"
+      ],
+      "topics.batch.retry-generation": [
+        "allowed"
+      ],
+      "topics.batch.trash": [
+        "allowed"
+      ],
+      "topics.batch.withdraw": [
+        "allowed"
+      ],
+      "topics.create": [
+        "allowed"
+      ],
+      "topics.create-schema": [
+        "allowed"
+      ],
+      "topics.edit-schema": [
+        "allowed"
+      ],
+      "topics.list": [
+        "allowed"
+      ],
+      "topics.paths.confirm": [
+        "allowed"
+      ],
+      "topics.paths.preview": [
+        "allowed"
+      ],
+      "topics.paths.show": [
+        "allowed"
+      ],
+      "topics.preview": [
+        "allowed"
+      ],
+      "topics.publish": [
+        "allowed"
+      ],
+      "topics.restore": [
+        "allowed"
+      ],
+      "topics.revisions.list": [
+        "allowed"
+      ],
+      "topics.revisions.restore": [
+        "allowed"
+      ],
+      "topics.revisions.show": [
+        "allowed"
+      ],
+      "topics.show": [
+        "allowed"
+      ],
+      "topics.source-articles.list": [
+        "allowed"
+      ],
+      "topics.trash": [
+        "allowed"
+      ],
+      "topics.update": [
+        "allowed"
+      ],
+      "topics.withdraw": [
+        "allowed"
+      ],
+      "url-changes.articles.list": [
+        "denied"
+      ],
+      "url-changes.cancel": [
+        "denied"
+      ],
+      "url-changes.confirm": [
+        "denied"
+      ],
+      "url-changes.create": [
+        "denied"
+      ],
+      "url-changes.download": [
+        "denied"
+      ],
+      "url-changes.show": [
+        "denied"
+      ],
+      "url-changes.status": [
+        "denied"
+      ],
+      "url-imports.commit": [
+        "denied"
+      ],
+      "url-imports.create": [
+        "denied"
+      ],
+      "url-imports.history": [
+        "denied"
+      ],
+      "url-imports.list": [
+        "denied"
+      ],
+      "url-imports.run": [
+        "denied"
+      ],
+      "url-imports.show": [
+        "denied"
+      ],
+      "url-imports.status": [
+        "denied"
+      ]
+    },
+    "pilot_super_admin": {
+      "articles.batch.force-delete": [
+        "allowed"
+      ],
+      "articles.batch.restore": [
+        "allowed"
+      ],
+      "articles.batch.review": [
+        "allowed"
+      ],
+      "articles.batch.status": [
+        "allowed"
+      ],
+      "articles.batch.trash": [
+        "allowed"
+      ],
+      "articles.create": [
+        "allowed"
+      ],
+      "articles.create-schema": [
+        "allowed"
+      ],
+      "articles.edit-schema": [
+        "allowed"
+      ],
+      "articles.editor.generate": [
+        "allowed"
+      ],
+      "articles.editor.images.upload": [
+        "allowed"
+      ],
+      "articles.editor.titles": [
+        "allowed"
+      ],
+      "articles.editor.wechat-export": [
+        "allowed"
+      ],
+      "articles.exports.create": [
+        "allowed"
+      ],
+      "articles.exports.download": [
+        "allowed"
+      ],
+      "articles.force-delete": [
+        "allowed"
+      ],
+      "articles.list": [
+        "allowed"
+      ],
+      "articles.quality.override": [
+        "allowed"
+      ],
+      "articles.quality.recheck": [
+        "allowed"
+      ],
+      "articles.quality.retry": [
+        "allowed"
+      ],
+      "articles.quality.status": [
+        "allowed"
+      ],
+      "articles.restore": [
+        "allowed"
+      ],
+      "articles.risk-scan": [
+        "allowed"
+      ],
+      "articles.show": [
+        "allowed"
+      ],
+      "articles.trash.empty": [
+        "allowed"
+      ],
+      "articles.update": [
+        "allowed"
+      ],
+      "authors.create": [
+        "allowed"
+      ],
+      "authors.create-schema": [
+        "allowed"
+      ],
+      "authors.delete": [
+        "allowed"
+      ],
+      "authors.edit-context": [
+        "allowed"
+      ],
+      "authors.edit-schema": [
+        "allowed"
+      ],
+      "authors.list": [
+        "allowed"
+      ],
+      "authors.show": [
+        "allowed"
+      ],
+      "authors.update": [
+        "allowed"
+      ],
+      "browser-authorizations.approve": [
+        "allowed"
+      ],
+      "browser-authorizations.deny": [
+        "allowed"
+      ],
+      "browser-authorizations.show": [
+        "allowed"
+      ],
+      "categories.create": [
+        "allowed"
+      ],
+      "categories.create-schema": [
+        "allowed"
+      ],
+      "categories.delete": [
+        "allowed"
+      ],
+      "categories.edit-schema": [
+        "allowed"
+      ],
+      "categories.list": [
+        "allowed"
+      ],
+      "categories.show": [
+        "allowed"
+      ],
+      "categories.update": [
+        "allowed"
+      ],
+      "image-libraries.create": [
+        "allowed"
+      ],
+      "image-libraries.create-schema": [
+        "allowed"
+      ],
+      "image-libraries.delete": [
+        "allowed"
+      ],
+      "image-libraries.detail-update": [
+        "allowed"
+      ],
+      "image-libraries.edit-context": [
+        "allowed"
+      ],
+      "image-libraries.edit-schema": [
+        "allowed"
+      ],
+      "image-libraries.items.create-schema": [
+        "allowed"
+      ],
+      "image-libraries.items.delete": [
+        "allowed"
+      ],
+      "image-libraries.items.tags.update": [
+        "allowed"
+      ],
+      "image-libraries.items.upload": [
+        "allowed"
+      ],
+      "image-libraries.list": [
+        "allowed"
+      ],
+      "image-libraries.show": [
+        "allowed"
+      ],
+      "image-libraries.update": [
+        "allowed"
+      ],
+      "keyword-libraries.create": [
+        "allowed"
+      ],
+      "keyword-libraries.create-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.delete": [
+        "allowed"
+      ],
+      "keyword-libraries.detail-update": [
+        "allowed"
+      ],
+      "keyword-libraries.edit-context": [
+        "allowed"
+      ],
+      "keyword-libraries.edit-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.imports.create": [
+        "allowed"
+      ],
+      "keyword-libraries.imports.create-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.items.create": [
+        "allowed"
+      ],
+      "keyword-libraries.items.create-schema": [
+        "allowed"
+      ],
+      "keyword-libraries.items.delete": [
+        "allowed"
+      ],
+      "keyword-libraries.list": [
+        "allowed"
+      ],
+      "keyword-libraries.show": [
+        "allowed"
+      ],
+      "keyword-libraries.update": [
+        "allowed"
+      ],
+      "manual-publication-settings.accounts.create": [
+        "allowed"
+      ],
+      "manual-publication-settings.accounts.update": [
+        "allowed"
+      ],
+      "manual-publication-settings.personas.create": [
+        "allowed"
+      ],
+      "manual-publication-settings.personas.update": [
+        "allowed"
+      ],
+      "manual-publication-settings.show": [
+        "allowed"
+      ],
+      "manual-publications.create": [
+        "allowed"
+      ],
+      "manual-publications.create-schema": [
+        "allowed"
+      ],
+      "manual-publications.edit-context": [
+        "allowed"
+      ],
+      "manual-publications.edit-schema": [
+        "allowed"
+      ],
+      "manual-publications.export": [
+        "allowed"
+      ],
+      "manual-publications.list": [
+        "allowed"
+      ],
+      "manual-publications.show": [
+        "allowed"
+      ],
+      "manual-publications.transition": [
+        "allowed"
+      ],
+      "manual-publications.update": [
+        "allowed"
+      ],
+      "materials.summary": [
+        "allowed"
+      ],
+      "title-libraries.create": [
+        "allowed"
+      ],
+      "title-libraries.create-schema": [
+        "allowed"
+      ],
+      "title-libraries.delete": [
+        "allowed"
+      ],
+      "title-libraries.edit-context": [
+        "allowed"
+      ],
+      "title-libraries.edit-schema": [
+        "allowed"
+      ],
+      "title-libraries.generations.cancel": [
+        "allowed"
+      ],
+      "title-libraries.generations.create": [
+        "allowed"
+      ],
+      "title-libraries.generations.retry": [
+        "allowed"
+      ],
+      "title-libraries.generations.schema": [
+        "allowed"
+      ],
+      "title-libraries.generations.show": [
+        "allowed"
+      ],
+      "title-libraries.imports.create": [
+        "allowed"
+      ],
+      "title-libraries.imports.create-schema": [
+        "allowed"
+      ],
+      "title-libraries.items.create": [
+        "allowed"
+      ],
+      "title-libraries.items.create-schema": [
+        "allowed"
+      ],
+      "title-libraries.items.delete": [
+        "allowed"
+      ],
+      "title-libraries.list": [
+        "allowed"
+      ],
+      "title-libraries.show": [
+        "allowed"
+      ],
+      "title-libraries.update": [
+        "allowed"
+      ],
+      "topic-batches.cancel": [
+        "allowed"
+      ],
+      "topic-batches.continue": [
+        "allowed"
+      ],
+      "topic-batches.create": [
+        "allowed"
+      ],
+      "topic-batches.create-schema": [
+        "allowed"
+      ],
+      "topic-batches.preview": [
+        "allowed"
+      ],
+      "topic-batches.retry": [
+        "allowed"
+      ],
+      "topic-batches.show": [
+        "allowed"
+      ],
+      "topic-batches.status": [
+        "allowed"
+      ],
+      "topic-runs.adopt": [
+        "allowed"
+      ],
+      "topic-runs.cancel": [
+        "allowed"
+      ],
+      "topic-runs.ignore": [
+        "allowed"
+      ],
+      "topic-runs.retry": [
+        "allowed"
+      ],
+      "topic-runs.show": [
+        "allowed"
+      ],
+      "topic-runs.status": [
+        "allowed"
+      ],
+      "topic-settings.rollback": [
+        "allowed"
+      ],
+      "topic-settings.show": [
+        "allowed"
+      ],
+      "topic-settings.update": [
+        "allowed"
+      ],
+      "topics.approve": [
+        "allowed"
+      ],
+      "topics.batch.generate": [
+        "allowed"
+      ],
+      "topics.batch.publish": [
+        "allowed"
+      ],
+      "topics.batch.retry-generation": [
+        "allowed"
+      ],
+      "topics.batch.trash": [
+        "allowed"
+      ],
+      "topics.batch.withdraw": [
+        "allowed"
+      ],
+      "topics.create": [
+        "allowed"
+      ],
+      "topics.create-schema": [
+        "allowed"
+      ],
+      "topics.edit-schema": [
+        "allowed"
+      ],
+      "topics.list": [
+        "allowed"
+      ],
+      "topics.paths.confirm": [
+        "allowed"
+      ],
+      "topics.paths.preview": [
+        "allowed"
+      ],
+      "topics.paths.show": [
+        "allowed"
+      ],
+      "topics.preview": [
+        "allowed"
+      ],
+      "topics.publish": [
+        "allowed"
+      ],
+      "topics.restore": [
+        "allowed"
+      ],
+      "topics.revisions.list": [
+        "allowed"
+      ],
+      "topics.revisions.restore": [
+        "allowed"
+      ],
+      "topics.revisions.show": [
+        "allowed"
+      ],
+      "topics.show": [
+        "allowed"
+      ],
+      "topics.source-articles.list": [
+        "allowed"
+      ],
+      "topics.trash": [
+        "allowed"
+      ],
+      "topics.update": [
+        "allowed"
+      ],
+      "topics.withdraw": [
+        "allowed"
+      ],
+      "url-changes.articles.list": [
+        "allowed"
+      ],
+      "url-changes.cancel": [
+        "allowed"
+      ],
+      "url-changes.confirm": [
+        "allowed"
+      ],
+      "url-changes.create": [
+        "allowed"
+      ],
+      "url-changes.download": [
+        "allowed"
+      ],
+      "url-changes.show": [
+        "allowed"
+      ],
+      "url-changes.status": [
+        "allowed"
+      ],
+      "url-imports.commit": [
+        "allowed"
+      ],
+      "url-imports.create": [
+        "allowed"
+      ],
+      "url-imports.history": [
+        "allowed"
+      ],
+      "url-imports.list": [
+        "allowed"
+      ],
+      "url-imports.run": [
+        "allowed"
+      ],
+      "url-imports.show": [
+        "allowed"
+      ],
+      "url-imports.status": [
+        "allowed"
+      ]
+    }
+  },
+  "runs": {
+    "default": {
+      "sqlite": {
+        "cli_sha256": "b39a4f7fdce727ad02e9f3a12a1b099d3c258e156b3251e0273835a8854ce87b",
+        "helper_sha256": "8930f4d443cbe2bfcb16be0a9935e201f8c65bb9719e6086d26189a991fdcd93",
+        "checkpoints": {
+          "pilot_owner": 107,
+          "pilot_member": 107,
+          "pilot_super_admin": 121,
+          "pilot_staff": 107,
+          "pilot_client": 9
+        }
+      },
+      "postgresql": {
+        "cli_sha256": "6223513d9a906c256247151e914b7f8f1f502f43b11e29b522b789dec6d7ce2d",
+        "helper_sha256": "8930f4d443cbe2bfcb16be0a9935e201f8c65bb9719e6086d26189a991fdcd93",
+        "checkpoints": {
+          "pilot_owner": 107,
+          "pilot_member": 107,
+          "pilot_super_admin": 121,
+          "pilot_staff": 107,
+          "pilot_client": 9
+        }
+      }
+    },
+    "--additional": {
+      "sqlite": {
+        "cli_sha256": "76afc01a5148b3585fa1d2d7ce1522c6e14b21423733a1086166096c4b4a34d2",
+        "helper_sha256": "8930f4d443cbe2bfcb16be0a9935e201f8c65bb9719e6086d26189a991fdcd93",
+        "checkpoints": {
+          "pilot_owner": 39,
+          "pilot_member": 39,
+          "pilot_super_admin": 53,
+          "pilot_staff": 39,
+          "pilot_client": 6
+        }
+      },
+      "postgresql": {
+        "cli_sha256": "2c08c37be467fb8f2bcd6d16d3a6460c8d0f601ac7317e0b5816de43d0e21d28",
+        "helper_sha256": "8930f4d443cbe2bfcb16be0a9935e201f8c65bb9719e6086d26189a991fdcd93",
+        "checkpoints": {
+          "pilot_owner": 39,
+          "pilot_member": 39,
+          "pilot_super_admin": 53,
+          "pilot_staff": 39,
+          "pilot_client": 6
+        }
+      }
+    },
+    "--denials": {
+      "sqlite": {
+        "cli_sha256": "5c533ba10782214a074bdda0f4da215241b72f5975426809be2c58c1e9395f7b",
+        "helper_sha256": "8930f4d443cbe2bfcb16be0a9935e201f8c65bb9719e6086d26189a991fdcd93",
+        "checkpoints": {
+          "pilot_owner": 29,
+          "pilot_member": 29,
+          "pilot_super_admin": 3,
+          "pilot_staff": 34,
+          "pilot_client": 158
+        }
+      },
+      "postgresql": {
+        "cli_sha256": "63f590cefd28ad53298a070caa81d8bc7db4b7f78234a730ffacfb5caeae3689",
+        "helper_sha256": "8930f4d443cbe2bfcb16be0a9935e201f8c65bb9719e6086d26189a991fdcd93",
+        "checkpoints": {
+          "pilot_owner": 29,
+          "pilot_member": 29,
+          "pilot_super_admin": 3,
+          "pilot_staff": 34,
+          "pilot_client": 158
+        }
+      }
+    },
+    "--visibility": {
+      "sqlite": {
+        "cli_sha256": "8c16753369d96267fd8211359cb6630534294171a2724904cedcc3713cbf217f",
+        "helper_sha256": "8930f4d443cbe2bfcb16be0a9935e201f8c65bb9719e6086d26189a991fdcd93",
+        "checkpoints": {
+          "pilot_owner": 6,
+          "pilot_member": 6,
+          "pilot_super_admin": 6,
+          "pilot_staff": 6,
+          "pilot_client": 4
+        }
+      },
+      "postgresql": {
+        "cli_sha256": "2d7a418ee329e38126dc36eb93cd941d68b4a164b05d17e7bce54b03271f516a",
+        "helper_sha256": "8930f4d443cbe2bfcb16be0a9935e201f8c65bb9719e6086d26189a991fdcd93",
+        "checkpoints": {
+          "pilot_owner": 6,
+          "pilot_member": 6,
+          "pilot_super_admin": 6,
+          "pilot_staff": 6,
+          "pilot_client": 4
+        }
+      }
+    },
+    "--files": {
+      "sqlite": {
+        "cli_sha256": "54f263ff5717640bb493e4bca102cd7bfb0af0f5b55fcea49fb80f7fde74b47e",
+        "helper_sha256": "53593e00256bed096de33c5be6f2332464a74e78b3915f1a6d96d11296695baf",
+        "checkpoints": {
+          "pilot_owner": 4,
+          "pilot_member": 4,
+          "pilot_super_admin": 4,
+          "pilot_staff": 4,
+          "pilot_client": 3
+        }
+      },
+      "postgresql": {
+        "cli_sha256": "1a14c601b0574249214b50dd9b9bd0d4880ed022dc8c2ddeccf85b77f8a58550",
+        "helper_sha256": "53593e00256bed096de33c5be6f2332464a74e78b3915f1a6d96d11296695baf",
+        "checkpoints": {
+          "pilot_owner": 4,
+          "pilot_member": 4,
+          "pilot_super_admin": 4,
+          "pilot_staff": 4,
+          "pilot_client": 3
+        }
+      }
+    }
+  },
+  "optimization_regression": [
+    {
+      "user": "pilot_owner",
+      "permissions": 24,
+      "comparisons": [
+        "account.recent.list",
+        "account.show",
+        "account.welcome.dismiss",
+        "account.profile.update",
+        "browser-clients.list",
+        "browser-clients.revoke",
+        "lead-forms.list.schema.delete-guard.create",
+        "lead-forms.update",
+        "lead-forms.status.update",
+        "lead-forms.delete",
+        "leads.list.show.export",
+        "leads.update",
+        "account.locale.update",
+        "account.password.update",
+        "account.reauthenticated",
+        "optimization.start.1",
+        "optimization.start.1.storage",
+        "optimization.cancel.1",
+        "optimization.cancel.1.storage",
+        "optimization.start.2",
+        "optimization.start.2.storage",
+        "optimization.candidate",
+        "optimization.apply.2",
+        "optimization.apply.2.storage",
+        "optimization.rollback.2",
+        "optimization.rollback.2.storage",
+        "account.logout",
+        "legacy.run-candidate",
+        "legacy.rollback.replay"
+      ],
+      "engine": "sqlite",
+      "helper_digest": "8930f4d443cbe2bfcb16be0a9935e201f8c65bb9719e6086d26189a991fdcd93",
+      "cli_digest": "b6673ad14516d614955d177c999fd25e4acfd50ec2d5bcc1b1d36122aa29fea3"
+    },
+    {
+      "user": "pilot_member",
+      "permissions": 24,
+      "comparisons": [
+        "account.recent.list",
+        "account.show",
+        "account.welcome.dismiss",
+        "account.profile.update",
+        "browser-clients.list",
+        "browser-clients.revoke",
+        "lead-forms.list.schema.delete-guard.create",
+        "lead-forms.update",
+        "lead-forms.status.update",
+        "lead-forms.delete",
+        "leads.list.show.export",
+        "leads.update",
+        "account.locale.update",
+        "account.password.update",
+        "account.reauthenticated",
+        "optimization.start.1",
+        "optimization.start.1.storage",
+        "optimization.cancel.1",
+        "optimization.cancel.1.storage",
+        "optimization.start.2",
+        "optimization.start.2.storage",
+        "optimization.candidate",
+        "optimization.apply.2",
+        "optimization.apply.2.storage",
+        "optimization.rollback.2",
+        "optimization.rollback.2.storage",
+        "account.logout",
+        "legacy.denied"
+      ],
+      "engine": "sqlite",
+      "helper_digest": "8930f4d443cbe2bfcb16be0a9935e201f8c65bb9719e6086d26189a991fdcd93",
+      "cli_digest": "b6673ad14516d614955d177c999fd25e4acfd50ec2d5bcc1b1d36122aa29fea3"
+    },
+    {
+      "user": "pilot_super_admin",
+      "permissions": 31,
+      "comparisons": [
+        "account.recent.list",
+        "account.show",
+        "account.welcome.dismiss",
+        "account.profile.update",
+        "browser-clients.list",
+        "browser-clients.revoke",
+        "lead-forms.list.schema.delete-guard.create",
+        "lead-forms.update",
+        "lead-forms.status.update",
+        "lead-forms.delete",
+        "leads.list.show.export",
+        "leads.update",
+        "account.locale.update",
+        "account.password.update",
+        "account.reauthenticated",
+        "optimization.start.1",
+        "optimization.start.1.storage",
+        "optimization.cancel.1",
+        "optimization.cancel.1.storage",
+        "optimization.start.2",
+        "optimization.start.2.storage",
+        "optimization.candidate",
+        "optimization.apply.2",
+        "optimization.apply.2.storage",
+        "optimization.rollback.2",
+        "optimization.rollback.2.storage",
+        "account.logout",
+        "legacy.run-candidate",
+        "legacy.rollback.replay"
+      ],
+      "engine": "sqlite",
+      "helper_digest": "8930f4d443cbe2bfcb16be0a9935e201f8c65bb9719e6086d26189a991fdcd93",
+      "cli_digest": "b6673ad14516d614955d177c999fd25e4acfd50ec2d5bcc1b1d36122aa29fea3"
+    },
+    {
+      "user": "pilot_staff",
+      "permissions": 15,
+      "comparisons": [
+        "account.recent.list",
+        "account.show",
+        "account.welcome.dismiss",
+        "account.profile.update",
+        "browser-clients.list",
+        "browser-clients.revoke",
+        "lead-forms.list.schema.delete-guard.create",
+        "lead-forms.update",
+        "lead-forms.status.update",
+        "leads.list.show.export",
+        "leads.update",
+        "account.locale.update",
+        "account.password.update",
+        "account.reauthenticated",
+        "optimization.start.1",
+        "optimization.start.1.storage",
+        "optimization.cancel.1",
+        "optimization.cancel.1.storage",
+        "optimization.start.2",
+        "optimization.start.2.storage",
+        "optimization.candidate",
+        "optimization.apply.2",
+        "optimization.apply.2.storage",
+        "optimization.rollback.2",
+        "optimization.rollback.2.storage",
+        "account.logout",
+        "legacy.denied"
+      ],
+      "engine": "sqlite",
+      "helper_digest": "8930f4d443cbe2bfcb16be0a9935e201f8c65bb9719e6086d26189a991fdcd93",
+      "cli_digest": "b6673ad14516d614955d177c999fd25e4acfd50ec2d5bcc1b1d36122aa29fea3"
+    },
+    {
+      "user": "pilot_client",
+      "permissions": 5,
+      "comparisons": [
+        "account.recent.list",
+        "account.show",
+        "account.welcome.dismiss",
+        "account.profile.update",
+        "browser-clients.list",
+        "browser-clients.revoke",
+        "lead-forms.list.schema.delete-guard.create",
+        "lead-forms.update",
+        "lead-forms.status.update",
+        "leads.list.show.export",
+        "leads.update",
+        "account.locale.update",
+        "account.password.update",
+        "account.reauthenticated",
+        "optimization.denied",
+        "account.logout",
+        "legacy.denied"
+      ],
+      "engine": "sqlite",
+      "helper_digest": "8930f4d443cbe2bfcb16be0a9935e201f8c65bb9719e6086d26189a991fdcd93",
+      "cli_digest": "b6673ad14516d614955d177c999fd25e4acfd50ec2d5bcc1b1d36122aa29fea3"
+    }
+  ],
+  "automated_checks": {
+    "isolated_phpunit": "OK (1101 tests, 9785 assertions)",
+    "workspace_phpunit_subset": "OK (280 tests, 4105 assertions)",
+    "skill_unittest": 52,
+    "pint": "passed",
+    "cli_smoke": {
+      "success": true,
+      "version": "0.4.0-preview.2",
+      "php_version": "8.4.14",
+      "build_seconds": 13.461,
+      "archive_sha256": "eef25d091c2113ada3b1f1184170304291f1e26be6199dbdb801cabb419b1f98",
+      "archive_bytes": 12279286,
+      "signature": "temporary-test-key",
+      "candidate_reused": false,
+      "source_free_working_directory": true,
+      "api_target": "loopback-fixture",
+      "checks": [
+        "signed-build",
+        "verified-install",
+        "version",
+        "help",
+        "verified-update",
+        "login-scopes",
+        "profile-bind",
+        "whoami",
+        "site-list",
+        "logout",
+        "credential-cleanup"
+      ]
+    },
+    "management_contract": {
+      "admin_routes": 457,
+      "legacy_operations": 41,
+      "management_operations": 24,
+      "mode": "checked"
+    }
+  },
+  "repeat": [
+    "python3 tests/Browser/account_batch_b.py  > full.jsonl",
+    "python3 tests/Browser/account_batch_b.py --additional > add.jsonl",
+    "python3 tests/Browser/account_batch_b.py --denials > denied.jsonl",
+    "python3 tests/Browser/account_batch_b.py --visibility > visible.jsonl",
+    "python3 tests/Browser/account_batch_b.py --files > uploads.jsonl",
+    "python3 tests/Browser/account_batch_b.py --check-results full.jsonl add.jsonl denied.jsonl visible.jsonl uploads.jsonl",
+    "每个命令加 --postgres 复验 PostgreSQL。需要 Docker、pgvector:pg18、psycopg、PHP、项目依赖和前端构建产物。",
+    "python3 tests/Browser/account_batch_finish.py",
+    "vendor/bin/phpunit tests/Feature/AccountContentTest.php",
+    "python3 -m unittest discover -s .agents/skills/geoflow/evals -p 'test_*.py'",
+    "php packages/geoflow-cli/smoke.php"
+  ],
+  "verified_sha256": {
+    ".agents/skills/geoflow/SKILL.md": "ec465ef75d94b063f55fde24e1ea453225283fd150aea552d450a939fcd8b94b",
+    ".agents/skills/geoflow/agents/interface.yaml": "babe092da795d8f1923b130b7786cb2cc46df451f35195672f3e627215b0cb1f",
+    ".agents/skills/geoflow/agents/openai.yaml": "05924cd36f31c68c675580270418578ca6e1ec0e0aedbee3d3697bfbd536e9e8",
+    ".agents/skills/geoflow/evals/test_account_contract.py": "866872dda09468bd16741f12d5118e4b9ff8ea5ab1f6d21bebd4075107fde820",
+    ".agents/skills/geoflow/evals/trigger_cases.json": "d1c73fdedc8dc4b037c747abd366c5cee9f773ab99daf2490b2e77d8a9a293db",
+    ".agents/skills/geoflow/manifest.json": "4796650050898d7ba26ac89e702ec7432e91cc92535493b5260d12ba6d6ef915",
+    ".agents/skills/geoflow/references/account-task.md": "95304f38c1355de462b5c487ac6549a0a762113f8380045872c461ed286dbb4e",
+    ".agents/skills/geoflow/references/topic-workflow.md": "4ffc9c37348bafae1e6aa46c042e38e963f85aad57328f69d6509bb18b2047ba",
+    ".agents/skills/geoflow/reports/security_trust_report.md": "c4c37aaa085c71fdfeb91093a7826a81e279d0c19ca3dc77652dc911591f7207",
+    ".agents/skills/geoflow/reports/skill-ir.json": "292b270871224e4e2d406feaffb22406e1eb4cc3d51c95af0572f6eee51e8af8",
+    ".agents/skills/geoflow/scripts/account_task.py": "53593e00256bed096de33c5be6f2332464a74e78b3915f1a6d96d11296695baf",
+    ".agents/skills/geoflow/security/network_policy.json": "5019d3a6dfd529d215dfb9621ce39c5cf7205c6beffeb233e1070b52705da739",
+    "app/Console/GeoFlowCli/AccountHandler.php": "5f117df841af2a658e89bfe667dc80453b212df03edcb4e631fd4240439f61ee",
+    "app/Console/GeoFlowCli/ApiClient.php": "844b309b1b4992e817af51fe205ebd48fd3e2cac008ba4e107e4f36aeddfff09",
+    "app/Console/GeoFlowCli/CommandSpec.php": "5105bcb98b767882c3ee0e34c58ed0e9d2e61d853d06981b5f00a959db270c6c",
+    "app/Http/Controllers/Admin/ArticleController.php": "04c2fa1744eb32434dfa64a1c16d03e7c3e3e66bba8dadd8cde1b3b6dff9ebcf",
+    "app/Http/Controllers/Admin/ImageLibraryController.php": "157fa8fcfcae0b886acef0364f45fd719c85594afd3871921599f87a0b3de739",
+    "app/Http/Controllers/Admin/TaskController.php": "da52be764b03fe87d98191dcd55b56d18718c5584f446e89ae6fa5c24dd54769",
+    "app/Http/Controllers/Admin/TopicController.php": "13e2236feab090ce9fedb275bb8637f34c89b9ffa9651f8b2c6057ca8789b73b",
+    "app/Http/Controllers/Api/V1/AccountTaskController.php": "7eea00103066aa5d6e8c0c50537e26ff76c89261c649eaa057e5b89080f4a264",
+    "app/Http/Middleware/AuthenticateAccountSession.php": "75af93c6b939f7a8fec2fbb5cfa0395aceb65b054968dd030478ce08c7298b60",
+    "app/Services/Admin/TaskForms.php": "7e69e74da419dcea927f8bf2a341eba2c428217432a1b7cead94045e337c8373",
+    "app/Services/Api/AccountContent.php": "1cec84c461afd7417a74e60b291d6a1144c230b92b9d4b4281dc73878bc5eda2",
+    "app/Services/Api/AccountManagement.php": "5b4904f9b0833299908f5dae2e581610ae1c86532ec293989e5ceb13bfb04edd",
+    "app/Services/Api/AccountTasks.php": "ddca7e7a6b756cb73aa3d7c48edc476eb0d44c18b5f43b319be18662e1f76495",
+    "app/Services/Api/ContentAction.php": "ca3f65d1cd09cdfae8570b2fdc4b488860f6b6182c7bcee8eab5ed084fd67eff",
+    "app/Services/Api/ContentResult.php": "a793e1fd27dc7af6db6f1ac10bcebcc13b4c706499b9e45c1be4ea168c34752e",
+    "app/Support/Api/ContentCatalog.php": "cb85cf4950cc2f20c799931dbfeae501f3054800095024cab298399ebe73c682",
+    "app/Support/Api/ManagementOperationRegistry.php": "a5d632ed19a8fe9181b8dc3aafc1ff246e9fad51402c89af6aa51f849dac9ca9",
+    "tests/Browser/account_batch_b.py": "094ac44cf45ff2fb8d498abcf1fbc5458ccdef909692a8188e046ab70a3905f3",
+    "tests/Browser/account_task_pilot.php": "5d84a7d3112a89023636a2ae9926d4605e13476801c584ef12502747c63f3de7",
+    "tests/Browser/account_task_pilot.py": "e5d936c8d7da981b0de65f49eded1acef05b34f99ae384a09a393f6e81193f0b",
+    "tests/Feature/AccountContentTest.php": "fde9760af49c12ffa601a51bbe8d93525e26a7632e77d233a1c480df3b3b1908"
+  }
+}
