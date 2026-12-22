@@ -4097,7 +4097,8 @@
                 "admin.auth",
                 "admin.activity",
                 "admin.recent",
-                "admin.super"
+                "admin.super",
+                "throttle:admin-sensitive"
             ]
         },
         {
@@ -4193,7 +4194,8 @@
                 "admin.auth",
                 "admin.activity",
                 "admin.recent",
-                "admin.super"
+                "admin.super",
+                "throttle:admin-sensitive"
             ]
         },
         {
@@ -6998,7 +7000,8 @@
                 "admin.locale",
                 "admin.auth",
                 "admin.activity",
-                "admin.recent"
+                "admin.recent",
+                "throttle:admin-sensitive"
             ]
         },
         {

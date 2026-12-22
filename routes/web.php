@@ -433,8 +433,8 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
             Route::post('{channelId}/pause', [DistributionController::class, 'pause'])->name('pause')->whereNumber('channelId');
             Route::post('{channelId}/activate', [DistributionController::class, 'activate'])->name('activate')->whereNumber('channelId');
             Route::post('{channelId}/rotate-secret', [DistributionController::class, 'rotateSecret'])->name('rotate-secret')->whereNumber('channelId');
-            Route::post('{channelId}/reveal-secret', [DistributionController::class, 'revealSecret'])->name('reveal-secret')->whereNumber('channelId');
-            Route::post('{channelId}/download-package', [DistributionController::class, 'downloadPackage'])->name('download-package')->whereNumber('channelId');
+            Route::post('{channelId}/reveal-secret', [DistributionController::class, 'revealSecret'])->middleware('throttle:admin-sensitive')->name('reveal-secret')->whereNumber('channelId');
+            Route::post('{channelId}/download-package', [DistributionController::class, 'downloadPackage'])->middleware('throttle:admin-sensitive')->name('download-package')->whereNumber('channelId');
             Route::post('{channelId}/frontend-capabilities/refresh', [DistributionController::class, 'refreshFrontendCapabilities'])->name('frontend-capabilities.refresh')->whereNumber('channelId');
             Route::get('{channelId}/sync-settings/preview', [DistributionController::class, 'previewSyncSettings'])->name('sync-settings.preview')->whereNumber('channelId');
             Route::post('{channelId}/sync-settings', [DistributionController::class, 'syncSettings'])->name('sync-settings')->whereNumber('channelId');
@@ -917,7 +917,9 @@ Route::prefix($adminPrefix)->name('admin.')->middleware(['admin.locale'])->group
             Route::post('sensitive-words/{wordId}/delete', [SecuritySettingsController::class, 'destroySensitiveWord'])
                 ->middleware('admin.super')
                 ->name('words.delete');
-            Route::post('password', [SecuritySettingsController::class, 'updatePassword'])->name('password.update');
+            Route::post('password', [SecuritySettingsController::class, 'updatePassword'])
+                ->middleware('throttle:admin-sensitive')
+                ->name('password.update');
         });
 
         // 超级管理员功能

@@ -11,6 +11,7 @@ use App\Support\GeoFlow\AdminLoginLockService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
 use Throwable;
 
@@ -51,7 +52,9 @@ class AdminAuthController extends Controller
 
         /** @var Admin|null $targetAdmin */
         $targetAdmin = Admin::query()->where('username', $username)->first();
-        if ($targetAdmin instanceof Admin && $this->adminLoginLockService->isLocked($targetAdmin)) {
+        // 锁定状态只告知持有正确密码的人，否则登录页会替攻击者确认账号存在。
+        if ($targetAdmin instanceof Admin && $this->adminLoginLockService->isLocked($targetAdmin)
+            && Hash::check((string) $credentials['password'], (string) $targetAdmin->password)) {
             return back()->withErrors([
                 'username' => __('admin.login.error.account_locked'),
             ])->onlyInput('username');
