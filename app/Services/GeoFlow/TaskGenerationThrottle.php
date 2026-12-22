@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Cache;
  *
  * - 收到限流：并发减半并进入冷却，冷却时间优先采用供应商的 Retry-After，否则指数增长并加抖动；
  * - 连续故障：达到阈值后熔断，冷却后只放行降低后的并发进行试探；
- * - 持续成功：每完成一轮当前并发数的调用，允许并发加一，直到配置上限。
+ * - 持续成功：每完成一轮当前并发数的调用，允许并发加一；刚被限流的并发数在 10 分钟内不再尝试，
+ *   使并发稳定在供应商允许的水平，而不是反复触发限流和冷却。
  *
  * 缓存不可用时按配置上限放行：节流是保护手段，不能反过来阻断生成。
  */
@@ -24,6 +25,8 @@ final class TaskGenerationThrottle
 
     /** 冷却结束后只放行降低后的并发试探，代价很小；上限过长会让供应商恢复后仍空等。 */
     private const MAX_COOLDOWN_SECONDS = 300;
+
+    private const CEILING_SECONDS = 600;
 
     private const STATE_TTL_SECONDS = 7200;
 
@@ -46,7 +49,7 @@ final class TaskGenerationThrottle
     public function recordThrottled(int $modelId, ?int $retryAfterSeconds = null): int
     {
         $this->mutate($modelId, function (array $state) use ($retryAfterSeconds): array {
-            return $this->open($state, self::THROTTLE_BASE_SECONDS, $retryAfterSeconds);
+            return $this->open($state, self::THROTTLE_BASE_SECONDS, $retryAfterSeconds, rateLimited: true);
         });
 
         // 缓存写入失败时仍要给出合理的等待时间，不能让调用方立即重试。
@@ -81,7 +84,7 @@ final class TaskGenerationThrottle
             $successes = (int) ($state['successes'] ?? 0) + 1;
             $strikes = (int) ($state['strikes'] ?? 0);
             if ($successes >= $allowed) {
-                $allowed++;
+                $allowed = max($allowed, min($allowed + 1, $this->ceiling($state)));
                 $successes = 0;
                 $strikes = max(0, $strikes - 1);
             }
@@ -89,7 +92,13 @@ final class TaskGenerationThrottle
             // 已恢复到配置上限，删除状态即回到默认行为。
             return $allowed >= $this->limit()
                 ? []
-                : ['allowed' => $allowed, 'successes' => $successes, 'strikes' => $strikes, 'failures' => 0];
+                : [
+                    'allowed' => $allowed,
+                    'successes' => $successes,
+                    'strikes' => $strikes,
+                    'failures' => 0,
+                    ...$this->ceilingState($state),
+                ];
         });
     }
 
@@ -103,7 +112,7 @@ final class TaskGenerationThrottle
      * @param  array<string,int>  $state
      * @return array<string,int>
      */
-    private function open(array $state, int $baseSeconds, ?int $retryAfterSeconds): array
+    private function open(array $state, int $baseSeconds, ?int $retryAfterSeconds, bool $rateLimited = false): array
     {
         $now = now()->getTimestamp();
         $cooldownUntil = (int) ($state['cooldown_until'] ?? 0);
@@ -116,15 +125,38 @@ final class TaskGenerationThrottle
         }
 
         $strikes = min(10, (int) ($state['strikes'] ?? 0) + 1);
+        $allowed = $this->allowed($state);
         $delay = $retryAfterSeconds ?? min(self::MAX_COOLDOWN_SECONDS, $baseSeconds * (2 ** ($strikes - 1)));
 
         return [
-            'allowed' => max(1, intdiv($this->allowed($state), 2)),
+            'allowed' => max(1, intdiv($allowed, 2)),
             'successes' => 0,
             'strikes' => $strikes,
             'failures' => 0,
             'cooldown_until' => $now + $delay + random_int(0, max(1, intdiv($delay, 4))),
+            ...($rateLimited
+                ? ['ceiling' => max(1, $allowed - 1), 'ceiling_until' => $now + $delay + self::CEILING_SECONDS]
+                : $this->ceilingState($state)),
         ];
+    }
+
+    /** @param array<string,int> $state */
+    private function ceiling(array $state): int
+    {
+        return $this->ceilingState($state)['ceiling'] ?? $this->limit();
+    }
+
+    /**
+     * 仍在有效期内的并发上限。
+     *
+     * @param  array<string,int>  $state
+     * @return array{ceiling?:int,ceiling_until?:int}
+     */
+    private function ceilingState(array $state): array
+    {
+        return (int) ($state['ceiling_until'] ?? 0) > now()->getTimestamp()
+            ? ['ceiling' => (int) $state['ceiling'], 'ceiling_until' => (int) $state['ceiling_until']]
+            : [];
     }
 
     /** @param array<string,int> $state */

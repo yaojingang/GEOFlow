@@ -79,10 +79,37 @@ class TaskGenerationThrottleTest extends TestCase
         $throttle->recordSuccess(1);
         $this->assertSame(5, $throttle->allowedConcurrency(1));
 
-        for ($i = 0; $i < 5 + 6 + 7; $i++) {
+        for ($i = 0; $i < 5 + 6 + 20; $i++) {
+            $throttle->recordSuccess(1);
+        }
+        $this->assertSame(7, $throttle->allowedConcurrency(1), 'The rejected level is not tried again right away.');
+
+        $this->travel(601)->seconds();
+        for ($i = 0; $i < 7; $i++) {
             $throttle->recordSuccess(1);
         }
         $this->assertSame(8, $throttle->allowedConcurrency(1));
+    }
+
+    public function test_concurrency_settles_at_the_provider_limit_instead_of_probing_it_repeatedly(): void
+    {
+        $throttle = app(TaskGenerationThrottle::class);
+        $providerLimit = 2;
+        $rejections = 0;
+        for ($round = 0; $round < 40; $round++) {
+            $this->travel($throttle->cooldownSeconds(1) + 1)->seconds();
+            $allowed = $throttle->allowedConcurrency(1);
+            for ($i = 0; $i < min($allowed, $providerLimit); $i++) {
+                $throttle->recordSuccess(1);
+            }
+            if ($allowed > $providerLimit) {
+                $throttle->recordThrottled(1, 5);
+                $rejections++;
+            }
+        }
+
+        $this->assertLessThanOrEqual(4, $rejections);
+        $this->assertSame($providerLimit, $throttle->allowedConcurrency(1));
     }
 
     public function test_circuit_opens_only_after_consecutive_provider_failures(): void
