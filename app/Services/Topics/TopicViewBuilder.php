@@ -299,7 +299,7 @@ final class TopicViewBuilder
             return false;
         }
 
-        $approval = $article->relationLoaded('latestTopicReview') ? ($article->latestTopicReview === null || ($article->latestTopicReview->review_status === 'approved' && ($article->latestTopicReview->content_hash === null || hash_equals($article->latestTopicReview->content_hash, $article->reviewContentHash())))) : $this->eligibility->hasCurrentApproval($article);
+        $approval = $article->relationLoaded('latestTopicReview') ? ($article->latestTopicReview === null || ($article->latestTopicReview->review_status === 'approved' && $article->matchesReviewContentHash($article->latestTopicReview->content_hash))) : $this->eligibility->hasCurrentApproval($article);
 
         return $article->review_status === 'approved' ? $approval
             : ($article->review_status === 'auto_approved' && ! $this->eligibility->manualReviewRequired($article));

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\GeoFlow\ArticleContentIdentity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -27,11 +28,23 @@ class Article extends Model
         });
     }
 
+    /** 审核绑定正文的实质内容；仅空白或换行风格变化不会让审核失效。 */
     public function reviewContentHash(): string
     {
-        return hash('sha256', json_encode($this->only([
+        return ArticleContentIdentity::hash($this);
+    }
+
+    /** @return list<string> 当前口径在前，其后是升级前按原始字节计算的历史口径。 */
+    public function acceptedReviewContentHashes(): array
+    {
+        return [$this->reviewContentHash(), hash('sha256', json_encode($this->only([
             'title', 'content', 'excerpt', 'keywords', 'meta_description',
-        ]), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        ]), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))];
+    }
+
+    public function matchesReviewContentHash(?string $hash): bool
+    {
+        return $hash === null || in_array($hash, $this->acceptedReviewContentHashes(), true);
     }
 
     public function scopeScheduledCandidates(Builder $query, Task $task): Builder
