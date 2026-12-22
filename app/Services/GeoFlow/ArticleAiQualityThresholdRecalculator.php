@@ -42,7 +42,7 @@ class ArticleAiQualityThresholdRecalculator
                     ]);
                     $inspection = app(ArticleAiQualityInspectionService::class);
                     $selection = app(ArticleAiQualityVersionPolicy::class)->selection((int) $article->id);
-                    if (! hash_equals((string) $source->input_fingerprint, $inspection->currentFingerprint($article, $oldPolicy, $inspection->rules(), $selection))
+                    if (! $inspection->checkFingerprintMatches($source, $article, $oldPolicy, $inspection->rules(), $selection)
                         || ! $inspection->retrievalBasisMatches($source, $oldPolicy, $inspection->rules())) {
                         return false;
                     }
@@ -54,7 +54,10 @@ class ArticleAiQualityThresholdRecalculator
                     }
                     $score = $scorer->score($input, (int) $policy['pass_score'], (int) $policy['manual_override_min_score']);
                     // Score-derived reasons must follow the new threshold; execution blockers remain.
-                    $externalReasons = array_diff((array) $source->gate_reasons, ['score_below_threshold', 'confirmed_hard_blocker', 'model_output_truncated']);
+                    $externalReasons = array_diff((array) $source->gate_reasons, [
+                        'score_below_threshold', 'confirmed_hard_blocker', 'model_output_truncated',
+                        'evidence_gap_review_required', 'unverified_blocker_review_required',
+                    ]);
                     $gateReasons = array_values(array_unique(array_merge($externalReasons, (array) ($score['gate_reasons'] ?? []))));
                     if ($score['decision'] === 'passed' && $gateReasons !== []) {
                         $score['decision'] = 'needs_review';
@@ -82,6 +85,7 @@ class ArticleAiQualityThresholdRecalculator
                     $check->forceFill([
                         'request_key' => (string) Str::uuid(), 'active_dedupe_key' => null, 'supersedes_check_id' => $source->id,
                         'input_fingerprint' => $inspection->currentFingerprint($article, $policy, $inspection->rules(), $selection),
+                        'algorithm_version' => $selection['algorithm_version'],
                         'retrieval_basis_hash' => $newBasis->hash(),
                         'pass_score' => $policy['pass_score'], 'manual_override_min_score' => $policy['manual_override_min_score'],
                         'decision' => $score['decision'], 'score' => $score['score'], 'gate_reasons' => $gateReasons,

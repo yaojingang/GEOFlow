@@ -6,26 +6,9 @@ use InvalidArgumentException;
 
 final class ArticleAiQualityScorerV2
 {
-    private const DIMENSION_MAXIMUMS = [
-        'knowledge_consistency' => 35,
-        'data_traceability' => 25,
-        'advertising_compliance' => 30,
-        'content_integrity' => 10,
-    ];
+    private const DIMENSION_MAXIMUMS = ArticleAiQualityScorePolicy::DIMENSION_MAXIMUMS;
 
-    private const CODE_DIMENSIONS = [
-        'knowledge_contradiction' => 'knowledge_consistency',
-        'unsupported_claim' => 'knowledge_consistency',
-        'data_mismatch' => 'data_traceability',
-        'citation_missing' => 'data_traceability',
-        'citation_scope_mismatch' => 'data_traceability',
-        'source_declared_unverified' => 'data_traceability',
-        'ad_absolute_claim' => 'advertising_compliance',
-        'ad_false_or_misleading' => 'advertising_compliance',
-        'ad_industry_specific' => 'advertising_compliance',
-        'ad_identifiability' => 'advertising_compliance',
-        'content_integrity' => 'content_integrity',
-    ];
+    private const CODE_DIMENSIONS = ArticleAiQualityScorePolicy::CODE_DIMENSIONS;
 
     private const DEDUCTIONS = [
         'knowledge_consistency' => ['critical' => 20, 'high' => 10, 'medium' => 5, 'low' => 2],
@@ -116,6 +99,7 @@ final class ArticleAiQualityScorerV2
 
             $groups[$rootKey]['occurrences'][] = $occurrence;
             $hardBlocker = ($groups[$rootKey]['hard_blocker'] ?? false) === true || ($issue['hard_blocker'] ?? false) === true;
+            $previous = $groups[$rootKey];
             if ($this->severityRank((string) ($issue['severity'] ?? 'medium'))
                 > $this->severityRank((string) ($groups[$rootKey]['severity'] ?? 'medium'))) {
                 $occurrences = $groups[$rootKey]['occurrences'];
@@ -123,7 +107,9 @@ final class ArticleAiQualityScorerV2
                     'root_cause_key' => $rootKey,
                     'occurrences' => $occurrences,
                 ]);
+                $issue = $previous;
             }
+            $groups[$rootKey] = (new ArticleAiQualityScorePolicy)->preferVerified($groups[$rootKey], $issue);
             $groups[$rootKey]['hard_blocker'] = $hardBlocker;
         }
 

@@ -136,7 +136,7 @@ class AtomicFactInspectionTest extends TestCase
         }
     }
 
-    public function test_critical_cross_library_conflicts_block_regardless_of_library_creation_order(): void
+    public function test_critical_cross_library_conflicts_require_review_regardless_of_library_creation_order(): void
     {
         foreach ([['normal', 'critical'], ['critical', 'normal']] as $index => $importance) {
             [$first] = $this->readyLibrary('product.version.'.$index, '版本', 'version', '版本是 v2.1.0。', 'v2.1.0', importance: $importance[0]);
@@ -152,8 +152,10 @@ class AtomicFactInspectionTest extends TestCase
             foreach ([ArticleAiQualityScorer::class, ArticleAiQualityScorerV2::class] as $scorer) {
                 $score = app($scorer)->score($result + ['knowledge_coverage' => 'sufficient'], 75, 60);
                 $this->assertGreaterThanOrEqual(75, $score['score']);
-                $this->assertSame('blocked', $score['decision']);
-                $this->assertContains('confirmed_hard_blocker', $score['gate_reasons']);
+                // 知识库自相矛盾不是文章的错误：不能自动通过，但由人工核对而不是直接禁止发布。
+                $this->assertSame('needs_review', $score['decision']);
+                $this->assertContains('unverified_blocker_review_required', $score['gate_reasons']);
+                $this->assertSame('knowledge_conflict', data_get($score, 'issues.0.verification'));
             }
         }
     }

@@ -3137,7 +3137,7 @@ class ArticleAiQualityInspectionServiceTest extends TestCase
             $this->assertSame(90, $done->score, $condition);
             $this->assertSame('passed', $done->decision, $condition);
             $this->assertSame([], $done->gate_reasons, $condition);
-            $this->assertSame('score-release-1', data_get($done->execution_meta, 'score_policy.version'));
+            $this->assertSame('score-release-2', data_get($done->execution_meta, 'score_policy.version'));
             $worker = app(WorkerExecutionService::class);
             if ($condition === 'paused') {
                 try {
@@ -3179,7 +3179,7 @@ class ArticleAiQualityInspectionServiceTest extends TestCase
         $this->assertSame('passed', $done->decision);
         $this->assertSame('insufficient', $done->knowledge_coverage);
         $this->assertTrue(data_get($done->coverage_meta, 'safe_for_auto_release'));
-        $this->assertSame('score-release-1', data_get($done->execution_meta, 'score_policy.version'));
+        $this->assertSame('score-release-2', data_get($done->execution_meta, 'score_policy.version'));
         $worker = app(WorkerExecutionService::class);
         (new ReflectionMethod($worker, 'publishDueDraftArticle'))->invoke($worker, $article->fresh()->task);
         $this->assertSame('published', $article->fresh()->status);

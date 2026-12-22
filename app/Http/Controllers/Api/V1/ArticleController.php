@@ -396,6 +396,10 @@ class ArticleController extends BaseApiController
                     trim((string) $request->input('reason', '')),
                     $auth->auditAdminId,
                     (int) ($auth->token['id'] ?? 0),
+                    $this->elevatedQualityRelease($request),
+                    $request->boolean('publish'),
+                    $request->filled('workflow_version') ? $request->integer('workflow_version') : null,
+                    $request->filled('check_id') ? $request->integer('check_id') : null,
                 )),
                 fingerprintContext: fn (): array => $articles->aiQualityIdempotencyContext(
                     $article,
@@ -415,6 +419,21 @@ class ArticleController extends BaseApiController
 
             throw $exception;
         }
+    }
+
+    /** 更高权限放行必须同时明确确认风险，避免自动化脚本误用。 */
+    private function elevatedQualityRelease(Request $request): bool
+    {
+        if (! $request->boolean('elevated')) {
+            return false;
+        }
+        if (! $request->boolean('acknowledge_risk')) {
+            throw new ApiException('validation_failed', __('article_quality_flow.errors.acknowledge_required'), 422, [
+                'field_errors' => ['acknowledge_risk' => __('article_quality_flow.errors.acknowledge_required')],
+            ]);
+        }
+
+        return true;
     }
 
     public function startAiOptimization(

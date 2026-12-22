@@ -942,6 +942,11 @@
             "name": "2026_12_22_110000_widen_task_content_type_columns",
             "sha256": "0da0f678b677bb3c912ad5471436b54bb87fb6e93ce36acf2f10555ece61f7d1",
             "online": false
+        },
+        {
+            "name": "2026_12_22_130000_create_article_ai_quality_releases_table",
+            "sha256": "7b4ea5bd03a719de5d8d8a5b6f27330a7a8aacae9208a39212d955598c8885d2",
+            "online": false
         }
     ],
     "compatibility": {

@@ -29,6 +29,7 @@ use App\Services\GeoFlow\KnowledgeFacts\ArticleAtomicFactInspector;
 use App\Support\GeoFlow\AiModelFailoverDecider;
 use App\Support\GeoFlow\AiQualityRetrievalBasis;
 use App\Support\GeoFlow\AiQualityRetrievalMode;
+use App\Support\GeoFlow\ArticleContentIdentity;
 use App\Support\GeoFlow\ArticleWorkflow;
 use Carbon\CarbonInterface;
 use Illuminate\Database\QueryException;
@@ -799,12 +800,8 @@ class ArticleAiQualityInspectionService
             );
         }
         $executionVersion = (string) data_get($executionMeta, 'version_selection.execution', 'legacy');
-        $currentArticleHash = hash('sha256', json_encode(
-            $this->policyResolver->articleSnapshot($check->article),
-            JSON_UNESCAPED_UNICODE,
-        ));
         if ((string) $check->evaluation_mode !== 'optimization_candidate'
-            && ! hash_equals((string) $check->article_content_hash, $currentArticleHash)) {
+            && ! $this->inspectedTextUnchanged($check, $check->article)) {
             return $this->markStale($check);
         }
 
@@ -1429,6 +1426,72 @@ class ArticleAiQualityInspectionService
         );
     }
 
+    /**
+     * 判断质检结果是否仍对应当前文章和质检依据。
+     *
+     * 只有空白或换行风格不同的正文按原质检正文比较；判定规则升级但“通过”范围不变时沿用历史结果。
+     *
+     * @param  array<string, mixed>  $policy
+     * @param  array<string, mixed>|null  $rules
+     * @param  array<string, mixed>|null  $versionSelection
+     */
+    public function checkFingerprintMatches(
+        ArticleAiQualityCheck $check,
+        Article $article,
+        array $policy,
+        ?array $rules = null,
+        ?array $versionSelection = null,
+    ): bool {
+        $versionSelection ??= $this->versionPolicy->selection((int) $article->id);
+        foreach (ArticleAiQualityScorePolicy::COMPATIBLE_VERSIONS as $version) {
+            $compatible = str_replace(
+                'decision='.ArticleAiQualityScorePolicy::VERSION,
+                'decision='.$version,
+                (string) ($versionSelection['algorithm_version'] ?? ''),
+            );
+            if ((string) $check->algorithm_version === $compatible) {
+                $versionSelection['algorithm_version'] = $compatible;
+                break;
+            }
+        }
+
+        return hash_equals((string) $check->input_fingerprint, $this->currentFingerprint(
+            $this->withInspectedText($article, $check),
+            $policy,
+            $rules ?? $this->rules(),
+            $versionSelection,
+        ));
+    }
+
+    /** 当前文章是否仍是本次质检所检查的那份正文（忽略空白和换行风格差异）。 */
+    public function inspectedTextUnchanged(ArticleAiQualityCheck $check, Article $article): bool
+    {
+        $snapshot = is_array($check->article_snapshot) ? $check->article_snapshot : [];
+        if ($snapshot === []) {
+            return hash_equals((string) $check->article_content_hash, hash('sha256', json_encode(
+                $this->policyResolver->articleSnapshot($article),
+                JSON_UNESCAPED_UNICODE,
+            )));
+        }
+
+        return (int) ($snapshot['task_id'] ?? 0) === (int) $article->task_id
+            && ArticleContentIdentity::same($article, $snapshot);
+    }
+
+    private function withInspectedText(Article $article, ArticleAiQualityCheck $check): Article
+    {
+        $snapshot = is_array($check->article_snapshot) ? $check->article_snapshot : [];
+        if ($snapshot === [] || ! $this->inspectedTextUnchanged($check, $article)) {
+            return $article;
+        }
+        $inspected = clone $article;
+        foreach (ArticleContentIdentity::fields($snapshot) as $field => $value) {
+            $inspected->setAttribute($field, $value);
+        }
+
+        return $inspected;
+    }
+
     public function tryStartSampledFallback(
         ArticleAiQualityCheck|int $check,
         Throwable $exception,
@@ -1582,11 +1645,7 @@ class ArticleAiQualityInspectionService
 
         $check = ArticleAiQualityCheck::query()->with(['article', 'segments'])->findOrFail($checkId);
         $articleSnapshot = is_array($check->article_snapshot) ? $check->article_snapshot : [];
-        $currentArticleHash = hash('sha256', json_encode(
-            $this->policyResolver->articleSnapshot($check->article),
-            JSON_UNESCAPED_UNICODE,
-        ));
-        if (! hash_equals((string) $check->article_content_hash, $currentArticleHash)) {
+        if (! $this->inspectedTextUnchanged($check, $check->article)) {
             return $this->markStale($check);
         }
 
@@ -3174,14 +3233,8 @@ class ArticleAiQualityInspectionService
                     ? $this->policyResolver->resolveForManualInspection($article)
                     : $this->policyResolver->resolve($article);
                 $this->policyResolver->assertExecutable($policy);
-                $currentFingerprint = $this->currentFingerprint(
-                    $article,
-                    $policy,
-                    $this->rules(),
-                    $this->versionPolicy->selection((int) $article->id),
-                );
                 $basisIsCurrent = $basisIsCurrent
-                    && hash_equals((string) $check->input_fingerprint, $currentFingerprint)
+                    && $this->checkFingerprintMatches($check, $article, $policy)
                     && $this->retrievalBasisMatches($check, $policy, $this->rules());
             } catch (Throwable $exception) {
                 $basisIsCurrent = false;
@@ -3276,13 +3329,7 @@ class ArticleAiQualityInspectionService
         try {
             if (! $basisChanged) {
                 $this->policyResolver->assertExecutable($policy);
-                $currentFingerprint = $this->currentFingerprint(
-                    $article,
-                    $policy,
-                    $this->rules(),
-                    $this->versionPolicy->selection((int) $article->id),
-                );
-                $basisChanged = ! hash_equals((string) $check->input_fingerprint, $currentFingerprint)
+                $basisChanged = ! $this->checkFingerprintMatches($check, $article, $policy)
                     || ! $this->retrievalBasisMatches($check, $policy, $this->rules());
             }
         } catch (Throwable $exception) {

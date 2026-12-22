@@ -21,10 +21,34 @@ AI 质检覆盖知识一致性、数据与引文、广告合规风险和内容�
 
 - `passed`：达到通过线，且没有 hard blocker、重要不确定项或无效证据引用。
 - `needs_review`：分数未达到通过线，或证据覆盖不足、存在重要不确定项、模型输出被截断。
-- `blocked`：存在已确认 hard blocker，或总分低于人工放行线。
+- `blocked`：存在已核实的 hard blocker，或仅按已核实的问题计算仍低于人工放行线。已核实指正文中存在模型引用的原句，并有有效的知识依据或规则编号。
 - `error`：模型、证据检索、队列或业务截止时间导致本次检查失败。
 
 证据缺失会形成 `unverified` 和人工确认项。只有受管证据与文章主张在主体、数值、时间或范围上明确冲突时，才形成已确认冲突。页面短编号 `K1`、`K2` 仅用于展示，评分使用 `knowledge_base_id + chunk_id + content_hash` 稳定来源键。
+
+### 人工放行
+
+| 结论 | 谁可以放行 | 要求 |
+| --- | --- | --- |
+| `needs_review`，且不低于人工放行线 | 有文章管理权限的账号 | 填写至少 4 个字的依据 |
+| 自动优化失败、过期、需复核或未达目标 | 有文章管理权限的账号 | 同上 |
+| `blocked`、低于人工放行线、质检失败、超时、质检配置不可用 | 管理员、超级管理员（`articles.quality.force_release`） | 至少 10 个字的依据，并确认承担责任 |
+
+托管站任务的文章只能由超级管理员放行。基础风险的禁止结论没有人工放行，需要修改正文。
+
+放行记录保存在 `article_ai_quality_releases`，审计事件为 `article_quality_release_granted`。管理员放行不会改写质检结论，只对人工发布及其后续分发有效，自动发布不会使用。放行绑定正文：只改空白或换行不受影响，内容变化后需要重新确认，驳回或撤回审核会撤销放行。
+
+API 使用原有接口 `POST /api/v1/articles/{id}/ai-quality/override`，新增可选参数：
+
+- `elevated`：执行管理员放行，必须同时传 `acknowledge_risk=true`。
+- `publish`：放行后立即发布，仍受人工审核和基础风险约束。
+- `workflow_version`、`check_id`：放行人看到的文章版本和质检编号。任一项已变化时返回 409，需要重新查看后再放行。后台页面始终提交这两项。
+
+### 升级到 score-release-2
+
+执行数据库迁移即可。旧结果继续有效，不会批量重检。旧规则判定为 `blocked` 的文章不会自动改判，需要在文章编辑页重新质检。
+
+任务开启自动优化但系统未开放该能力时，已通过质检的文章可以人工发布；自动发布仍要求分数达到任务设定的优化目标。托管站文章不适用此规则，需要超级管理员放行或在任务中关闭自动优化。
 
 ## 运行链路
 
@@ -311,11 +335,19 @@ php artisan geoflow:evaluate-ai-quality --live --model=MODEL_ID
 查看 `gate_reasons`，常见原因包括：
 
 - `evidence_coverage_partial` 或 `evidence_coverage_insufficient`。
-- `high_materiality_uncertainty`。
-- `model_output_truncated`。
-- `unresolved_reference`。
+- `claim_coverage_incomplete`：关键事实未完成检查。
+- `unverified_blocker_review_required`：模型报告了严重问题，但引用的原句或依据无法核实。
+- `evidence_gap_review_required`：主要因依据不足而低分，分数停在人工放行线。
+- `model_output_truncated`：模型输出不完整。
 
-v2 将未证实主张作为人工确认项，质量分可保持较高。门禁结论与质量分表达不同风险信号。
+未证实的主张会扣分，但不会单独造成禁止发布。
+
+### 质检后仍无法发布
+
+1. 打开文章编辑页，查看顶部“发布进度”列出的原因和下一步。
+2. 审核未通过时选择立即发布，修改和发布请求都会保存，审核通过后自动继续。
+3. 质检进行中选择立即发布，质检通过后自动发布，无需重复操作。
+4. 已发布文章的修改未通过检查时，线上版本保持不变，本次修改不会保存。先将文章保留为草稿，再编辑。
 
 ### 缓存或生成证据疑似陈旧
 

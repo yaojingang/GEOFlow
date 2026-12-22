@@ -21,6 +21,7 @@ class ArticleAiQualityGate
         private readonly ArticleAiQualityInspectionService $inspectionService,
         private readonly ArticleAiQualityVersionPolicy $versionPolicy,
         private readonly ArticlePublicationEligibilityService $publicationEligibility,
+        private readonly ArticleAiQualityReleaseLedger $releaseLedger,
     ) {}
 
     /**
@@ -72,12 +73,6 @@ class ArticleAiQualityGate
             $policy['model_candidates'] = $this->policyResolver->modelCandidates($policy);
 
             $versionSelection = $this->versionPolicy->selection((int) $article->id);
-            $currentFingerprint = $this->inspectionService->currentFingerprint(
-                $article,
-                $policy,
-                $this->inspectionService->rules(),
-                $versionSelection,
-            );
             $check = ArticleAiQualityCheck::query()
                 ->where('article_id', $article->id)
                 ->where('gate_applied', true)
@@ -111,7 +106,7 @@ class ArticleAiQualityGate
             if ($check === null) {
                 return (int) $model->getKey();
             }
-            if (! hash_equals((string) $check->input_fingerprint, $currentFingerprint)
+            if (! $this->inspectionService->checkFingerprintMatches($check, $article, $policy, $this->inspectionService->rules(), $versionSelection)
                 || ! $this->inspectionService->retrievalBasisMatches(
                     $check,
                     $policy,
@@ -181,6 +176,16 @@ class ArticleAiQualityGate
         if (! ($policy['required'] ?? false)) {
             return null;
         }
+        $check = ArticleAiQualityCheck::query()
+            ->where('article_id', $article->id)
+            ->where('gate_applied', true)
+            ->latest('id')
+            ->lockForUpdate()
+            ->first();
+        // 人工放行只服务于人工发布及其后续交付，自动发布不会进入这里。
+        if ($this->releaseLedger->honour($article, $check, $trigger, $adminId)) {
+            return $check;
+        }
         $optimization = ArticleAiOptimizationRun::query()
             ->where('article_id', (int) $article->id)
             ->latest('id')
@@ -216,19 +221,6 @@ class ArticleAiQualityGate
         $policy['model_candidates'] = $this->policyResolver->modelCandidates($policy);
         $versionSelection = $this->versionPolicy->selection((int) $article->id);
 
-        $currentFingerprint = $this->inspectionService->currentFingerprint(
-            $article,
-            $policy,
-            $this->inspectionService->rules(),
-            $versionSelection,
-        );
-        $check = ArticleAiQualityCheck::query()
-            ->where('article_id', $article->id)
-            ->where('gate_applied', true)
-            ->latest('id')
-            ->lockForUpdate()
-            ->first();
-
         $optimizationStillApplies = $optimization && $check && (
             in_array((int) $check->id, array_filter([
                 (int) $optimization->source_check_id,
@@ -242,6 +234,10 @@ class ArticleAiQualityGate
         if ($optimizationStillApplies && $optimization->trigger === ArticleAiOptimizationRun::TRIGGER_TASK_AUTO
             && ($this->publicationEligibility->optimizationBlockReason($article, $check, $policy) === null
                 || $this->publicationEligibility->canRestartOptimizationForCurrentIntent($article, $optimization))) {
+            $optimizationStillApplies = false;
+        }
+        // 放行人已核实结论并填写依据时，优化失败、过期或未达标不再阻止记录放行；自动发布不走放行，仍会被拦下。
+        if ($explicitOverride) {
             $optimizationStillApplies = false;
         }
         if ($optimizationStillApplies && (string) $optimization->status === ArticleAiOptimizationRun::STATUS_STALE) {
@@ -275,7 +271,7 @@ class ArticleAiQualityGate
             );
         }
 
-        if (! hash_equals((string) $check->input_fingerprint, $currentFingerprint)
+        if (! $this->inspectionService->checkFingerprintMatches($check, $article, $policy, $this->inspectionService->rules(), $versionSelection)
             || ! $this->inspectionService->retrievalBasisMatches(
                 $check,
                 $policy,
@@ -365,6 +361,13 @@ class ArticleAiQualityGate
 
         if ($check->decision === 'passed') {
             $blockReason = $this->publicationEligibility->optimizationBlockReason($article, $check, $policy);
+            // 未开放的优化能力无法把分数继续推高，不能让它挡住已通过质检的文章被人工发布和交付；自动发布和托管站仍会被拦下。
+            $automaticPublish = $trigger === 'worker_publish'
+                || ($trigger === 'ai_quality_passed' && $article->publication_intent !== 'immediate');
+            if ($blockReason === 'optimization_capability_unavailable' && ! $automaticPublish
+                && ! $this->publicationEligibility->capabilityOutageHoldsPublication($article)) {
+                $blockReason = null;
+            }
             if ($blockReason !== null && ! $explicitOverride) {
                 if ($blockReason === 'optimization_target_not_met') {
                     $meta = (array) $check->execution_meta;
@@ -450,7 +453,7 @@ class ArticleAiQualityGate
         return $article;
     }
 
-    private function cancelOptimizationForOverride(ArticleAiOptimizationRun $run, ?int $adminId): void
+    public function cancelOptimizationForOverride(ArticleAiOptimizationRun $run, ?int $adminId): void
     {
         $candidateIds = ArticleAiOptimizationStep::query()
             ->where('run_id', (int) $run->id)
