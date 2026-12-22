@@ -419,18 +419,7 @@ final class ProjectScopedQueryService
 
     private function snapshotQuery(Project $project): QueryBuilder
     {
-        $scope = new ProjectScope(
-            isUnrestrictedAll: false,
-            isEmpty: false,
-            selectedProject: $project,
-            projectIds: [(int) $project->id],
-            includesPrimarySite: $project->bindsPrimarySite(),
-            hostedSiteProfileIds: $project->hostedSiteProfileIds(),
-            distributionChannelIds: $project->distributionChannelIds(),
-            siteKeys: $project->siteKeys(),
-            availableProjects: collect([$project]),
-            canSelectAllOption: false,
-        );
+        $scope = ProjectScope::forProject($project);
 
         $query = DB::query()->selectRaw('CAST(? AS BIGINT) AS snapshot_id', [(int) $project->id]);
         if ($this->hasTable('articles')) {

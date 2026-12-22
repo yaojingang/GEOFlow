@@ -15,6 +15,7 @@ use App\Models\ManualPublication;
 use App\Models\SiteSetting;
 use App\Services\Admin\AdminAuthorizationService;
 use App\Services\Admin\ProjectScopedQueryService;
+use App\Services\CitySubsites\CitySubsiteAccess;
 use App\Services\CitySubsites\CitySubsiteManagerService;
 use App\Services\GeoFlow\DistributionChannelOperationLeaseService;
 use App\Services\GeoFlow\DistributionOrchestrator;
@@ -46,6 +47,7 @@ final readonly class Phase3DistributionSiteCapabilities
         private LinkPoolSiteService $linkPoolSite,
         private SiteAppearanceService $siteAppearance,
         private AiButlerAttachmentService $attachments,
+        private CitySubsiteAccess $citySubsiteAccess,
     ) {}
 
     public function supports(string $tool): bool
@@ -155,7 +157,11 @@ final readonly class Phase3DistributionSiteCapabilities
                 if (! $admin->canManageProtectedWorkflows() && ! $projectScope->includesPrimarySite) {
                     throw new AuthorizationException('No permission to update primary-site city subsite intro.');
                 }
-                $subsite = CitySubsite::query()->findOrFail((int) ($arguments['city_subsite_id'] ?? 0));
+                $subsites = CitySubsite::query();
+                if (! $admin->canManageProtectedWorkflows()) {
+                    $this->citySubsiteAccess->limitSubsites($subsites, $projectScope);
+                }
+                $subsite = $subsites->findOrFail((int) ($arguments['city_subsite_id'] ?? 0));
                 $updates = array_filter([
                     'intro_title' => array_key_exists('intro_title', $arguments) ? (string) $arguments['intro_title'] : null,
                     'custom_seo_title' => array_key_exists('custom_seo_title', $arguments) ? (string) $arguments['custom_seo_title'] : null,
