@@ -2509,11 +2509,36 @@ function safeFileName(string $value): string
     return trim(is_string($safe) ? $safe : '', '-_.') ?: hash('sha256', $value);
 }
 
-function safeAssetFileName(string $value): string
+// 素材写入站点公开目录，扩展名只能由内容判定，否则持有渠道密钥的人可以写入 .php 并执行。
+function imageAssetExtension(string $content): string
 {
-    $safe = preg_replace('/[^a-zA-Z0-9._-]+/', '-', basename($value));
+    $info = @getimagesizefromstring($content);
+    $extension = match (is_array($info) ? $info[2] : 0) {
+        IMAGETYPE_JPEG => 'jpg',
+        IMAGETYPE_PNG => 'png',
+        IMAGETYPE_GIF => 'gif',
+        IMAGETYPE_WEBP => 'webp',
+        IMAGETYPE_BMP => 'bmp',
+        IMAGETYPE_ICO => 'ico',
+        defined('IMAGETYPE_AVIF') ? constant('IMAGETYPE_AVIF') : -1 => 'avif',
+        default => '',
+    };
+    if ($extension !== '') {
+        return $extension;
+    }
 
-    return trim(is_string($safe) ? $safe : '', '-_.') ?: hash('sha256', $value).'.img';
+    $isSvg = preg_match('/^\s*(?:<\?xml[^>]*\?>\s*)?(?:(?:<!--.*?-->|<!DOCTYPE\s+svg[^>\[]*>)\s*)*<svg[\s>]/is', $content) === 1;
+    $hasActiveContent = preg_match('/<\?(?!xml\s)|<script\b|<foreignObject\b|[\s"\'\/]on[a-z]+\s*=|javascript:/i', $content) !== 0;
+
+    return $isSvg && ! $hasActiveContent ? 'svg' : '';
+}
+
+function safeAssetFileName(string $value, string $extension): string
+{
+    // 主文件名去掉点号，避免 Apache 把 name.php.jpg 当作 PHP 处理。
+    $safe = preg_replace('/[^a-zA-Z0-9_-]+/', '-', pathinfo(basename($value), PATHINFO_FILENAME));
+
+    return (trim(is_string($safe) ? $safe : '', '-_') ?: hash('sha256', $value)).'.'.$extension;
 }
 
 function localizeArticleAssets(array $config, array $article, array $assets): array
@@ -2535,8 +2560,6 @@ function localizeArticleAssets(array $config, array $article, array $assets): ar
             continue;
         }
 
-        $filename = safeAssetFileName((string) ($image['filename'] ?? hash('sha256', $sourceUrl).'.img'));
-        $target = imageAssetsDir($config).'/'.$filename;
         $content = '';
         if (is_string($image['content_base64'] ?? null) && (string) $image['content_base64'] !== '') {
             $decoded = base64_decode((string) $image['content_base64'], true);
@@ -2546,7 +2569,13 @@ function localizeArticleAssets(array $config, array $article, array $assets): ar
             }
         }
 
-        if ($content !== '' && file_put_contents($target, $content) !== false) {
+        $extension = $content !== '' ? imageAssetExtension($content) : '';
+        if ($extension === '') {
+            continue;
+        }
+
+        $filename = safeAssetFileName((string) ($image['filename'] ?? hash('sha256', $sourceUrl)), $extension);
+        if (file_put_contents(imageAssetsDir($config).'/'.$filename, $content) !== false) {
             $localizedUrl = frontAssetPath($config, '/assets/images/'.$filename);
             $replacements[$sourceUrl] = $localizedUrl;
             $path = parse_url($sourceUrl, PHP_URL_PATH);
@@ -2612,11 +2641,39 @@ function verifySignedRequest(array $config, string $method, string $path, string
     if (! hash_equals($expectedSignature, $signature)) {
         jsonResponse(401, ['ok' => false, 'error' => 'signature_invalid']);
     }
+    if ($method !== 'GET') {
+        consumeRequestNonce($config, $nonce, $clockSkew);
+    }
 
     return [
         'event' => $event,
         'idempotency_key' => $idempotencyKey,
     ];
+}
+
+// 时间窗内的写请求只接受一次。随机数保留两倍时间窗，覆盖请求时间早于或晚于本机时钟的情况。
+function consumeRequestNonce(array $config, string $nonce, int $clockSkew): void
+{
+    $directory = storageRoot($config).'/nonces';
+    if (! is_dir($directory) && ! mkdir($directory, 0755, true) && ! is_dir($directory)) {
+        jsonResponse(500, ['ok' => false, 'error' => 'storage_not_writable']);
+    }
+
+    $expiredBefore = time() - ($clockSkew * 2);
+    foreach (glob($directory.'/*') ?: [] as $file) {
+        if ((int) @filemtime($file) < $expiredBefore) {
+            @unlink($file);
+        }
+    }
+
+    $file = $directory.'/'.hash('sha256', $nonce);
+    $handle = @fopen($file, 'x');
+    if ($handle === false) {
+        is_file($file)
+            ? jsonResponse(401, ['ok' => false, 'error' => 'nonce_replayed'])
+            : jsonResponse(500, ['ok' => false, 'error' => 'storage_not_writable']);
+    }
+    fclose($handle);
 }
 
 function articleFiles(array $config): array

@@ -2567,6 +2567,30 @@ class AdminDistributionPageTest extends TestCase
             ->assertSessionMissing('distribution_secret');
     }
 
+    public function test_distribution_password_checks_share_the_sensitive_action_throttle(): void
+    {
+        $channel = DistributionChannel::query()->create([
+            'name' => '限流主站',
+            'domain' => 'throttle.example.com',
+            'endpoint_url' => 'https://throttle.example.com',
+            'status' => 'active',
+        ]);
+        $this->actingAs($this->admin(), 'admin');
+
+        for ($guess = 1; $guess <= 5; $guess++) {
+            $this->post(route('admin.distribution.reveal-secret', ['channelId' => (int) $channel->id]), [
+                'password' => 'wrong-password-'.$guess,
+            ])->assertSessionHasErrors('password');
+        }
+
+        $this->post(route('admin.distribution.reveal-secret', ['channelId' => (int) $channel->id]), [
+            'password' => 'secret-123',
+        ])->assertTooManyRequests();
+        $this->post(route('admin.distribution.download-package', ['channelId' => (int) $channel->id]), [
+            'package_password' => 'secret-123',
+        ])->assertTooManyRequests();
+    }
+
     public function test_distribution_channel_secret_reveal_requires_super_admin(): void
     {
         $channel = DistributionChannel::query()->create([
@@ -4651,6 +4675,55 @@ MD,
         $this->assertSame('/storage/uploads/images/2026/05/hero-demo.png', $payload['assets']['images'][0]['source_url'] ?? null);
         $this->assertSame('image/png', $payload['assets']['images'][0]['mime_type'] ?? null);
         $this->assertNotEmpty($payload['assets']['images'][0]['content_base64'] ?? '');
+    }
+
+    public function test_distribution_payload_does_not_embed_public_files_that_are_not_images(): void
+    {
+        $fixtures = $this->taskFixtures();
+        $article = Article::query()->create([
+            'title' => '引用非图片文件的文章',
+            'slug' => 'article-with-non-image-asset',
+            'excerpt' => '摘要',
+            'content' => "正文\n\n![入口](/index.php)",
+            'category_id' => $fixtures['category']->id,
+            'author_id' => $fixtures['author']->id,
+            'status' => 'published',
+            'review_status' => 'approved',
+            'published_at' => now(),
+        ]);
+
+        $image = app(DistributionPayloadBuilder::class)->build($article)['assets']['images'][0];
+
+        $this->assertSame('/index.php', $image['source_url']);
+        $this->assertArrayNotHasKey('content_base64', $image);
+        $this->assertSame('not_an_image', $image['skip_reason'] ?? null);
+    }
+
+    public function test_distribution_payload_keeps_svg_images_that_start_with_a_comment(): void
+    {
+        $fixtures = $this->taskFixtures();
+        $file = 'svg-payload-'.bin2hex(random_bytes(4)).'.svg';
+        file_put_contents(public_path($file), "<!-- Generator -->\n<svg xmlns=\"http://www.w3.org/2000/svg\"><g/></svg>");
+
+        try {
+            $article = Article::query()->create([
+                'title' => '引用 SVG 的文章',
+                'slug' => 'article-with-svg-asset',
+                'excerpt' => '摘要',
+                'content' => "正文\n\n![图](/{$file})",
+                'category_id' => $fixtures['category']->id,
+                'author_id' => $fixtures['author']->id,
+                'status' => 'published',
+                'review_status' => 'approved',
+                'published_at' => now(),
+            ]);
+            $image = app(DistributionPayloadBuilder::class)->build($article)['assets']['images'][0];
+        } finally {
+            unlink(public_path($file));
+        }
+
+        $this->assertSame('image/svg+xml', $image['mime_type'] ?? null);
+        $this->assertNotEmpty($image['content_base64'] ?? '');
     }
 
     public function test_distribution_payload_does_not_embed_oversized_local_image_assets(): void
