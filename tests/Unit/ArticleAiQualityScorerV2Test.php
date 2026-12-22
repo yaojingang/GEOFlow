@@ -58,6 +58,22 @@ class ArticleAiQualityScorerV2Test extends TestCase
     public function test_category_caps_do_not_weaken_a_critical_hard_blocker(): void
     {
         $result = (new ArticleAiQualityScorerV2)->score($this->qualityResult([[
+            'code' => 'citation_scope_mismatch',
+            'severity' => 'critical',
+            'claim_hash' => 'fabricated-source',
+            'field' => 'content',
+            'quote' => '某权威报告指出',
+            'knowledge_refs' => ['K1'],
+        ]]), 85, 70);
+
+        $this->assertSame(96, $result['score']);
+        $this->assertSame('blocked', $result['decision']);
+        $this->assertContains('confirmed_hard_blocker', $result['gate_reasons']);
+    }
+
+    public function test_a_critical_missing_citation_needs_review_instead_of_blocking(): void
+    {
+        $result = (new ArticleAiQualityScorerV2)->score($this->qualityResult([[
             'code' => 'citation_missing',
             'severity' => 'critical',
             'claim_hash' => 'fabricated-source',
@@ -66,8 +82,8 @@ class ArticleAiQualityScorerV2Test extends TestCase
         ]]), 85, 70);
 
         $this->assertSame(96, $result['score']);
-        $this->assertSame('blocked', $result['decision']);
-        $this->assertContains('confirmed_hard_blocker', $result['gate_reasons']);
+        $this->assertSame('needs_review', $result['decision']);
+        $this->assertContains('unverified_blocker_review_required', $result['gate_reasons']);
     }
 
     public function test_unverified_evidence_deducts_points_and_follows_threshold(): void
