@@ -35,8 +35,11 @@ final class AuthenticateAccountSession
         }
         $op = $request->input('action');
         $sensitive = $op === 'account.password.update' || ($request->input('mode') === 'apply' && in_array($op, ['optimization.start', 'optimization.apply', 'optimization.cancel', 'optimization.rollback', 'browser-clients.revoke'], true));
+        // 这些动作在数据库事务内校验口令，失败会连同数据库限流计数一起回滚，必须在事务外单独计数。
+        $passwordCheck = $request->input('mode') === 'apply' && in_array($op, ['content.tokens.create', 'content.security-settings.password.update', 'content.workspace.protected-actions.execute'], true);
         $limit = match (true) {
             $sensitive => 'admin-sensitive',
+            $passwordCheck => 'account-password-check',
             $op === 'account.recent.list' => 'admin-recent-read',
             default => null,
         };

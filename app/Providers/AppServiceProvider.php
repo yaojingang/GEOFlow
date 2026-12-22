@@ -204,6 +204,11 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(5)->by('admin-sensitive:admin-ip:'.$adminId.'|'.$request->ip()),
             ];
         });
+        RateLimiter::for('account-password-check', function (Request $request): Limit {
+            $adminId = (int) ($request->attributes->get('account_actor')?->getAuthIdentifier() ?? 0);
+
+            return Limit::perMinute(5)->by('account-password-check:admin:'.$adminId);
+        });
         RateLimiter::for('api-ai-quality-manual', function (Request $request): array {
             $auth = $request->attributes->get('api_auth');
             $tokenId = $auth instanceof ApiAuthContext ? (int) ($auth->token['id'] ?? 0) : 0;

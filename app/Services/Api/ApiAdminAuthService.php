@@ -46,12 +46,14 @@ class ApiAdminAuthService
                 ->where('username', $username)
                 ->lockForUpdate()
                 ->first();
-            if ($admin && $this->loginLockService->isLocked($admin)) {
+            // 账号不存在时也执行一次同等成本的哈希校验，避免响应耗时暴露用户名是否存在。
+            $passwordMatches = password_verify($password, $admin ? (string) $admin->password : $this->placeholderPasswordHash());
+            // 锁定状态只告知持有正确密码的人，其余情况与密码错误保持一致。
+            if ($admin && $passwordMatches && $this->loginLockService->isLocked($admin)) {
                 return ['error' => 'account_locked'];
             }
 
             $status = (string) ($admin?->status ?? 'active');
-            $passwordMatches = $admin ? password_verify($password, (string) $admin->password) : false;
             if (! $admin || $status !== 'active' || ! $passwordMatches) {
                 return ['error' => 'invalid_credentials'];
             }
@@ -113,5 +115,10 @@ class ApiAdminAuthService
                 'status' => $admin->status ?? 'active',
             ],
         ];
+    }
+
+    private function placeholderPasswordHash(): string
+    {
+        return sprintf('$2y$%02d$%s', max(4, min(31, (int) config('hashing.bcrypt.rounds', 12))), str_repeat('a', 53));
     }
 }

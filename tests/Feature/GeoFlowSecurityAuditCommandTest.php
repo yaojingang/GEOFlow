@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Contracts\Outbound\HostResolver;
+use App\Models\Admin;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -55,6 +56,41 @@ class GeoFlowSecurityAuditCommandTest extends TestCase
             'findings' => [],
         ], json_decode($output, true, flags: JSON_THROW_ON_ERROR));
         $this->assertStringNotContainsString('2026-07-17', $output);
+    }
+
+    public function test_configuration_audit_reports_published_secrets_and_unsafe_settings(): void
+    {
+        $this->useSafeConfiguration();
+        $this->assertSame([0, []], $this->runConfigurationAudit());
+
+        config()->set('app.debug', true);
+        config()->set('broadcasting.connections.reverb.secret', 'change-this-reverb-secret');
+        config()->set('broadcasting.connections.reverb.options.host', 'geo.example.com');
+        config()->set('database.connections.'.config('database.default').'.password', 'geo_password');
+        config()->set('session.secure', false);
+        config()->set('trustedproxy.proxies', '10.0.0.1,*');
+        Admin::query()->create([
+            'username' => 'published-password',
+            'password' => 'password',
+            'email' => 'published-password@example.com',
+            'display_name' => 'Published Password',
+            'role' => 'super_admin',
+            'status' => 'active',
+        ]);
+
+        $this->assertSame([1, [
+            'CONFIG_ADMIN_DEFAULT_PASSWORD',
+            'CONFIG_APP_DEBUG_ENABLED',
+            'CONFIG_DATABASE_PASSWORD_PUBLISHED',
+            'CONFIG_REVERB_BROADCAST_PUBLIC',
+            'CONFIG_REVERB_SECRET_PUBLISHED',
+            'CONFIG_SESSION_COOKIE_INSECURE',
+            'CONFIG_TRUSTED_PROXIES_WILDCARD',
+        ]], $this->runConfigurationAudit());
+
+        // 升级流程依赖默认审计的退出码，配置问题不能混入其中。
+        [$exitCode] = $this->runAudit(true);
+        $this->assertSame(0, $exitCode);
     }
 
     public function test_human_audit_reports_the_same_clean_result(): void
@@ -604,5 +640,27 @@ class GeoFlowSecurityAuditCommandTest extends TestCase
                 'updated_at' => now(),
             ],
         ]);
+    }
+
+    private function useSafeConfiguration(): void
+    {
+        config()->set('app.debug', false);
+        config()->set('app.url', 'https://geo.example.com');
+        config()->set('broadcasting.default', 'reverb');
+        config()->set('broadcasting.connections.reverb.secret', 'b7c1f0a94e2d');
+        config()->set('broadcasting.connections.reverb.options.host', 'reverb');
+        config()->set('reverb.apps.apps.0.options.host', 'geo.example.com');
+        config()->set('database.connections.'.config('database.default').'.password', 'c93d2ab8e17f');
+        config()->set('session.secure', true);
+        config()->set('trustedproxy.proxies', 'REMOTE_ADDR');
+    }
+
+    /** @return array{int,list<string>} */
+    private function runConfigurationAudit(): array
+    {
+        $exitCode = Artisan::call('geoflow:security-audit', ['--json' => true, '--config' => true]);
+        $report = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+
+        return [$exitCode, array_column($report['findings'], 'code')];
     }
 }

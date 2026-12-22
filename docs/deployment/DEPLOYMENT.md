@@ -186,6 +186,16 @@ $COMPOSE_PROD run --rm app php artisan geoflow:security-audit --json
 
 退出码 `0` 表示没有 finding；退出码 `1` 表示发现问题、需要复核的私网出站例外，或审计无法安全完成。JSON 包含 `schema_version`、`status`、按 severity 汇总的 `summary` 和按稳定 code 排序的 `findings`，不会输出路径、URL、token、owner 或哈希原文。该命令用于 GEOFlow 运行数据与安全配置检查，依赖漏洞检查仍需单独执行 `composer audit`。
 
+部署配置检查使用独立选项，不影响上述默认审计的结果和退出码：
+
+```bash
+$COMPOSE_PROD run --rm app php artisan geoflow:security-audit --config
+```
+
+`--config` 会额外检查调试模式、示例文件中公开的数据库和 Reverb 密钥、会话 Cookie 的 Secure 标记、信任全部来源的代理配置，以及仍在使用的默认管理员密码。
+
+公网入口只转发浏览器使用的 `/reverb/app/`，不再转发 Reverb 的服务端管理接口 `/reverb/apps/`。环境文件缺少 `REVERB_BROADCAST_HOST` 时，服务端广播会走公网域名并失败；升级前请参照 `.env.prod.example` 补齐 `REVERB_BROADCAST_HOST`、`REVERB_BROADCAST_PORT` 和 `REVERB_BROADCAST_SCHEME`。
+
 完成审计处理，再次确认运行中的容器全部来自新镜像，然后将 `GEOFLOW_MANAGED_IMAGE_DELETION_ENABLED=true` 写入生产环境配置，并重新创建会执行图片清理的新版本进程：
 
 ```bash

@@ -2,6 +2,7 @@
 
 namespace App\Services\GeoFlow;
 
+use App\Data\Admin\ProjectScope;
 use App\Data\Api\TaskRunData;
 use App\Exceptions\AiModelAccessException;
 use App\Exceptions\ApiException;
@@ -168,8 +169,9 @@ class TaskLifecycleService
         int $perPage = 20,
         array $filters = [],
         ?Admin $modelViewer = null,
+        ?ProjectScope $projectScope = null,
     ): array {
-        $result = $this->taskMonitoringQueryService->listTasksPaginated($page, $perPage, $filters, $modelViewer);
+        $result = $this->taskMonitoringQueryService->listTasksPaginated($page, $perPage, $filters, $modelViewer, $projectScope);
         $result['items'] = array_map(fn (array $task): array => [
             ...$task,
             'effective_configuration' => $this->taskConfigurationCapabilities($task),

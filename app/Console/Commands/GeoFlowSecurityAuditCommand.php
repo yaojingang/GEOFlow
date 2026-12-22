@@ -8,7 +8,9 @@ use JsonException;
 
 class GeoFlowSecurityAuditCommand extends Command
 {
-    protected $signature = 'geoflow:security-audit {--json : Emit a deterministic machine-readable report}';
+    protected $signature = 'geoflow:security-audit
+        {--json : Emit a deterministic machine-readable report}
+        {--config : Check the deployment configuration instead of data readiness}';
 
     protected $description = 'Run read-only security readiness and integrity checks';
 
@@ -17,7 +19,7 @@ class GeoFlowSecurityAuditCommand extends Command
      */
     public function handle(SecurityAuditService $audit): int
     {
-        $report = $audit->audit();
+        $report = (bool) $this->option('config') ? $audit->auditConfiguration() : $audit->audit();
 
         if ((bool) $this->option('json')) {
             $this->line(json_encode(

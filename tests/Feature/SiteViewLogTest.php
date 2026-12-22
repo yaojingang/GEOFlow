@@ -7,6 +7,7 @@ use App\Models\Author;
 use App\Models\Category;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class SiteViewLogTest extends TestCase
@@ -77,6 +78,18 @@ class SiteViewLogTest extends TestCase
         $this->assertDatabaseCount('view_logs', 0);
 
         Carbon::setTestNow();
+    }
+
+    public function test_visitors_cannot_store_unbounded_user_agents(): void
+    {
+        $this->withHeader('User-Agent', 'Mozilla/5.0 '.str_repeat('长', 6000))->get('/')->assertOk();
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (short)')->get('/')->assertOk();
+
+        $stored = DB::table('view_logs')->orderBy('id')->pluck('user_agent');
+        $this->assertCount(2, $stored);
+        $this->assertSame(1024, mb_strlen((string) $stored[0]));
+        $this->assertStringStartsWith('Mozilla/5.0 ', (string) $stored[0]);
+        $this->assertSame('Mozilla/5.0 (short)', $stored[1]);
     }
 
     private function publishedArticle(): Article

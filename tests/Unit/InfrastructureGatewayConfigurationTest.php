@@ -73,7 +73,7 @@ final class InfrastructureGatewayConfigurationTest extends TestCase
         self::assertStringContainsString('location ^~ /build/assets/', $nginx);
         self::assertStringContainsString('max-age=31536000, immutable', $nginx);
         $this->assertPwaAssetsRemainRevalidatable($nginx);
-        self::assertStringContainsString('location ~ ^/reverb/(app|apps)/', $nginx);
+        self::assertStringContainsString('location ^~ /reverb/app/ {', $nginx);
         self::assertStringContainsString('proxy_set_header Upgrade $http_upgrade;', $nginx);
         self::assertStringContainsString('set $geoflow_reverb reverb:8080;', $nginx);
         self::assertStringContainsString('add_header Cache-Control "no-store" always;', $nginx);
@@ -94,7 +94,7 @@ map "$geoflow_forwarded_port_header:$geoflow_host_port:$geoflow_forwarded_proto"
 }
 NGINX, $nginx);
         $proxyLocations = [
-            $this->nginxLocationBlock($nginx, 'location ~ ^/reverb/(app|apps)/ {'),
+            $this->nginxLocationBlock($nginx, 'location ^~ /reverb/app/ {'),
             $this->nginxLocationBlock($nginx, 'location @geoflow_app {'),
         ];
 
@@ -165,6 +165,28 @@ NGINX, $nginx);
         self::assertStringContainsString("env('BROADCAST_CONNECTION', 'null')", $broadcasting);
         self::assertStringContainsString('BROADCAST_CONNECTION=reverb', $localEnvironment);
         self::assertStringContainsString('BROADCAST_CONNECTION=reverb', $productionEnvironment);
+    }
+
+    public function test_public_gateways_do_not_forward_the_reverb_management_api(): void
+    {
+        foreach (['docker/nginx/default.conf.template', 'docker/nginx/local.conf'] as $path) {
+            $nginx = $this->read($path);
+
+            self::assertSame(1, preg_match_all('~^\s*location [^\n]*/reverb/[^\n]*\{~m', $nginx, $locations), $path);
+            self::assertSame('location ^~ /reverb/app/ {', trim($locations[0][0]), $path);
+        }
+    }
+
+    public function test_production_nginx_keeps_security_headers_where_a_location_overrides_them(): void
+    {
+        $nginx = $this->read('docker/nginx/default.conf.template');
+
+        // 默认 location 直接返回 /storage 等静态文件；声明了 add_header 就不再继承上级响应头。
+        $location = $this->nginxLocationBlock($nginx, 'location / {');
+        self::assertStringContainsString('try_files $uri $uri/ /index.php?$query_string;', $location);
+        self::assertStringContainsString('add_header X-Content-Type-Options nosniff always;', $location);
+        self::assertStringContainsString('add_header X-Frame-Options SAMEORIGIN always;', $location);
+        self::assertStringContainsString('add_header Referrer-Policy strict-origin-when-cross-origin always;', $location);
     }
 
     public function test_production_nginx_does_not_mark_mutable_assets_as_immutable(): void

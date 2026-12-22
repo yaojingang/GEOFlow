@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Data\Admin\ProjectScope;
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use App\Models\Article;
 use App\Models\ChinaRegion;
 use App\Models\CitySubsite;
@@ -10,12 +12,15 @@ use App\Models\CitySubsiteArticle;
 use App\Models\CitySubsiteConfig;
 use App\Models\Topic;
 use App\Models\TopicRevision;
+use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\CitySubsites\ChinaRegionImportService;
+use App\Services\CitySubsites\CitySubsiteAccess;
 use App\Services\CitySubsites\CityTemplateVariableRenderer;
 use App\Services\Site\CitySubsiteResolver;
 use App\Services\Topics\TopicPathService;
 use App\Services\Topics\TopicPayload;
 use App\Support\AdminWeb;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,11 +33,15 @@ class SubsiteContentController extends Controller
         private readonly ChinaRegionImportService $regionImporter,
         private readonly CityTemplateVariableRenderer $renderer,
         private readonly CitySubsiteResolver $resolver,
+        private readonly CitySubsiteAccess $access,
+        private readonly ProjectScopedQueryService $scopedQuery,
     ) {}
 
     public function index(Request $request): View
     {
         $this->regionImporter->ensureSeeded();
+        $admin = $this->authenticatedAdmin();
+        $scope = $this->access->scopeFor($admin);
 
         $tab = in_array($request->query('tab'), ['articles', 'topics', 'intros'], true)
             ? (string) $request->query('tab')
@@ -50,10 +59,10 @@ class SubsiteContentController extends Controller
             ->get(['adcode', 'name']);
 
         $activeSubsite = $subsiteId > 0
-            ? CitySubsite::query()->with('region')->find($subsiteId)
+            ? $this->access->limitSubsites(CitySubsite::query(), $scope)->with('region')->find($subsiteId)
             : null;
 
-        $subsiteOptions = CitySubsite::query()
+        $subsiteOptions = $this->access->limitSubsites(CitySubsite::query(), $scope)
             ->with('region')
             ->when($provinceFilter !== '', fn ($q) => $q->whereHas('region', fn ($rq) => $rq->where('province_adcode', $provinceFilter)))
             ->orderBy('region_adcode')
@@ -61,10 +70,10 @@ class SubsiteContentController extends Controller
             ->get();
 
         $stats = [
-            'articles' => CitySubsiteArticle::query()->count(),
-            'topics' => Topic::query()->where('site_key', 'like', 'city:%')->count(),
-            'intros_custom' => CitySubsite::query()->where('intro_source', '!=', 'template')->count(),
-            'subsites_total' => CitySubsite::query()->count(),
+            'articles' => $this->access->limitSubsiteArticles(CitySubsiteArticle::query(), $scope)->count(),
+            'topics' => $this->cityTopics($scope)->count(),
+            'intros_custom' => $this->access->limitSubsites(CitySubsite::query(), $scope)->where('intro_source', '!=', 'template')->count(),
+            'subsites_total' => $this->access->limitSubsites(CitySubsite::query(), $scope)->count(),
         ];
 
         $viewData = [
@@ -90,7 +99,7 @@ class SubsiteContentController extends Controller
         ];
 
         if ($tab === 'articles') {
-            $query = CitySubsiteArticle::query()
+            $query = $this->access->limitSubsiteArticles(CitySubsiteArticle::query(), $scope)
                 ->with(['subsite.region', 'article:id,title,slug,status,category_id', 'article.category:id,name', 'task:id,name']);
 
             if ($subsiteId > 0) {
@@ -111,14 +120,16 @@ class SubsiteContentController extends Controller
             }
 
             $viewData['articles'] = $query->orderByDesc('published_at')->orderByDesc('id')->paginate(25)->withQueryString();
-            $viewData['primaryArticles'] = Article::query()
+            $primaryArticles = Article::query();
+            $this->scopedQuery->applyArticlesScope($primaryArticles, $scope);
+            $viewData['primaryArticles'] = $primaryArticles
                 ->published()
                 ->orderByDesc('published_at')
                 ->orderByDesc('id')
                 ->limit(50)
                 ->get(['id', 'title']);
         } elseif ($tab === 'topics') {
-            $query = Topic::query()->where('site_key', 'like', 'city:%');
+            $query = $this->cityTopics($scope);
             if ($subsiteId > 0) {
                 $query->where('site_key', 'city:'.$subsiteId);
             } elseif ($provinceFilter !== '') {
@@ -143,13 +154,16 @@ class SubsiteContentController extends Controller
                 ->all();
             $viewData['topicSubsites'] = CitySubsite::query()->with('region')->whereIn('id', $topicSubsiteIds)->get()->keyBy('id');
             $viewData['topics'] = $topics;
-            $viewData['primaryTopics'] = Topic::query()
-                ->where('site_key', 'primary')
-                ->orderByDesc('id')
-                ->limit(50)
-                ->get(['id', 'title']);
+            $viewData['primaryTopics'] = $scope->shouldFilterQueries() && ! $scope->includesPrimarySite
+                ? collect()
+                : Topic::query()
+                    ->where('site_key', 'primary')
+                    ->when($admin->isClient(), fn ($q) => $q->whereNotNull('public_revision_id'))
+                    ->orderByDesc('id')
+                    ->limit(50)
+                    ->get(['id', 'title']);
         } else {
-            $query = CitySubsite::query()->with(['region', 'config']);
+            $query = $this->access->limitSubsites(CitySubsite::query(), $scope)->with(['region', 'config']);
             if ($subsiteId > 0) {
                 $query->whereKey($subsiteId);
             } elseif ($provinceFilter !== '') {
@@ -174,6 +188,7 @@ class SubsiteContentController extends Controller
 
     public function editArticle(CitySubsiteArticle $item): View
     {
+        $this->access->assertSubsiteArticles($this->authenticatedAdmin(), [(int) $item->id]);
         $item->load(['subsite.region', 'article.category']);
 
         return view('admin.subsite-contents.article-edit', [
@@ -186,6 +201,8 @@ class SubsiteContentController extends Controller
 
     public function updateArticle(Request $request, CitySubsiteArticle $item): RedirectResponse
     {
+        $this->access->assertSubsiteArticles($this->authenticatedAdmin(), [(int) $item->id]);
+
         $data = $request->validate([
             'status' => ['required', 'in:published,draft,hidden'],
             'custom_title' => ['nullable', 'string', 'max:255'],
@@ -239,6 +256,11 @@ class SubsiteContentController extends Controller
         if ($items->isEmpty()) {
             return back()->withErrors('未找到选中的分站文章记录。');
         }
+        $admin = $this->authenticatedAdmin();
+        $this->access->assertSubsiteArticles($admin, $items->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all());
+        if ($data['action'] === 'transfer' && ! empty($data['target_subsite_id'])) {
+            $this->access->assertSubsite($admin, (int) $data['target_subsite_id']);
+        }
 
         $affectedSubsiteIds = $items->pluck('city_subsite_id')->unique()->all();
 
@@ -285,6 +307,7 @@ class SubsiteContentController extends Controller
             'title_template' => ['nullable', 'string', 'max:255'],
         ]);
 
+        $this->scopedQuery->assertArticlesAccessible($this->authenticatedAdmin(), [(int) $data['article_id']]);
         $article = Article::query()->findOrFail((int) $data['article_id']);
         $subsites = $this->resolveSubsitesByAdcodes($data['adcodes']);
         if ($subsites->isEmpty()) {
@@ -338,6 +361,7 @@ class SubsiteContentController extends Controller
         ]);
 
         $sourceTopic = Topic::query()->with('publicRevision')->findOrFail((int) $data['source_topic_id']);
+        $this->access->assertTopicSource($this->authenticatedAdmin(), $sourceTopic);
         $subsites = $this->resolveSubsitesByAdcodes($data['adcodes']);
         if ($subsites->isEmpty()) {
             return back()->withErrors('所选区域暂无已绑定的城市分站。');
@@ -416,6 +440,7 @@ class SubsiteContentController extends Controller
 
     public function editIntro(CitySubsite $subsite): View
     {
+        $this->access->assertSubsite($this->authenticatedAdmin(), (int) $subsite->id);
         $subsite->load(['region', 'region.province', 'config']);
         $config = $subsite->config;
         $template = $config?->resolvedCityIntroTemplate() ?? CitySubsiteConfig::defaultCityIntroTemplate();
@@ -438,6 +463,8 @@ class SubsiteContentController extends Controller
 
     public function updateIntro(Request $request, CitySubsite $subsite): RedirectResponse
     {
+        $this->access->assertSubsite($this->authenticatedAdmin(), (int) $subsite->id);
+
         $data = $request->validate([
             'intro_title' => ['nullable', 'string', 'max:200'],
             'intro_summary' => ['nullable', 'string', 'max:1000'],
@@ -487,7 +514,7 @@ class SubsiteContentController extends Controller
             return collect();
         }
 
-        return CitySubsite::query()
+        return $this->access->limitSubsites(CitySubsite::query(), $this->access->scopeFor($this->authenticatedAdmin()))
             ->with(['region', 'config'])
             ->where(function ($q) use ($provCodes, $cityCodes, $directCodes): void {
                 if ($directCodes !== []) {
@@ -501,6 +528,20 @@ class SubsiteContentController extends Controller
                 }
             })
             ->get();
+    }
+
+    /** @return Builder<Topic> */
+    private function cityTopics(ProjectScope $scope): Builder
+    {
+        return $this->access->limitCityTopics(Topic::query()->where('site_key', 'like', 'city:%'), $scope);
+    }
+
+    private function authenticatedAdmin(): Admin
+    {
+        $admin = auth('admin')->user();
+        abort_unless($admin instanceof Admin, 403);
+
+        return $admin;
     }
 
     private function recountSubsiteArticles(int $subsiteId): void

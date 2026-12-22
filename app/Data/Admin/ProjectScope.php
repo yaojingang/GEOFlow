@@ -81,6 +81,23 @@ final class ProjectScope
         );
     }
 
+    /** 仅限单个项目的范围，用于没有操作者上下文的后台作业。 */
+    public static function forProject(Project $project): self
+    {
+        return new self(
+            isUnrestrictedAll: false,
+            isEmpty: false,
+            selectedProject: $project,
+            projectIds: [(int) $project->id],
+            includesPrimarySite: $project->bindsPrimarySite(),
+            hostedSiteProfileIds: $project->hostedSiteProfileIds(),
+            distributionChannelIds: $project->distributionChannelIds(),
+            siteKeys: $project->siteKeys(),
+            availableProjects: collect([$project]),
+            canSelectAllOption: false,
+        );
+    }
+
     public function selectedProjectId(): ?int
     {
         return $this->selectedProject instanceof Project ? (int) $this->selectedProject->id : null;

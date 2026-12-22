@@ -3,10 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
+use App\Models\AiButlerInteraction;
+use App\Models\AiConversation;
 use App\Models\KnowledgeBase;
 use App\Models\ProjectMember;
 use App\Services\Admin\ProjectService;
 use App\Services\AiWorkspace\AiConversationRepository;
+use App\Services\AiWorkspace\Harness\AiButlerInteractionService;
 use App\Services\Api\ContentResult;
 use App\Support\Api\ContentCatalog;
 use App\Support\Api\IntelligenceCatalog;
@@ -42,6 +45,37 @@ final class AccountIntelligenceTest extends TestCase
         }
 
         return $this->postJson(self::API.'/actions', $body, ['X-Client-Request-Id' => $key]);
+    }
+
+    public function test_protected_actions_throttle_guesses_of_the_personal_password(): void
+    {
+        $actor = $this->login('super_admin');
+        $conversation = AiConversation::query()->create([
+            'id' => '01950000-0000-7000-8000-000000000050',
+            'participant_type' => Admin::class,
+            'participant_id' => $actor->id,
+            'title' => '口令限流',
+        ]);
+        $interaction = app(AiButlerInteractionService::class)->createPending(
+            $conversation->id, (int) $actor->id, AiButlerInteraction::KIND_PROTECTED_ACTION, '创建 API Token',
+            ['protected_action' => 'create_api_token', 'arguments' => ['name' => 'Guessed token', 'scopes' => ['articles:read']]],
+            null, 'request_protected_action', 'create_api_token',
+        );
+        $guess = function (string $password, string $id) use ($conversation, $interaction): TestResponse {
+            $input = [
+                'target' => ['conversation' => $conversation->id, 'interaction' => $interaction->id],
+                'form' => ['current_password' => $password],
+            ];
+            $plan = $this->op('workspace.protected-actions.execute', $input, 'preview')->assertOk()->json('data.plan');
+
+            return $this->op('workspace.protected-actions.execute', $input, 'apply', $plan, $id);
+        };
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $guess('wrong-'.$attempt, 'guess-number-'.$attempt)->assertStatus(422);
+        }
+        $guess('test-matrix', 'guess-number-6')->assertTooManyRequests();
+        $this->assertDatabaseMissing('personal_access_tokens', ['name' => 'Guessed token']);
     }
 
     public function test_live_route_guards_and_five_role_catalog_match_every_operation(): void
