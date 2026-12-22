@@ -50,7 +50,8 @@ class TaskGenerationThrottleTest extends TestCase
 
         $this->assertGreaterThanOrEqual(30, $waits[1]);
         $this->assertGreaterThanOrEqual(60, $waits[2]);
-        $this->assertLessThanOrEqual(1125, max($waits));
+        $this->assertGreaterThanOrEqual(300, max($waits));
+        $this->assertLessThanOrEqual(375, max($waits), 'A recovered provider is retried within a few minutes.');
         $this->travel($throttle->cooldownSeconds(1) + 1)->seconds();
         $this->assertSame(1, $throttle->allowedConcurrency(1));
     }

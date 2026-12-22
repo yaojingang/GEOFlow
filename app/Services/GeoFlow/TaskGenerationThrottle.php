@@ -22,7 +22,8 @@ final class TaskGenerationThrottle
 
     private const FAILURE_THRESHOLD = 5;
 
-    private const MAX_COOLDOWN_SECONDS = 900;
+    /** 冷却结束后只放行降低后的并发试探，代价很小；上限过长会让供应商恢复后仍空等。 */
+    private const MAX_COOLDOWN_SECONDS = 300;
 
     private const STATE_TTL_SECONDS = 7200;
 
