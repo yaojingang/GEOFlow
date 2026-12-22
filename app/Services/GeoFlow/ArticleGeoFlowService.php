@@ -2,6 +2,7 @@
 
 namespace App\Services\GeoFlow;
 
+use App\Data\Admin\ProjectScope;
 use App\Exceptions\ApiException;
 use App\Exceptions\ArticleAiQualityGateException;
 use App\Exceptions\ArticleRiskGateException;
@@ -14,6 +15,7 @@ use App\Models\Category;
 use App\Models\DistributionChannel;
 use App\Models\KnowledgeBase;
 use App\Models\Task;
+use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\Site\UrlChangeGuard;
 use App\Services\Site\UrlChangeInspector;
 use App\Support\Admin\ArticleAiQualityProgressPresenter;
@@ -40,12 +42,15 @@ class ArticleGeoFlowService
         private readonly ArticleSlugRegistry $articleSlugRegistry,
     ) {}
 
-    public function listArticles(int $page = 1, int $perPage = 20, array $filters = []): array
+    public function listArticles(int $page = 1, int $perPage = 20, array $filters = [], ?ProjectScope $projectScope = null): array
     {
         $page = max(1, $page);
         $perPage = max(1, min(100, $perPage));
 
         $query = Article::query();
+        if ($projectScope instanceof ProjectScope) {
+            app(ProjectScopedQueryService::class)->applyArticlesScope($query, $projectScope);
+        }
 
         $qualityFilter = trim((string) ($filters['ai_quality_status'] ?? ''));
         if ($qualityFilter !== '') {

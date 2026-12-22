@@ -6,6 +6,11 @@ use App\Enums\AdminRole;
 use App\Models\Admin;
 use App\Models\AiButlerInteraction;
 use App\Models\AiConversation;
+use App\Models\Article;
+use App\Models\Author;
+use App\Models\Category;
+use App\Models\Task;
+use App\Services\Admin\ProjectService;
 use App\Services\AiWorkspace\Harness\AiButlerInteractionService;
 use App\Services\AiWorkspace\Harness\HarnessRequestSigner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,6 +18,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 final class HarnessPhase2WorkflowTest extends TestCase
@@ -151,6 +157,65 @@ final class HarnessPhase2WorkflowTest extends TestCase
                 ->assertJsonPath('ok', true)
                 ->assertJsonPath('tool', $case['tool']);
         }
+    }
+
+    public function test_content_lists_and_draft_inputs_stay_inside_the_assigned_projects(): void
+    {
+        $root = $this->createAdmin('p2_scope_root', AdminRole::SuperAdmin);
+        $admin = $this->createAdmin('p2_scope_admin', AdminRole::Admin);
+        $admin->forceFill(['project_scope_mode' => 'assigned'])->save();
+        $projects = app(ProjectService::class);
+        $foreign = $projects->createProject($root, ['name' => 'Foreign project']);
+        // 同时加入两个项目时没有“当前项目”，这正是列表过去失去过滤条件的场景。
+        $owned = [
+            $projects->createProject($root, ['name' => 'Owned project A', 'member_ids' => [$admin->id]]),
+            $projects->createProject($root, ['name' => 'Owned project B', 'member_ids' => [$admin->id]]),
+        ];
+        $category = Category::query()->create(['name' => '范围', 'slug' => 'scope']);
+        $author = Author::query()->create(['name' => '范围作者']);
+        $records = [];
+        foreach (['foreign' => $foreign, 'owned' => $owned[0]] as $name => $project) {
+            $task = Task::query()->create(['name' => $name.' task', 'status' => 'paused']);
+            $task->forceFill(['project_id' => $project->id])->save();
+            $article = Article::query()->create([
+                'title' => $name.' draft', 'slug' => $name.'-draft', 'content' => $name.' body',
+                'category_id' => $category->id, 'author_id' => $author->id,
+                'status' => 'draft', 'review_status' => 'pending',
+            ]);
+            $article->forceFill(['project_id' => $project->id])->save();
+            $records[$name] = compact('task', 'article');
+        }
+
+        $this->assertSame(['owned task'], array_column($this->invokeCapability($admin, 'geoflow_tasks', 'list')->assertOk()->json('data.items'), 'name'));
+        $this->assertSame(['owned draft'], array_column($this->invokeCapability($admin, 'geoflow_articles', 'list')->assertOk()->json('data.items'), 'title'));
+        $this->assertSame([], $this->invokeCapability($admin, 'geoflow_articles', 'list', ['search' => 'foreign body'])->assertOk()->json('data.items'));
+        $this->assertCount(2, $this->invokeCapability($root, 'geoflow_articles', 'list')->assertOk()->json('data.items'));
+
+        $this->invokeCapability($admin, 'geoflow_articles', 'create_draft', ['data' => [
+            'title' => 'Injected', 'content' => 'Injected', 'task_id' => $records['foreign']['task']->id,
+        ]])->assertNotFound();
+        $this->invokeCapability($admin, 'geoflow_articles', 'update', [
+            'article_id' => $records['owned']['article']->id,
+            'data' => ['task_id' => $records['foreign']['task']->id],
+        ])->assertNotFound();
+        $this->assertSame(0, Article::query()->where('task_id', $records['foreign']['task']->id)->count());
+    }
+
+    /** @param array<string,mixed> $arguments */
+    private function invokeCapability(Admin $admin, string $tool, string $action, array $arguments = []): TestResponse
+    {
+        $body = json_encode([
+            'actor' => ['admin_id' => (int) $admin->getKey(), 'auth_version' => (int) $admin->auth_version],
+            'tool' => $tool,
+            'action' => $action,
+            'arguments' => $arguments,
+        ], JSON_THROW_ON_ERROR);
+        $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'];
+        foreach (app(HarnessRequestSigner::class)->signHeaders('POST', '/internal/ai-harness/capabilities/invoke', $body) as $name => $value) {
+            $server['HTTP_'.strtoupper(str_replace('-', '_', $name))] = $value;
+        }
+
+        return $this->call('POST', '/internal/ai-harness/capabilities/invoke', [], [], [], $server, $body);
     }
 
     private function createAdmin(string $username, AdminRole $role): Admin

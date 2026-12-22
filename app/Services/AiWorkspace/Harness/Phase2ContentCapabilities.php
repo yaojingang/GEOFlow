@@ -235,16 +235,13 @@ final readonly class Phase2ContentCapabilities
         if (isset($arguments['status']) && is_string($arguments['status']) && $arguments['status'] !== '') {
             $filters['status'] = $arguments['status'];
         }
-        if ($projectScope->selectedProjectId() !== null) {
-            $filters['project_id'] = $projectScope->selectedProjectId();
-        }
 
         return [
             'ok' => true,
             'tool' => 'geoflow_tasks',
             'action' => 'list',
             'untrusted_external' => false,
-            'data' => $this->tasks->listTasks($page, $perPage, $filters),
+            'data' => $this->tasks->listTasks($page, $perPage, $filters, $admin, $projectScope),
         ];
     }
 
@@ -382,7 +379,7 @@ final readonly class Phase2ContentCapabilities
         return match ($action) {
             'list' => $this->articlesList($admin, $projectScope, $arguments),
             'detail' => $this->articleDetail($admin, $projectScope, (int) ($arguments['article_id'] ?? 0)),
-            'create_draft' => $this->articleCreateDraft($admin, $arguments),
+            'create_draft' => $this->articleCreateDraft($admin, $projectScope, $arguments),
             'update' => $this->articleUpdate($admin, $projectScope, $arguments),
             'publish' => $this->articlePublish($admin, $projectScope, $arguments),
             'schedule' => $this->articleSchedule($admin, $projectScope, $arguments),
@@ -403,7 +400,6 @@ final readonly class Phase2ContentCapabilities
             'status' => isset($arguments['status']) ? (string) $arguments['status'] : null,
             'search' => isset($arguments['search']) ? (string) $arguments['search'] : null,
             'category_id' => isset($arguments['category_id']) ? (int) $arguments['category_id'] : null,
-            'project_id' => $projectScope->selectedProjectId(),
         ], static fn (mixed $v): bool => $v !== null && $v !== '');
 
         return [
@@ -411,7 +407,7 @@ final readonly class Phase2ContentCapabilities
             'tool' => 'geoflow_articles',
             'action' => 'list',
             'untrusted_external' => true,
-            'data' => $this->articles->listArticles($page, $perPage, $filters),
+            'data' => $this->articles->listArticles($page, $perPage, $filters, $projectScope),
         ];
     }
 
@@ -431,12 +427,15 @@ final readonly class Phase2ContentCapabilities
     }
 
     /** @param array<string, mixed> $arguments @return array<string, mixed> */
-    private function articleCreateDraft(Admin $admin, array $arguments): array
+    private function articleCreateDraft(Admin $admin, ProjectScope $projectScope, array $arguments): array
     {
         $this->requirePermission($admin, 'articles.manage');
         $data = is_array($arguments['data'] ?? null) ? $arguments['data'] : $arguments;
         if (! $admin->canManageProtectedWorkflows() && ! empty($data['hosted_site_profile_id'])) {
             throw new AuthorizationException('Hosted-site articles can only be created by super_admin.');
+        }
+        if (! empty($data['task_id'])) {
+            $this->assertTaskInScope((int) $data['task_id'], $projectScope);
         }
         $data['status'] = 'draft';
 
@@ -457,6 +456,9 @@ final readonly class Phase2ContentCapabilities
         $article = $this->assertArticleInScope($articleId, $projectScope);
         $this->assertHostedArticlePrivilege($admin, $article);
         $data = is_array($arguments['data'] ?? null) ? $arguments['data'] : $arguments;
+        if (! empty($data['task_id'])) {
+            $this->assertTaskInScope((int) $data['task_id'], $projectScope);
+        }
 
         return [
             'ok' => true,
