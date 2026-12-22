@@ -93,11 +93,16 @@ server {
 
     location / {
         add_header Cache-Control "no-store" always;
+        # 本级 add_header 会覆盖上级的安全响应头，上传文件等静态资源需要在这里重新声明。
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options SAMEORIGIN always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
         try_files $uri $uri/ /index.php?$query_string;
     }
 
     # Reverb is intentionally available only through the primary site entrance.
-    location ~ ^/reverb/(app|apps)/ {
+    # 只代理浏览器 WebSocket 握手（/reverb/app/）。/reverb/apps/ 是服务端发布与管理 API，仅限内网直连 reverb 容器。
+    location ^~ /reverb/app/ {
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";

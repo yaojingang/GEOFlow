@@ -33,4 +33,64 @@ class GeoFlowDeployEntrypointTest extends TestCase
             File::deleteDirectory($temporary);
         }
     }
+
+    public function test_first_install_never_keeps_the_published_example_secrets(): void
+    {
+        $temporary = sys_get_temp_dir().'/geoflow-first-install-'.bin2hex(random_bytes(8));
+        mkdir($temporary, 0700);
+        copy(base_path('.env.prod.example'), $temporary.'/.env.prod.example');
+        $library = preg_replace('/^main "\$@"$/m', '', (string) file_get_contents(base_path('deploy-scripts/geoflow-docker-deploy.sh')));
+        file_put_contents($temporary.'/library.sh', $library);
+        file_put_contents($temporary.'/run.sh', "set -Eeuo pipefail\nsource \"\$GEOFLOW_APP_DIR/library.sh\"\nprepare_env\nprint_summary\n");
+
+        try {
+            $output = $this->runDeployFunctions($temporary);
+            $installed = $this->environmentValues($temporary);
+            foreach (['DB_PASSWORD', 'REDIS_PASSWORD', 'REVERB_APP_SECRET'] as $key) {
+                $this->assertMatchesRegularExpression('/^[a-f0-9]{48}$/', $installed[$key], $key);
+            }
+            $this->assertStringNotContainsString('Default admin password: password', $output);
+            $this->assertStringNotContainsString($installed['DB_PASSWORD'], $output);
+
+            $this->runDeployFunctions($temporary);
+            $this->assertSame($installed, $this->environmentValues($temporary));
+
+            // 已有数据库的口令只提示、不改动；Reverb 口令没有持久化数据，可以直接更换。
+            copy($temporary.'/.env.prod.example', $temporary.'/.env.prod');
+            $output = $this->runDeployFunctions($temporary);
+            $existing = $this->environmentValues($temporary);
+            $this->assertStringContainsString('DB_PASSWORD in .env.prod is a published placeholder', $output);
+            $this->assertSame('geo_password', $existing['DB_PASSWORD']);
+            $this->assertMatchesRegularExpression('/^[a-f0-9]{48}$/', $existing['REVERB_APP_SECRET']);
+        } finally {
+            File::deleteDirectory($temporary);
+        }
+    }
+
+    private function runDeployFunctions(string $directory): string
+    {
+        $process = new Process(['bash', $directory.'/run.sh'], $directory, [
+            'GEOFLOW_APP_DIR' => $directory,
+            'GEOFLOW_NONINTERACTIVE' => '1',
+            'GEOFLOW_APP_URL' => 'https://geo.example',
+            'GEOFLOW_DB_PASSWORD' => false,
+            'GEOFLOW_REDIS_PASSWORD' => false,
+            'GEOFLOW_REVERB_SECRET' => false,
+        ]);
+        $process->mustRun();
+
+        return $process->getOutput().$process->getErrorOutput();
+    }
+
+    /** @return array{DB_PASSWORD:string,REDIS_PASSWORD:string,REVERB_APP_SECRET:string} */
+    private function environmentValues(string $directory): array
+    {
+        $values = [];
+        foreach (['DB_PASSWORD', 'REDIS_PASSWORD', 'REVERB_APP_SECRET'] as $key) {
+            preg_match('/^'.$key.'=(.*)$/m', (string) file_get_contents($directory.'/.env.prod'), $matches);
+            $values[$key] = $matches[1] ?? '';
+        }
+
+        return $values;
+    }
 }
