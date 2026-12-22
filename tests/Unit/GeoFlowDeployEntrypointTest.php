@@ -62,6 +62,16 @@ class GeoFlowDeployEntrypointTest extends TestCase
             $this->assertStringContainsString('DB_PASSWORD in .env.prod is a published placeholder', $output);
             $this->assertSame('geo_password', $existing['DB_PASSWORD']);
             $this->assertMatchesRegularExpression('/^[a-f0-9]{48}$/', $existing['REVERB_APP_SECRET']);
+
+            // 公网入口不再转发 Reverb 管理接口：旧文件缺少内网广播地址时补齐，自定义值保持不变。
+            $environment = $temporary.'/.env.prod';
+            file_put_contents($environment, preg_replace('/^REVERB_BROADCAST_.*\n/m', '', (string) file_get_contents($environment)));
+            $this->runDeployFunctions($temporary);
+            $this->assertStringContainsString("\nREVERB_BROADCAST_HOST=reverb\n", (string) file_get_contents($environment));
+            $this->assertStringContainsString("\nREVERB_BROADCAST_PORT=18080\n", (string) file_get_contents($environment));
+            file_put_contents($environment, str_replace('REVERB_BROADCAST_HOST=reverb', 'REVERB_BROADCAST_HOST=realtime.internal', (string) file_get_contents($environment)));
+            $this->runDeployFunctions($temporary);
+            $this->assertStringContainsString("\nREVERB_BROADCAST_HOST=realtime.internal\n", (string) file_get_contents($environment));
         } finally {
             File::deleteDirectory($temporary);
         }

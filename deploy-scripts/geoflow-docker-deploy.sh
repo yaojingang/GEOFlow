@@ -346,6 +346,12 @@ prepare_env() {
   set_env_value .env.prod REVERB_SCHEME "$app_scheme"
   set_env_value .env.prod REVERB_SERVER_PORT 18080
   set_env_value .env.prod REVERB_SERVER_PATH /reverb
+  # 公网入口不再转发 Reverb 管理接口，旧环境文件缺少内网广播地址时补齐，已有的自定义值保持不变。
+  if [ -z "$(get_env_value .env.prod REVERB_BROADCAST_HOST)" ]; then
+    set_env_value .env.prod REVERB_BROADCAST_HOST reverb
+    set_env_value .env.prod REVERB_BROADCAST_PORT 18080
+    set_env_value .env.prod REVERB_BROADCAST_SCHEME http
+  fi
   set_env_value .env.prod REVERB_ALLOWED_ORIGINS "$app_host"
   set_env_value .env.prod GEOFLOW_PRIMARY_HOSTS "$app_host"
   set_env_value .env.prod GEOFLOW_NGINX_PRIMARY_HOST "$app_host"
