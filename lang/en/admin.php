@@ -1591,6 +1591,11 @@ return [
             ],
             'explanation' => [
                 'pending' => 'The request is queued and will start when a worker is available.',
+                'pending_slot' => 'Waiting for a generation slot. This run starts automatically when an earlier one finishes.',
+                'pending_retry' => 'The last attempt did not succeed. The next attempt starts automatically at :time.',
+                'pending_model_rate_limited' => 'The AI model is rate limited. This run continues automatically once it recovers and does not use up a retry.',
+                'pending_model_quota' => 'The AI model has reached its daily call limit. This run continues automatically once the quota resets.',
+                'pending_title_busy' => 'The available titles are in use by other tasks. This run retries automatically shortly.',
                 'running' => 'The worker is processing this run. The generated article will appear here when ready.',
                 'completed' => 'This run has finished. Open the task content to review its output.',
                 'cancelled' => 'This run stopped and did not continue generating new content.',

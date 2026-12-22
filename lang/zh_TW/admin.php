@@ -1555,6 +1555,11 @@ return [
             ],
             'explanation' => [
                 'pending' => '系統已經收到請求，會在 Worker 空閒後開始處理。',
+                'pending_slot' => '正在等待生成名額，前面的任務完成後會自動開始。',
+                'pending_retry' => '上次執行未成功，將在 :time 自動重試。',
+                'pending_model_rate_limited' => 'AI 模型正在限流，恢復後會自動繼續，不消耗重試次數。',
+                'pending_model_quota' => 'AI 模型已達到今日呼叫上限，額度恢復後會自動繼續。',
+                'pending_title_busy' => '可用標題正被其他任務使用，稍後會自動重試。',
                 'running' => '後台正在處理這次任務，完成後會顯示生成的文章記錄。',
                 'completed' => '本次執行已經結束，可以進入任務內容檢視產出。',
                 'cancelled' => '這次執行已停止，沒有繼續生成新的內容。',

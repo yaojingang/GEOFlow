@@ -5,6 +5,7 @@ namespace App\Services\GeoFlow;
 use App\Data\Admin\ProjectScope;
 use App\Exceptions\AiModelAccessException;
 use App\Exceptions\ApiException;
+use App\Exceptions\TaskRunDeferredException;
 use App\Models\Admin;
 use App\Models\Article;
 use App\Models\Task;
@@ -14,6 +15,7 @@ use App\Services\Admin\AdminAiModelAccessResolver;
 use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\Topics\TopicTaskProgress;
 use App\Support\GeoFlow\PublicExecutionErrorProjector;
+use App\Support\GeoFlow\TaskQueueLane;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -863,8 +865,10 @@ class TaskMonitoringQueryService
             $runId = isset($meta['task_run_id']) ? (int) $meta['task_run_id'] : null;
             /** @var TaskRun|null $run */
             $run = $runId ? $runs->get($runId) : null;
+            // 生成期间 worker 不更新心跳；执行仍在进行时，以 Job 的恢复阈值判断是否失联。
+            $allowedSilence = $run?->status === 'running' ? max(720, $staleAfterSeconds) : $staleAfterSeconds;
             $isStale = $row->last_seen_at === null
-                || $row->last_seen_at->lessThan(now()->subSeconds($staleAfterSeconds));
+                || $row->last_seen_at->lessThan(now()->subSeconds($allowedSilence));
             $status = $isStale ? 'stale' : (string) $row->status;
             $taskName = (string) ($run?->task?->name ?? '');
             $summary = match (true) {
@@ -911,7 +915,7 @@ class TaskMonitoringQueryService
     private function recentRuns(?ProjectScope $projectScope = null): array
     {
         $runQuery = TaskRun::query()
-            ->select(['id', 'task_id', 'status', 'article_id', 'topic_id', 'content_type', 'error_message', 'duration_ms', 'meta', 'started_at', 'finished_at', 'created_at']);
+            ->select(['id', 'task_id', 'status', 'article_id', 'topic_id', 'content_type', 'error_message', 'duration_ms', 'meta', 'started_at', 'finished_at', 'created_at', 'lane', 'available_at', 'dispatched_at', 'wait_reason']);
 
         if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
             $scopedTasks = Task::withTrashed();
@@ -938,7 +942,7 @@ class TaskMonitoringQueryService
         $page = max(1, $page);
         $perPage = max(1, min(50, $perPage));
         $runQuery = TaskRun::query()
-            ->select(['id', 'task_id', 'status', 'article_id', 'topic_id', 'content_type', 'error_message', 'duration_ms', 'meta', 'started_at', 'finished_at', 'created_at'])
+            ->select(['id', 'task_id', 'status', 'article_id', 'topic_id', 'content_type', 'error_message', 'duration_ms', 'meta', 'started_at', 'finished_at', 'created_at', 'lane', 'available_at', 'dispatched_at', 'wait_reason'])
             ->when($runId !== null, fn (Builder $query) => $query->whereKey($runId));
         if ($projectScope instanceof ProjectScope && $projectScope->shouldFilterQueries()) {
             $scopedTasks = Task::withTrashed();
@@ -989,6 +993,7 @@ class TaskMonitoringQueryService
                     (string) ($row->error_message ?? ''),
                     $articleTitle,
                     $row->content_type === 'topic',
+                    $row,
                 ),
                 'topic_id' => $row->topic_id ? (int) $row->topic_id : null,
                 'topic_deleted' => (bool) ($row->topic?->trashed() ?? false), 'topic_title' => (string) ($row->topic?->title ?? ''), 'target_site_key' => $row->task?->target_site_key ?? 'primary',
@@ -1032,7 +1037,12 @@ class TaskMonitoringQueryService
         string $errorMessage,
         string $articleTitle,
         bool $isTopic,
+        TaskRun $run,
     ): string {
+        if ($status === 'pending') {
+            return $this->pendingExplanation($run);
+        }
+
         if ($status === 'failed') {
             $reason = match ($errorCode) {
                 'empty_content' => __('admin.tasks.failure.empty_content_detail'),
@@ -1052,6 +1062,27 @@ class TaskMonitoringQueryService
         }
 
         return __($isTopic && $status === 'running' ? 'ai-task.topic_runtime.running_explanation' : 'admin.tasks.jobs.explanation.'.$status);
+    }
+
+    /** 说明等待原因，让用户区分“排队中”“限流中”和“等待重试”。 */
+    private function pendingExplanation(TaskRun $run): string
+    {
+        $knownReasons = [
+            TaskRunDeferredException::RATE_LIMITED,
+            TaskRunDeferredException::MODEL_QUOTA,
+            TaskRunDeferredException::TITLE_BUSY,
+        ];
+        if (in_array($run->wait_reason, $knownReasons, true)) {
+            return __('admin.tasks.jobs.explanation.pending_'.$run->wait_reason);
+        }
+        if ($run->available_at !== null && $run->available_at->isFuture()) {
+            return __('admin.tasks.jobs.explanation.pending_retry', ['time' => $run->available_at->format('H:i')]);
+        }
+        if ($run->lane === TaskQueueLane::GENERATION && $run->dispatched_at === null) {
+            return __('admin.tasks.jobs.explanation.pending_slot');
+        }
+
+        return __('admin.tasks.jobs.explanation.pending');
     }
 
     private function legacyFailureReason(string $errorMessage): string

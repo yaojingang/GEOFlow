@@ -101,6 +101,7 @@ return [
         'app/Services/GeoFlow/SystemAiModelAccessResolver.php' => ['category' => 'system', 'owner' => 'authoritative system model resolver', 'calls' => 1],
         'app/Services/GeoFlow/TaskActivationGuard.php' => ['category' => 'user_content', 'owner' => 'task activation access check', 'calls' => 1],
         'app/Services/GeoFlow/TaskLifecycleService.php' => ['category' => 'user_content', 'owner' => 'task creation and mutation identity', 'calls' => 2],
+        'app/Services/GeoFlow/TaskRunDispatcher.php' => ['category' => 'governance', 'owner' => 'generation admission quota check', 'calls' => 1],
         'app/Services/GeoFlow/TitleAiGenerationService.php' => ['category' => 'user_content', 'owner' => 'title provider usage session', 'calls' => 2],
         'app/Services/GeoFlow/TitleGenerationAiExecutionGuard.php' => ['category' => 'user_content', 'owner' => 'title frozen execution identity', 'calls' => 2],
         'app/Services/GeoFlow/TitleGenerationCoordinator.php' => ['category' => 'user_content', 'owner' => 'title model snapshot', 'calls' => 1],
