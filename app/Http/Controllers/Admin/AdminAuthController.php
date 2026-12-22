@@ -11,7 +11,6 @@ use App\Support\GeoFlow\AdminLoginLockService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
 use Throwable;
 
@@ -50,16 +49,7 @@ class AdminAuthController extends Controller
             return $this->temporaryLockoutResponse($username, $ipAddress);
         }
 
-        /** @var Admin|null $targetAdmin */
-        $targetAdmin = Admin::query()->where('username', $username)->first();
-        // 锁定状态只告知持有正确密码的人，否则登录页会替攻击者确认账号存在。
-        if ($targetAdmin instanceof Admin && $this->adminLoginLockService->isLocked($targetAdmin)
-            && Hash::check((string) $credentials['password'], (string) $targetAdmin->password)) {
-            return back()->withErrors([
-                'username' => __('admin.login.error.account_locked'),
-            ])->onlyInput('username');
-        }
-
+        // 停用或锁定的账号与密码错误返回同一提示：既不确认账号存在，也不让人在锁定期内继续验证密码。
         // 后台以长期维护为主，默认保持登录 30 天，避免频繁掉线影响管理操作。
         $remember = $request->has('remember') ? $request->boolean('remember') : true;
 

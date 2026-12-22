@@ -58,7 +58,7 @@ class AdminLoginSecurityTest extends TestCase
             ->assertRedirect(route('admin.dashboard'));
     }
 
-    public function test_locked_state_is_only_disclosed_to_the_holder_of_the_password(): void
+    public function test_locked_account_answers_the_same_whether_or_not_the_password_is_correct(): void
     {
         Admin::query()->create([
             'username' => 'locked-admin',
@@ -77,13 +77,13 @@ class AdminLoginSecurityTest extends TestCase
         $unknownMessage = $attempt('unknown-admin', 'wrong-password');
         $this->assertNotNull($unknownMessage);
         $this->assertSame($unknownMessage, $attempt('locked-admin', 'wrong-password'));
-        $this->assertSame(__('admin.login.error.account_locked'), $attempt('locked-admin', 'correct-password'));
+        $this->assertSame($unknownMessage, $attempt('locked-admin', 'correct-password'));
         $this->assertGuest('admin');
 
         $login = fn (string $username, string $password) => $this->postJson('/api/v1/auth/login', compact('username', 'password'));
         $login('unknown-admin', 'wrong-password')->assertUnauthorized()->assertJsonPath('error.code', 'invalid_credentials');
         $login('locked-admin', 'wrong-password')->assertUnauthorized()->assertJsonPath('error.code', 'invalid_credentials');
-        $login('locked-admin', 'correct-password')->assertStatus(423)->assertJsonPath('error.code', 'account_locked');
+        $login('locked-admin', 'correct-password')->assertUnauthorized()->assertJsonPath('error.code', 'invalid_credentials');
     }
 
     public function test_api_login_spends_the_password_hash_cost_for_unknown_usernames(): void

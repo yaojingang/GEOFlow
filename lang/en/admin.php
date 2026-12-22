@@ -1388,8 +1388,7 @@ return [
         'error' => [
             'invalid_request' => 'Invalid request',
             'empty_credentials' => 'Please enter both username and password',
-            'invalid_credentials' => 'Invalid username or password, or the account is disabled',
-            'account_locked' => 'This account has been locked. Please contact an administrator to unlock it.',
+            'invalid_credentials' => 'Invalid username or password, or the account is disabled or locked',
             'too_many_attempts' => 'Too many failed login attempts. Try again in :seconds seconds.',
         ],
         'success' => [

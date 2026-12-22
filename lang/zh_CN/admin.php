@@ -1364,8 +1364,7 @@ return [
         'error' => [
             'invalid_request' => 'Invalid request',
             'empty_credentials' => '请输入用户名和密码',
-            'invalid_credentials' => '用户名或密码错误，或账号已被停用',
-            'account_locked' => '账号已被锁定，请联系管理员解锁',
+            'invalid_credentials' => '用户名或密码错误，或账号已被停用、锁定',
             'too_many_attempts' => '登录失败次数过多，请在 :seconds 秒后重试',
         ],
         'success' => [

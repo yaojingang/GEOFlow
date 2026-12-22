@@ -1352,8 +1352,7 @@ return [
         'error' => [
             'invalid_request' => 'Invalid request',
             'empty_credentials' => '請輸入使用者名稱和密碼',
-            'invalid_credentials' => '使用者名稱或密碼錯誤，或帳號已被停用',
-            'account_locked' => '帳號已被鎖定，請聯絡管理員解鎖',
+            'invalid_credentials' => '使用者名稱或密碼錯誤，或帳號已被停用、鎖定',
             'too_many_attempts' => '登入失敗次數過多，請在 :seconds 秒後重試',
         ],
         'success' => [

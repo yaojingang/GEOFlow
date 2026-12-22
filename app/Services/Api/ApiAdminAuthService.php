@@ -48,11 +48,7 @@ class ApiAdminAuthService
                 ->first();
             // 账号不存在时也执行一次同等成本的哈希校验，避免响应耗时暴露用户名是否存在。
             $passwordMatches = password_verify($password, $admin ? (string) $admin->password : $this->placeholderPasswordHash());
-            // 锁定状态只告知持有正确密码的人，其余情况与密码错误保持一致。
-            if ($admin && $passwordMatches && $this->loginLockService->isLocked($admin)) {
-                return ['error' => 'account_locked'];
-            }
-
+            // 停用或锁定的账号与密码错误返回同一结果，避免在锁定期内继续验证密码。
             $status = (string) ($admin?->status ?? 'active');
             if (! $admin || $status !== 'active' || ! $passwordMatches) {
                 return ['error' => 'invalid_credentials'];
@@ -82,9 +78,6 @@ class ApiAdminAuthService
                 ),
             ];
         });
-        if (($loginResult['error'] ?? null) === 'account_locked') {
-            throw new ApiException('account_locked', '账号已被锁定，请联系超级管理员处理', 423);
-        }
         if (($loginResult['error'] ?? null) === 'role_forbidden') {
             throw new ApiException('forbidden', '当前角色不支持通过 API/CLI 登录', 403);
         }
@@ -95,7 +88,7 @@ class ApiAdminAuthService
                 ]);
             }
 
-            throw new ApiException('invalid_credentials', '用户名或密码错误，或账号已被停用', 401);
+            throw new ApiException('invalid_credentials', '用户名或密码错误，或账号已被停用、锁定', 401);
         }
 
         /** @var Admin $admin */

@@ -1339,8 +1339,7 @@ return array_replace_recursive($base, [
         'error' => [
             'invalid_request' => 'Requisição inválida',
             'empty_credentials' => 'Por favor, preencha usuário e senha',
-            'invalid_credentials' => 'Usuário ou senha inválidos, ou a conta está desativada',
-            'account_locked' => 'Esta conta está bloqueada. Entre em contato com um administrador.',
+            'invalid_credentials' => 'Usuário ou senha inválidos, ou a conta está desativada ou bloqueada',
             'too_many_attempts' => 'Muitas tentativas de login falharam. Tente novamente em :seconds segundos.',
         ],
         'success' => [
