@@ -28,6 +28,8 @@ __pycache__/
 /storage/*.key
 /storage/pail
 /vendor
+/packages/geoflow-cli/vendor/
+/storage/framework/geoflow-upgrades/apply.lock
 Homestead.json
 Homestead.yaml
 Thumbs.db
