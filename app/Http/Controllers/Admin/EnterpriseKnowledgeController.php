@@ -12,6 +12,7 @@ use App\Services\GeoFlow\EnterpriseKnowledgeAiExecutionGuard;
 use App\Services\GeoFlow\EnterpriseKnowledgeDraftService;
 use App\Services\GeoFlow\KnowledgeSourceParser;
 use App\Support\AdminWeb;
+use App\Support\GeoFlow\TaskQueueLane;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -144,7 +145,7 @@ class EnterpriseKnowledgeController extends Controller
                 return $project;
             });
 
-            GenerateEnterpriseKnowledgeDraftJob::dispatch((int) $project->id)->onQueue('geoflow');
+            GenerateEnterpriseKnowledgeDraftJob::dispatch((int) $project->id)->onQueue(TaskQueueLane::queueFor(TaskQueueLane::GENERATION));
 
             return redirect()
                 ->route('admin.enterprise-knowledge.show', ['projectId' => (int) $project->id])

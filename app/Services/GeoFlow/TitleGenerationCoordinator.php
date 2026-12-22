@@ -15,6 +15,7 @@ use App\Models\Title;
 use App\Models\TitleGenerationRun;
 use App\Models\TitleLibrary;
 use App\Support\GeoFlow\AiExecutionErrorSanitizer;
+use App\Support\GeoFlow\TaskQueueLane;
 use App\Support\LibraryImportPolicy;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -360,7 +361,7 @@ final class TitleGenerationCoordinator
                         ResumeTitleGenerationRunJob::dispatch(
                             (int) $nextRun->getKey(),
                             (int) $nextRun->batch_sequence,
-                        )->onQueue('geoflow')->delay($nextRun->available_at);
+                        )->onQueue(TaskQueueLane::queueFor(TaskQueueLane::GENERATION))->delay($nextRun->available_at);
                     } catch (Throwable $exception) {
                         report($exception);
                     }
@@ -967,7 +968,7 @@ final class TitleGenerationCoordinator
             (int) ($run->requested_ai_model_id ?? $run->ai_model_id),
             (int) $run->batch_sequence,
             $leaseToken,
-        )->onQueue('geoflow');
+        )->onQueue(TaskQueueLane::queueFor(TaskQueueLane::GENERATION));
 
         if ($run->available_at?->isFuture()) {
             $dispatch->delay($run->available_at);
