@@ -18,6 +18,7 @@ use App\Services\Site\UrlChangeGuard;
 use App\Services\Site\UrlChangeInspector;
 use App\Support\Admin\ArticleAiQualityProgressPresenter;
 use App\Support\GeoFlow\AiQualityRetrievalMode;
+use App\Support\GeoFlow\ArticleContentIdentity;
 use App\Support\GeoFlow\ArticleWorkflow;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -374,6 +375,10 @@ class ArticleGeoFlowService
         string $reason,
         int $auditAdminId,
         int $apiTokenId = 0,
+        bool $elevated = false,
+        bool $publish = false,
+        ?int $expectedVersion = null,
+        ?int $expectedCheckId = null,
     ): array {
         $reason = trim($reason);
         if (mb_strlen($reason, 'UTF-8') < 4 || mb_strlen($reason, 'UTF-8') > 1000) {
@@ -382,7 +387,7 @@ class ArticleGeoFlowService
             ]);
         }
 
-        DB::transaction(function () use ($articleId, $reason, $auditAdminId, $apiTokenId): void {
+        DB::transaction(function () use ($articleId, $reason, $auditAdminId, $apiTokenId, $elevated, $expectedVersion, $expectedCheckId): void {
             $taskId = Article::query()->whereKey($articleId)->value('task_id');
             if ($taskId) {
                 Task::withTrashed()->whereKey($taskId)->lockForUpdate()->first();
@@ -397,17 +402,26 @@ class ArticleGeoFlowService
                     'reason_code' => 'quality_decision_permission_required',
                 ]);
             }
-            $hostedTask = (int) $article->task_id > 0 && Task::query()
-                ->whereKey((int) $article->task_id)
-                ->whereHas('distributionChannels', static fn ($query) => $query->where(
-                    'channel_type',
-                    DistributionChannel::TYPE_HOSTED_SITE,
-                ))
-                ->exists();
-            if ($hostedTask && ! $admin->canManageProtectedWorkflows()) {
+            if (app(ArticleAiQualityReleaseLedger::class)->isHostedTask($article) && ! $admin->canManageProtectedWorkflows()) {
                 throw new ApiException('forbidden', '当前账号无权放行托管任务文章', 403, [
                     'reason_code' => 'hosted_quality_decision_permission_required',
                 ]);
+            }
+
+            // 放行人必须看过当前正文和当前结论：页面打开后文章被改动或重新质检，需刷新后再确认。
+            if (($expectedVersion !== null && $expectedVersion !== (int) $article->workflow_version)
+                || ($expectedCheckId !== null && $expectedCheckId !== (int) $article->latestAiQualityCheck()->first()?->id)) {
+                throw new ApiException('workflow_version_conflict', __('article_workflow.reason.workflow_version_conflict'), 409);
+            }
+
+            // 只能由更高权限放行的结论，或仅被自动优化环节卡住的文章，走绑定正文的放行单，不改写质检结论。
+            $releases = app(ArticleAiQualityReleaseService::class);
+            $assessment = $releases->assess($article);
+            if (($elevated && $assessment['level'] === 'elevated')
+                || ($assessment['level'] === 'reviewer' && $assessment['code'] !== 'ai_quality_needs_review')) {
+                $releases->release($article, $admin, $reason, $elevated, $apiTokenId > 0 ? $apiTokenId : null);
+
+                return;
             }
 
             $beforeCheck = $article->latestAiQualityCheck()->first();
@@ -420,7 +434,7 @@ class ArticleGeoFlowService
                     true,
                 );
             } catch (ArticleAiQualityGateException $exception) {
-                throw $this->qualityBlockedException($article, $exception);
+                throw $this->qualityBlockedException($article, $exception, $assessment['level'] === 'elevated' ? $admin : null);
             }
             if ($check === null) {
                 throw new ApiException('article_ai_quality_not_required', '当前文章未启用 AI 质检，无需人工放行。', 409);
@@ -444,9 +458,36 @@ class ArticleGeoFlowService
                 'basis_hash' => (string) ($check->retrieval_basis_hash ?? ''),
                 'reason_code' => 'manual_quality_decision_override',
             ]);
+            if ($assessment['level'] !== null) {
+                app(ArticleAiQualityReleaseLedger::class)->record(
+                    $article, $check, $admin, 'reviewer', (string) $assessment['code'], $reason, $apiTokenId > 0 ? $apiTokenId : null,
+                );
+            }
         });
+        $this->continuePublicationAfterRelease($articleId, $auditAdminId, $publish);
 
         return $this->getArticle($articleId);
+    }
+
+    /** 放行后继续此前或本次明确提出的立即发布请求；仍受人工审核和基础风险约束，未满足时保留请求和原因。 */
+    private function continuePublicationAfterRelease(int $articleId, int $adminId, bool $publish): void
+    {
+        $article = Article::query()->findOrFail($articleId);
+        if ($article->status === 'published' || (! $publish && $article->publication_intent !== 'immediate')) {
+            return;
+        }
+        try {
+            $this->articleWorkflowTransitionService->humanAction($article, 'publish', $adminId, expectedVersion: (int) $article->workflow_version);
+        } catch (ArticleAiQualityGateException|ArticleRiskGateException) {
+            // 文章状态会返回当前阻塞原因。
+        } catch (\RuntimeException $exception) {
+            if ($exception->getMessage() !== 'article_not_publishable') {
+                throw $exception;
+            }
+            if ($article->review_status !== 'rejected') {
+                $this->articleWorkflowTransitionService->requestImmediateWhenReady($article->fresh());
+            }
+        }
     }
 
     public function updateArticle(int $articleId, array $data, int $auditAdminId, bool $canUpdatePublished = true): array
@@ -468,8 +509,11 @@ class ArticleGeoFlowService
 
         $riskRelevantFields = ['title', 'excerpt', 'content', 'keywords', 'meta_description'];
         $qualityRelevantFields = [...$riskRelevantFields, 'task_id'];
-        $hasQualityRelevantChanges = array_intersect($qualityRelevantFields, array_keys($normalized)) !== [];
-        $hasRiskRelevantChanges = array_intersect($riskRelevantFields, array_keys($normalized)) !== [];
+        // 仅空白或换行风格变化时照常保存，但不让质检、审核和人工放行失效。
+        $materialFields = array_filter(array_keys($normalized), static fn (string $field): bool => ! in_array($field, $riskRelevantFields, true)
+            || ArticleContentIdentity::normalize((string) ($existing[$field] ?? '')) !== ArticleContentIdentity::normalize((string) ($normalized[$field] ?? '')));
+        $hasQualityRelevantChanges = array_intersect($qualityRelevantFields, $materialFields) !== [];
+        $hasRiskRelevantChanges = array_intersect($riskRelevantFields, $materialFields) !== [];
 
         $normalized['updated_at'] = now();
         $preserveWorkflowDuringQualityInvalidation = false;
@@ -1137,10 +1181,11 @@ class ArticleGeoFlowService
         ]);
     }
 
-    private function qualityBlockedException(Article $article, ArticleAiQualityGateException $exception): ApiException
+    private function qualityBlockedException(Article $article, ArticleAiQualityGateException $exception, ?Admin $elevatedCandidate = null): ApiException
     {
         return new ApiException($exception->getErrorCode(), $exception->getMessage(), 409, [
             'article_id' => (int) $article->getKey(),
+            'elevated_release_available' => $elevatedCandidate?->hasPermission(ArticleAiQualityReleaseService::ELEVATED_PERMISSION) === true,
             'ai_quality' => $this->aiQualitySummary($article->fresh('latestAiQualityCheck')),
         ]);
     }

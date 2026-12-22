@@ -937,6 +937,11 @@
             "name": "2026_12_21_160445_add_related_publication_index_to_articles_table",
             "sha256": "54b395d7313d5dbbea3b4963ac489a14132079539c3ddce04e24082205d119d9",
             "online": false
+        },
+        {
+            "name": "2026_12_22_130000_create_article_ai_quality_releases_table",
+            "sha256": "7b4ea5bd03a719de5d8d8a5b6f27330a7a8aacae9208a39212d955598c8885d2",
+            "online": false
         }
     ],
     "compatibility": {

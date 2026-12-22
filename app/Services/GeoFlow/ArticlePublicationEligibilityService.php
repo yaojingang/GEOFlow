@@ -13,6 +13,7 @@ class ArticlePublicationEligibilityService
     public function __construct(
         private readonly ArticleAiQualityPolicyResolver $policies,
         private readonly ArticleRiskScanner $riskScanner,
+        private readonly ArticleAiQualityReleaseLedger $releaseLedger,
     ) {}
 
     public function manualReviewRequired(Article $article): bool
@@ -30,7 +31,7 @@ class ArticlePublicationEligibilityService
 
         // Historical approval has no invented reviewer; migration holds its publication intent.
         return $review === null || ($review->review_status === 'approved'
-            && ($review->content_hash === null || hash_equals($review->content_hash, $article->reviewContentHash())));
+            && $article->matchesReviewContentHash($review->content_hash));
     }
 
     public function reviewStatus(Article $article): string
@@ -102,10 +103,8 @@ class ArticlePublicationEligibilityService
             || ! in_array($article->publication_intent, ['scheduled', 'immediate'], true)) {
             return false;
         }
-        foreach (['ai_quality_optimization', 'ai_quality_optimization_auto_apply'] as $capability) {
-            if (! config('geoflow.'.$capability.'_enabled') || (int) config('geoflow.'.$capability.'_percent') !== 100) {
-                return false;
-            }
+        if (! $this->optimizationCapabilityAvailable()) {
+            return false;
         }
 
         return $this->fenceAllows($article, $this->fence(
@@ -119,18 +118,66 @@ class ArticlePublicationEligibilityService
             || ($check?->status === 'completed' && $check->decision === 'needs_review' && $check->is_overridden)) {
             return null;
         }
-        foreach (['ai_quality_optimization', 'ai_quality_optimization_auto_apply'] as $capability) {
-            if (! config('geoflow.'.$capability.'_enabled') || (int) config('geoflow.'.$capability.'_percent') !== 100) {
-                return 'optimization_capability_unavailable';
-            }
-        }
         $goal = app(ArticleAiOptimizationPolicy::class)->resolve(
             (string) $article->task->ai_quality_optimization_level,
             (int) ($policy['pass_score'] ?? 85),
         );
+        $targetMet = $check?->status === 'completed' && $check->decision === 'passed'
+            && (int) $check->score >= $goal['target_score'];
+        if (! $this->optimizationCapabilityAvailable()) {
+            return $targetMet && ! $this->capabilityOutageHoldsPublication($article) ? null : 'optimization_capability_unavailable';
+        }
 
-        return $check?->status === 'completed' && $check->decision === 'passed'
-            && (int) $check->score >= $goal['target_score'] ? null : 'optimization_target_not_met';
+        return $targetMet ? null : 'optimization_target_not_met';
+    }
+
+    /**
+     * 系统未开放自动优化能力时，是否沿用原有规则一律暂停发布。
+     *
+     * 托管站保持原有规则；其他文章可由人工发布，自动发布只放行分数已达到优化目标的文章。
+     * 如需恢复原有规则，让本方法直接返回 true 即可，人工仍可填写依据放行。
+     */
+    public function capabilityOutageHoldsPublication(Article $article): bool
+    {
+        return $this->releaseLedger->isHostedTask($article);
+    }
+
+    public function optimizationCapabilityAvailable(): bool
+    {
+        foreach (['ai_quality_optimization', 'ai_quality_optimization_auto_apply'] as $capability) {
+            if (! config('geoflow.'.$capability.'_enabled') || (int) config('geoflow.'.$capability.'_percent') !== 100) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** @return list<string> 自动优化环节当前造成的阻塞，按需要先处理的顺序排列 */
+    public function optimizationReasons(Article $article, ?ArticleAiQualityCheck $check, array $policy): array
+    {
+        $reasons = [];
+        $goalReason = $this->optimizationBlockReason($article, $check, $policy);
+        $optimization = $article->latestAiOptimizationRun;
+        if ($optimization?->trigger === ArticleAiOptimizationRun::TRIGGER_TASK_AUTO && ! $article->task?->ai_quality_auto_optimize_enabled) {
+            $optimization = null;
+        }
+        if ($optimization && in_array($optimization->status, ArticleAiOptimizationRun::ACTIVE_STATUSES, true)) {
+            $reasons[] = 'optimization_'.$optimization->status;
+        } elseif ($optimization && $check && in_array($optimization->status, ['needs_review', 'failed', 'stale'], true)) {
+            $stillApplies = in_array((int) $check->id, array_filter([(int) $optimization->source_check_id, (int) $optimization->best_check_id, (int) $optimization->final_check_id]), true)
+                || ! $check->created_at || ! $optimization->updated_at || $check->created_at->lessThanOrEqualTo($optimization->updated_at);
+            if ($stillApplies && ($optimization->trigger !== ArticleAiOptimizationRun::TRIGGER_TASK_AUTO || $goalReason !== null)) {
+                $reasons[] = 'optimization_'.$optimization->status;
+            }
+        }
+        // 能力未开放不影响人工发布，因此只对排队自动发布的文章和沿用原有规则的托管站列为阻塞。
+        if ($goalReason !== null && ($goalReason !== 'optimization_capability_unavailable'
+            || $article->publication_intent === 'scheduled' || $this->capabilityOutageHoldsPublication($article))) {
+            $reasons[] = $goalReason;
+        }
+
+        return $reasons;
     }
 
     public function qualityBasisCurrent(Article $article, ArticleAiQualityCheck $check, array $policy): bool
@@ -139,9 +186,8 @@ class ArticlePublicationEligibilityService
             $this->policies->assertExecutable($policy);
             $inspection = app(ArticleAiQualityInspectionService::class);
 
-            return hash_equals((string) $check->input_fingerprint, $inspection->currentFingerprint(
-                $article, $policy, $inspection->rules(), app(ArticleAiQualityVersionPolicy::class)->selection((int) $article->id),
-            )) && $inspection->retrievalBasisMatches($check, $policy, $inspection->rules());
+            return $inspection->checkFingerprintMatches($check, $article, $policy)
+                && $inspection->retrievalBasisMatches($check, $policy, $inspection->rules());
         } catch (\Throwable) {
             return false;
         }
@@ -166,35 +212,32 @@ class ArticlePublicationEligibilityService
             $reasons[] = 'risk_'.$scan->status;
         }
         $check = $article->latestAiQualityCheck;
+        $release = null;
+        $notices = [];
         if ($policy['required'] ?? false) {
+            $qualityReasons = [];
             if (! $check) {
-                $reasons[] = 'ai_quality_queued';
+                $qualityReasons[] = 'ai_quality_queued';
             } elseif (! $this->qualityBasisCurrent($article, $check, $policy)) {
-                $reasons[] = 'ai_quality_stale';
+                $qualityReasons[] = 'ai_quality_stale';
             } elseif ($check->status !== 'completed') {
-                $reasons[] = $check->status === 'failed' && data_get($check->execution_meta, 'technical_retry.next_at')
+                $qualityReasons[] = $check->status === 'failed' && data_get($check->execution_meta, 'technical_retry.next_at')
                     ? 'ai_quality_retry_waiting' : 'ai_quality_'.$check->status;
             } elseif ($check->inspection_scope === 'fallback_sampled' && ! app(ArticleAiQualityGate::class)->sampledResultCanAuthorize($check, $policy)) {
-                $reasons[] = 'ai_quality_sampled_stale';
+                $qualityReasons[] = 'ai_quality_sampled_stale';
             } elseif ($check->decision !== 'passed' && ! ($check->decision === 'needs_review' && $check->is_overridden)) {
-                $reasons[] = 'ai_quality_'.$check->decision;
+                $qualityReasons[] = 'ai_quality_'.$check->decision;
             }
-            if ($optimizationReason = $this->optimizationBlockReason($article, $check, $policy)) {
-                $reasons[] = $optimizationReason;
+            $optimizationReasons = $this->optimizationReasons($article, $check, $policy);
+            if ($optimizationReasons === [] && $check?->decision === 'passed' && $this->optimizationBlockReason($article, $check, $policy) !== null) {
+                $notices[] = 'optimization_capability_unavailable';
             }
-            $optimization = $article->latestAiOptimizationRun;
-            if ($optimization?->trigger === ArticleAiOptimizationRun::TRIGGER_TASK_AUTO && ! $task?->ai_quality_auto_optimize_enabled) {
-                $optimization = null;
+            $qualityReasons = array_merge($qualityReasons, $optimizationReasons);
+            if ($qualityReasons !== [] && ($release = $this->releaseLedger->usable($article, $check))) {
+                $notices[] = 'quality_released';
+                $qualityReasons = $article->publication_intent === 'scheduled' ? ['quality_release_manual_only'] : [];
             }
-            if ($optimization && in_array($optimization->status, ArticleAiOptimizationRun::ACTIVE_STATUSES, true)) {
-                $reasons[] = 'optimization_'.$optimization->status;
-            } elseif ($optimization && $check && in_array($optimization->status, ['needs_review', 'failed', 'stale'], true)) {
-                $stillApplies = in_array((int) $check->id, array_filter([(int) $optimization->source_check_id, (int) $optimization->best_check_id, (int) $optimization->final_check_id]), true)
-                    || ! $check->created_at || ! $optimization->updated_at || $check->created_at->lessThanOrEqualTo($optimization->updated_at);
-                if ($stillApplies && ($optimization->trigger !== ArticleAiOptimizationRun::TRIGGER_TASK_AUTO || $optimizationReason !== null)) {
-                    $reasons[] = 'optimization_'.$optimization->status;
-                }
-            }
+            $reasons = array_merge($reasons, $qualityReasons);
         }
         if ($article->publication_intent === 'hold') {
             $reasons[] = 'manual_hold';
@@ -242,7 +285,14 @@ class ArticlePublicationEligibilityService
             'automation_version' => (int) ($task?->automation_version ?? 0),
             'config_version' => (int) ($task?->ai_quality_config_version ?? $article->ai_quality_policy_version ?? 1),
             'next_publish_at' => $task && ! $task->isDraftOnly() ? $task->next_publish_at?->toIso8601String() : null,
-            'blocking_reasons' => array_values(array_unique($reasons)),
+            'blocking_reasons' => $blockingReasons = array_values(array_unique($reasons)),
+            'next_actions' => ArticlePublicationExitMatrix::actionsFor($blockingReasons),
+            'notices' => $notices,
+            'quality_release' => $release ? [
+                'id' => (int) $release->id, 'level' => $release->level, 'blocker' => $release->blocker_code,
+                'admin_name' => $release->admin_name, 'reason' => $release->reason,
+                'released_at' => $release->created_at?->toIso8601String(), 'used_at' => $release->used_at?->toIso8601String(),
+            ] : null,
             'ai_quality_gate_reasons' => (array) $check?->gate_reasons,
             'technical_retry' => data_get($check?->execution_meta, 'technical_retry'),
             'workflow_apply' => data_get($check?->execution_meta, 'workflow_apply'),

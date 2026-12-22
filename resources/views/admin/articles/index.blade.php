@@ -644,6 +644,9 @@
                                 @foreach(($article->workflow_summary['blocking_reasons'] ?? []) as $reason)
                                             <span class="text-xs text-slate-600">{{ __('article_workflow.blocking.'.$reason) }}</span>
                                         @endforeach
+                                        @if($nextAction = ($article->workflow_summary['next_actions'][0] ?? null))
+                                            <span data-next-action="{{ $nextAction }}" class="text-xs text-blue-700">{{ __('article_quality_flow.next_label') }}：{{ __('article_quality_flow.next.'.$nextAction) }}</span>
+                                        @endif
                                         @if($article->publication_intent === 'scheduled' && ($article->workflow_summary['next_publish_at'] ?? null))
                                             <span class="text-xs text-slate-500">{{ __('article_workflow.next_publish') }} {{ $article->task->next_publish_at->format('m-d H:i') }}</span>
                                         @endif

@@ -18,6 +18,7 @@ class ArticleWorkflowTransitionService
         private readonly ArticlePublicationQualityGate $publicationQualityGate,
         private readonly ArticlePublicationEligibilityService $publicationEligibility,
         private readonly ArticlePublicationDeliveryService $publicationDelivery,
+        private readonly ArticleAiQualityReleaseLedger $releaseLedger,
     ) {}
 
     public function contentChanged(Article $article, ?int $adminId = null): Article
@@ -79,6 +80,33 @@ class ArticleWorkflowTransitionService
         }
     }
 
+    /**
+     * 保存“条件满足后立即发布”的人工请求。用于编辑后正文仍待审核的情况：先保留修改和发布意图，审核通过后自动继续。
+     */
+    public function requestImmediateWhenReady(Article $article, ?int $expectedVersion = null): Article
+    {
+        return DB::transaction(function () use ($article, $expectedVersion): Article {
+            $taskId = (int) Article::query()->whereKey($article->id)->value('task_id');
+            $task = $this->lockTaskBeforeArticle($taskId);
+            $locked = $this->lockArticleAfterTask((int) $article->id, $taskId);
+            $locked->setRelation('task', $task && ! $task->trashed() ? $task : null);
+            if ($expectedVersion !== null && $expectedVersion !== (int) $locked->workflow_version) {
+                throw new RuntimeException('workflow_version_conflict');
+            }
+            if ($locked->review_status === 'rejected' || $locked->status === 'published') {
+                throw new RuntimeException('article_not_publishable');
+            }
+            if ($locked->publication_intent !== 'immediate') {
+                $locked->update([
+                    'publication_intent' => 'immediate',
+                    'workflow_version' => (int) $locked->workflow_version + 1,
+                ]);
+            }
+
+            return $locked->refresh();
+        }, 3);
+    }
+
     public function humanAction(
         Article $article,
         string $action,
@@ -129,7 +157,7 @@ class ArticleWorkflowTransitionService
             $isReview = in_array($action, ['approve', 'reject', 'revoke'], true);
             $needsReviewRecord = $isReview && ! $locked->reviews()
                 ->where('review_status', $updates['review_status'])
-                ->where('content_hash', $locked->reviewContentHash())->exists();
+                ->whereIn('content_hash', $locked->acceptedReviewContentHashes())->exists();
             if ($locked->isDirty() || $needsReviewRecord) {
                 $locked->workflow_version = (int) $locked->workflow_version + 1;
                 $locked->save();
@@ -145,6 +173,9 @@ class ArticleWorkflowTransitionService
             }
             if (in_array($action, ['hold', 'private', 'reject', 'revoke'], true)) {
                 $this->cancelPendingDistributionIntent($locked);
+            }
+            if (in_array($action, ['reject', 'revoke'], true)) {
+                $this->releaseLedger->revokeForArticle($locked, 'review_'.$action);
             }
             if ($action !== 'publish') {
                 return $locked->refresh();
