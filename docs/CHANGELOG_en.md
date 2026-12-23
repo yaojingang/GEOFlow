@@ -12,7 +12,7 @@ This document tracks user-facing updates in the public repository. For future Gi
 
 - Run scheduled publishing and article generation in two separate lanes, so generation no longer holds up publishing and distribution. Due drafts publish on time even while the same task is generating.
 - Admit generation by slots, with 2 global and 2 per-model slots by default, rotating between administrators. Waiting runs stay in the database. Configure `GEOFLOW_TASK_GENERATION_CONCURRENCY` and `GEOFLOW_TASK_GENERATION_MODEL_CONCURRENCY` as described in the [deployment guide](deployment/DEPLOYMENT.md).
-- Honor provider Retry-After, lower concurrency automatically, and keep rate-limited waits out of the retry count. Pause models that fail repeatedly, back off failed tasks, and resume once the model or task configuration changes.
+- Honor provider Retry-After, lower concurrency automatically, and keep rate-limited waits out of the retry count. Pause models that fail repeatedly, back off failed tasks, and resume once the model configuration or the task's model changes.
 - Fix duplicate titles when workers share a title library, unlimited recovery after a killed process, one failing task interrupting a whole scheduling round, and city sync tasks that could not be saved on PostgreSQL.
 
 #### AI inspection and article publishing
