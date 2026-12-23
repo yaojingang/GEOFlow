@@ -700,9 +700,7 @@ final readonly class Phase2ContentCapabilities
                     $query->whereIn('site_key', $projectScope->siteKeys ?: ['__none__']);
                 }
                 if (! $admin->canManageProtectedWorkflows()) {
-                    $resolver = app(ProjectContextResolver::class);
-                    $query->whereIn('site_key', Topic::query()->distinct()->pluck('site_key')
-                        ->filter(static fn (string $siteKey): bool => $resolver->canAccessSiteKey($admin, $siteKey))->values());
+                    $query->whereIn('site_key', app(ProjectContextResolver::class)->accessibleSiteKeys($admin));
                 }
 
                 return [

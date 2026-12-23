@@ -23,6 +23,16 @@ final class ArticleContentIdentity
     }
 
     /**
+     * 只看标题和正文。禁止发布的结论针对文章的表述，改关键词、摘要或描述不算改写。
+     *
+     * @param  array<string,mixed>|Article  $content
+     */
+    public static function bodyHash(array|Article $content): string
+    {
+        return self::hash(array_replace(self::fields($content), ['excerpt' => '', 'keywords' => '', 'meta_description' => '']));
+    }
+
+    /**
      * @param  array<string,mixed>|Article  $left
      * @param  array<string,mixed>|Article  $right
      */

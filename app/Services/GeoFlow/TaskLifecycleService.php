@@ -500,8 +500,9 @@ class TaskLifecycleService
         $samplingWasDisabled = false;
         $preserveWorkflowArticleIds = [];
         $thresholdsOnlyChanged = false;
+        $releaseLineChanged = false;
 
-        DB::transaction(function () use (&$thresholdsOnlyChanged, &$qualityConfigurationChanged, &$qualityControlConfigurationChanged, &$optimizationLevelChanged, &$optimizationWasDisabled, &$samplingWasDisabled, &$preserveWorkflowArticleIds, $normalized, $knowledgeBaseIdsProvided, $knowledgeBaseIds, $status, $taskId, $canManageHostedTask, $auditAdminId, $apiTokenId, $qualityConfigurationRequested, $expectedQualityVersion, $accessAdmin): void {
+        DB::transaction(function () use (&$thresholdsOnlyChanged, &$releaseLineChanged, &$qualityConfigurationChanged, &$qualityControlConfigurationChanged, &$optimizationLevelChanged, &$optimizationWasDisabled, &$samplingWasDisabled, &$preserveWorkflowArticleIds, $normalized, $knowledgeBaseIdsProvided, $knowledgeBaseIds, $status, $taskId, $canManageHostedTask, $auditAdminId, $apiTokenId, $qualityConfigurationRequested, $expectedQualityVersion, $accessAdmin): void {
             $current = Task::query()
                 ->whereKey($taskId)
                 ->lockForUpdate()
@@ -645,6 +646,7 @@ class TaskLifecycleService
                     $changedQualityFields[] = $field;
                 }
             }
+            $releaseLineChanged = in_array('ai_quality_manual_override_min_score', $changedQualityFields, true);
             $thresholdsOnlyChanged = $normalizedCurrentKnowledgeBaseIds === $normalizedEffectiveKnowledgeBaseIds
                 && $changedQualityFields !== []
                 && array_diff($changedQualityFields, ['ai_quality_pass_score', 'ai_quality_manual_override_min_score']) === [];
@@ -777,10 +779,12 @@ class TaskLifecycleService
         });
 
         if ($qualityConfigurationChanged) {
-            $recalculated = $thresholdsOnlyChanged ? app(ArticleAiQualityThresholdRecalculator::class)->forTask(
-                $taskId,
-                (bool) $accessAdmin?->hasPermission(ArticleAiQualityReleaseService::REFUSED_PERMISSION),
-            ) : [];
+            $lineAuthorized = $releaseLineChanged && $accessAdmin?->hasPermission(ArticleAiQualityReleaseService::REFUSED_PERMISSION);
+            if ($lineAuthorized) {
+                app(ArticleAiQualityReleaseLedger::class)->adoptReleaseLine($taskId, (int) $normalized['ai_quality_manual_override_min_score']);
+            }
+            $recalculated = $thresholdsOnlyChanged
+                ? app(ArticleAiQualityThresholdRecalculator::class)->forTask($taskId, $lineAuthorized) : [];
             $this->articleAiQualityInvalidationService->invalidateTask(
                 $taskId,
                 '任务质检配置或知识依据已更新',

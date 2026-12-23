@@ -40,7 +40,7 @@ class ArticleAiQualityReleaseService
     {
         $assessment = $this->blocker($article);
         $refused = $assessment['level'] === ArticleAiQualityRelease::LEVEL_ELEVATED
-            && ($assessment['code'] === 'ai_quality_blocked' || $this->ledger->standingRefusal($article) !== null);
+            && ($assessment['code'] === 'ai_quality_blocked' || $this->ledger->pendingRefusal($article, true) !== null);
 
         return $assessment + [
             'refused' => $refused,
@@ -62,7 +62,7 @@ class ArticleAiQualityReleaseService
 
         $policy = $this->policyResolver->resolve($article);
         if (! ($policy['required'] ?? false)) {
-            return (string) $article->status !== 'published' && $this->ledger->standingRefusal($article) !== null
+            return $this->ledger->pendingRefusal($article, false) !== null
                 ? $result('ai_quality_blocked', $elevated)
                 : $result(null);
         }
@@ -90,7 +90,7 @@ class ArticleAiQualityReleaseService
             return $result('ai_quality_sampled_stale');
         }
         // 较新的结果没有推翻同一正文的禁止结论时，仍按禁止发布处理。
-        if (! $this->ledger->isRefusal($check) && $this->ledger->standingRefusal($article) !== null) {
+        if (! $this->ledger->isRefusal($check) && $this->ledger->pendingRefusal($article, true) !== null) {
             return $result('ai_quality_blocked', $elevated);
         }
         if ($check->decision === 'needs_review' && ! $check->is_overridden) {

@@ -16,6 +16,7 @@ use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\CitySubsites\ChinaRegionImportService;
 use App\Services\CitySubsites\CitySubsiteAccess;
 use App\Services\CitySubsites\CityTemplateVariableRenderer;
+use App\Services\GeoFlow\ArticleAiQualityReleaseLedger;
 use App\Services\Site\CitySubsiteResolver;
 use App\Services\Topics\TopicPathService;
 use App\Services\Topics\TopicPayload;
@@ -35,6 +36,7 @@ class SubsiteContentController extends Controller
         private readonly CitySubsiteResolver $resolver,
         private readonly CitySubsiteAccess $access,
         private readonly ProjectScopedQueryService $scopedQuery,
+        private readonly ArticleAiQualityReleaseLedger $releaseLedger,
     ) {}
 
     public function index(Request $request): View
@@ -212,6 +214,9 @@ class SubsiteContentController extends Controller
             'custom_meta_description' => ['nullable', 'string', 'max:500'],
             'reset_overrides' => ['nullable', 'boolean'],
         ]);
+        if ($data['status'] === CitySubsiteArticle::STATUS_PUBLISHED && $this->shownForTheFirstTimeWhileRefused($item)) {
+            return back()->withInput()->withErrors(__('article_quality_flow.errors.refused_forbidden'));
+        }
 
         if ($request->boolean('reset_overrides')) {
             $item->forceFill([
@@ -261,6 +266,10 @@ class SubsiteContentController extends Controller
         if ($data['action'] === 'transfer' && ! empty($data['target_subsite_id'])) {
             $this->access->assertSubsite($admin, (int) $data['target_subsite_id']);
         }
+        if ($data['action'] === 'publish' && $items->load('article.task')
+            ->contains(fn (CitySubsiteArticle $item): bool => $this->shownForTheFirstTimeWhileRefused($item))) {
+            return back()->withErrors(__('article_quality_flow.errors.refused_forbidden'));
+        }
 
         $affectedSubsiteIds = $items->pluck('city_subsite_id')->unique()->all();
 
@@ -298,6 +307,14 @@ class SubsiteContentController extends Controller
         return back()->with('message', sprintf('已完成对 %d 条分站文章的批量操作。', $items->count()));
     }
 
+    /** 尚未在分站展示的文章，正文被质检禁止且没有放行时不能开始展示。 */
+    private function shownForTheFirstTimeWhileRefused(CitySubsiteArticle $item): bool
+    {
+        return $item->status !== CitySubsiteArticle::STATUS_PUBLISHED
+            && $item->article !== null
+            && $this->releaseLedger->barsDisplay($item->article);
+    }
+
     public function manualAssignArticle(Request $request): RedirectResponse
     {
         $data = $request->validate([
@@ -309,6 +326,9 @@ class SubsiteContentController extends Controller
 
         $this->scopedQuery->assertArticlesAccessible($this->authenticatedAdmin(), [(int) $data['article_id']]);
         $article = Article::query()->findOrFail((int) $data['article_id']);
+        if ($this->releaseLedger->barsDisplay($article)) {
+            return back()->withErrors(__('article_quality_flow.errors.refused_forbidden'));
+        }
         $subsites = $this->resolveSubsitesByAdcodes($data['adcodes']);
         if ($subsites->isEmpty()) {
             return back()->withErrors('所选区域暂无已绑定的城市分站，请先在「分发管理 → 城市分站」绑定城市。');

@@ -216,7 +216,7 @@ class ArticlePublicationEligibilityService
         $refused = false;
         $notices = [];
         $required = (bool) ($policy['required'] ?? false);
-        $refusal = $check && ($required || $article->status !== 'published') ? $this->releaseLedger->standingRefusal($article) : null;
+        $refusal = $check ? $this->releaseLedger->pendingRefusal($article, $required) : null;
         if ($required || $refusal) {
             $qualityReasons = [];
             if (! $required) {

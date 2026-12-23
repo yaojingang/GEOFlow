@@ -851,6 +851,7 @@ class ArticleController extends Controller
                     Task::withTrashed()->whereKey($article->task_id)->lockForUpdate()->first();
                 }
                 $lockedArticle = Article::query()->whereKey($article->id)->lockForUpdate()->firstOrFail();
+                $before = clone $lockedArticle;
                 if (isset($payload['workflow_version']) && (int) $payload['workflow_version'] !== (int) $lockedArticle->workflow_version) {
                     throw new \RuntimeException('workflow_version_conflict');
                 }
@@ -935,6 +936,7 @@ class ArticleController extends Controller
                 }
 
                 if ($contentChanged) {
+                    app(ArticleAiQualityGate::class)->assertVisibleTextAllowed($before, $lockedArticle);
                     $lockedArticle = $this->articleWorkflowTransitionService->contentChanged($lockedArticle, $adminId);
                     $this->articleAiQualityInvalidationService->invalidateArticle(
                         $lockedArticle,

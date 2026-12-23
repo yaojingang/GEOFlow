@@ -9,6 +9,9 @@
         <p class="mt-1 text-sm leading-6 text-gray-600">{{ __('article_quality_flow.release.'.($publicationFlow['release_refused'] ? 'refused_no_permission' : ($publicationFlow['release_hosted_only'] ? 'hosted_no_permission' : 'no_permission'))) }}</p>
     @else
         <p class="mt-1 text-xs leading-5 text-gray-500">{{ $elevatedRelease ? __('article_quality_flow.release.'.$releaseCopy.'_help', ['blocker' => $blockerLabel]) : __('article_quality_flow.release.help') }}</p>
+        @if($publicationFlow['release_blocker'] === 'ai_quality_needs_review' && $publicationFlow['workflow']['publication_intent'] === 'scheduled')
+            <p class="mt-1 text-xs leading-5 text-gray-500" data-release-schedule-note>{{ __('article_quality_flow.release.scheduled_note') }}</p>
+        @endif
         <input form="article-ai-quality-override-form" type="hidden" name="workflow_version" value="{{ $publicationFlow['workflow_version'] }}">
         <input form="article-ai-quality-override-form" type="hidden" name="ai_quality_check_id" value="{{ $publicationFlow['check_id'] }}">
         <textarea form="article-ai-quality-override-form" name="ai_quality_override_reason" rows="3" required minlength="{{ $elevatedRelease ? \App\Services\GeoFlow\ArticleAiQualityReleaseService::ELEVATED_REASON_MIN_LENGTH : 4 }}" maxlength="1000" aria-label="{{ __('article_quality_flow.release.reason_label') }}" class="mt-3 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm" placeholder="{{ __('admin.articles.ai_quality.override_placeholder') }}">{{ old('ai_quality_override_reason', $publicationFlow['previous_reason']) }}</textarea>

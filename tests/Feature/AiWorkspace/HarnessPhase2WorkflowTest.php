@@ -17,6 +17,7 @@ use App\Models\Task;
 use App\Models\TaskRun;
 use App\Models\Title;
 use App\Models\TitleLibrary;
+use App\Models\Topic;
 use App\Services\Admin\ProjectService;
 use App\Services\AiWorkspace\Harness\AiButlerInteractionService;
 use App\Services\AiWorkspace\Harness\HarnessRequestSigner;
@@ -24,6 +25,7 @@ use App\Services\Topics\TopicService;
 use App\Support\GeoFlow\ApiKeyCrypto;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -264,6 +266,26 @@ final class HarnessPhase2WorkflowTest extends TestCase
         $this->invokeCapability($admin, 'geoflow_articles', 'update', ['article_id' => $own->id, 'data' => ['content' => '普通文章可以修改']])->assertOk();
         $this->invokeCapability($root, 'geoflow_articles', 'update', ['article_id' => $article->id, 'data' => ['content' => '超级管理员可以修改']])->assertOk();
         $this->assertSame('超级管理员可以修改', $article->fresh()->content);
+    }
+
+    public function test_listing_topics_does_not_query_per_site(): void
+    {
+        $admin = $this->createAdmin('p2_topic_queries', AdminRole::Admin);
+        $count = function () use ($admin): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->invokeCapability($admin, 'geoflow_topics', 'list')->assertOk();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $count();
+        $before = $count();
+        foreach (range(1, 20) as $index) {
+            Topic::query()->create(['site_key' => 'city:'.$index, 'slug' => 'site-'.$index, 'title' => '分站专题 '.$index, 'normalized_title_key' => 'site-'.$index, 'draft_payload' => ['title' => '分站专题']]);
+        }
+
+        $this->assertSame($before, $count());
     }
 
     public function test_the_butler_opens_topics_only_for_sites_the_account_can_access(): void

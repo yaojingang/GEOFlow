@@ -530,6 +530,7 @@ class ArticleGeoFlowService
                 ->whereKey($articleId)
                 ->lockForUpdate()
                 ->firstOrFail();
+            $before = clone $lockedArticle;
             if ((int) ($data['workflow_version'] ?? $existing['workflow_version'] ?? 0) !== (int) $lockedArticle->workflow_version) {
                 throw new ApiException('workflow_version_conflict', __('article_workflow.reason.workflow_version_conflict'), 409);
             }
@@ -576,6 +577,11 @@ class ArticleGeoFlowService
             if ($hasRiskRelevantChanges) {
                 $article = $this->articleWorkflowTransitionService->contentChanged(Article::query()->findOrFail($articleId), $auditAdminId);
                 $this->articleRiskScanner->record($article, 'api_save', $auditAdminId);
+                try {
+                    app(ArticleAiQualityGate::class)->assertVisibleTextAllowed($before, $article);
+                } catch (ArticleAiQualityGateException $exception) {
+                    throw $this->qualityBlockedException($article, $exception);
+                }
                 if ($article->status === 'published') {
                     try {
                         app(ArticlePublicationQualityGate::class)->check($article, 'api_published_content_update', $auditAdminId);

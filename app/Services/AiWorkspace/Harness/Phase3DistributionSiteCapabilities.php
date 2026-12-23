@@ -17,6 +17,7 @@ use App\Services\Admin\AdminAuthorizationService;
 use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\CitySubsites\CitySubsiteAccess;
 use App\Services\CitySubsites\CitySubsiteManagerService;
+use App\Services\GeoFlow\ArticleAiQualityReleaseLedger;
 use App\Services\GeoFlow\DistributionChannelOperationLeaseService;
 use App\Services\GeoFlow\DistributionOrchestrator;
 use App\Services\GeoFlow\ManualPublicationService;
@@ -134,6 +135,10 @@ final readonly class Phase3DistributionSiteCapabilities
                 }
                 if (isset($arguments['status']) && is_string($arguments['status']) && ! in_array($arguments['status'], ['draft', 'published', 'hidden'], true)) {
                     throw new InvalidArgumentException('Subsite article status must be draft, published, or hidden.');
+                }
+                if (($arguments['status'] ?? null) === CitySubsiteArticle::STATUS_PUBLISHED && $row->status !== CitySubsiteArticle::STATUS_PUBLISHED
+                    && $row->article !== null && app(ArticleAiQualityReleaseLedger::class)->barsDisplay($row->article)) {
+                    throw new AuthorizationException(__('article_quality_flow.errors.refused_forbidden'));
                 }
                 $updates = array_filter([
                     'custom_title' => array_key_exists('custom_title', $arguments) ? (string) $arguments['custom_title'] : null,

@@ -91,18 +91,19 @@ final class ProjectContextResolver
             return true;
         }
 
+        return in_array($normalized, $this->accessibleSiteKeys($admin), true);
+    }
+
+    /** @return list<string> 账号可见项目绑定的站点；不受项目限制的超级管理员应由调用方直接放行 */
+    public function accessibleSiteKeys(Admin $admin): array
+    {
         if (! $this->tablesReady()) {
-            return $normalized === 'primary';
+            return ['primary'];
         }
 
-        $visible = $this->visibleProjects($admin, true);
-        foreach ($visible as $project) {
-            if (in_array($normalized, $project->siteKeys(), true)) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->visibleProjects($admin, true)
+            ->flatMap(static fn (Project $project): array => $project->siteKeys())
+            ->unique()->values()->all();
     }
 
     /**

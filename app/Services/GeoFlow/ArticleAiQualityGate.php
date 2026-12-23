@@ -174,9 +174,9 @@ class ArticleAiQualityGate
         }
         $policy = $this->policyResolver->resolve($article);
         $required = (bool) ($policy['required'] ?? false);
-        $refusal = $this->releaseLedger->standingRefusal($article);
-        // 关闭质检或更换任务不会撤销已有的禁止结论；此前已经发布的文章不受影响。
-        if (! $required && ($refusal === null || (string) $article->status === 'published')) {
+        // 关闭质检或更换任务不会撤销已有的禁止结论；此前已经发布的正文照常交付。
+        $refusal = $this->releaseLedger->pendingRefusal($article, $required);
+        if (! $required && $refusal === null) {
             return null;
         }
         $check = ArticleAiQualityCheck::query()
@@ -437,6 +437,14 @@ class ArticleAiQualityGate
                 : 'AI 质检未通过，文章需要人工审核。',
             $check,
         );
+    }
+
+    /** 编辑或改变状态后调用：被禁止的正文不能借此绕过发布门禁对外展示。拒绝时调用方应回滚本次操作。 */
+    public function assertVisibleTextAllowed(Article $before, Article $article): void
+    {
+        if ($this->releaseLedger->barsNewlyVisibleText($before, $article)) {
+            throw $this->refusedException($article->latestAiQualityCheck);
+        }
     }
 
     private function refusedException(?ArticleAiQualityCheck $check): ArticleAiQualityGateException

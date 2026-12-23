@@ -24,7 +24,7 @@ return [
         'optimization_capability_unavailable' => 'The article passed inspection. Automatic optimization is unavailable, so it can be published manually but not automatically',
         'quality_released' => ':name released this version manually. It applies to manual publishing only and must be confirmed again after content changes',
         'judge_is_writer' => 'The inspection model also wrote this article and may favor its own text. Consider choosing another inspection model in the task',
-        'refusal_stands' => 'An earlier inspection refused this text. Turning inspection off, moving the article to another task or changing the score thresholds does not lift that. Edit the text or ask a super administrator to release it',
+        'refusal_stands' => 'An earlier inspection refused this text. Turning inspection off, moving the article to another task or changing the score thresholds does not lift that. Edit the title or body, or ask a super administrator to release it',
     ],
     'release' => [
         'heading' => 'Manual release',
@@ -36,6 +36,7 @@ return [
         'no_permission' => 'This result needs an administrator. Edit the article, run the inspection again, or contact an administrator',
         'refused_no_permission' => 'The inspection refused this text and only a super administrator can release it. Edit the article or contact a super administrator',
         'hosted_no_permission' => 'Only a super administrator can release hosted-site articles. Edit the article, recheck it or contact a super administrator',
+        'scheduled_note' => 'This article is on the publishing schedule and will be published automatically once you confirm',
         'reason_label' => 'Reason for release',
         'previous_reason' => 'The previous reason is filled in. Confirm that it still applies',
         'acknowledge' => 'I have verified the findings above and take responsibility for this release',

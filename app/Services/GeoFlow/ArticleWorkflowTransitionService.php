@@ -153,6 +153,7 @@ class ArticleWorkflowTransitionService
 
                 return $locked;
             }
+            $before = clone $locked;
             $locked->fill($updates);
             $isReview = in_array($action, ['approve', 'reject', 'revoke'], true);
             $needsReviewRecord = $isReview && ! $locked->reviews()
@@ -173,6 +174,10 @@ class ArticleWorkflowTransitionService
             }
             if (in_array($action, ['hold', 'private', 'reject', 'revoke'], true)) {
                 $this->cancelPendingDistributionIntent($locked);
+            }
+            // 已分配到城市分站的草稿改为私有后会立即对外展示。
+            if ($action === 'private') {
+                app(ArticleAiQualityGate::class)->assertVisibleTextAllowed($before, $locked);
             }
             if (in_array($action, ['reject', 'revoke'], true)) {
                 $this->releaseLedger->revokeForArticle($locked, 'review_'.$action);

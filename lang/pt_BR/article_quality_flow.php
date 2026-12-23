@@ -24,7 +24,7 @@ return [
         'optimization_capability_unavailable' => 'O artigo passou na inspeção. A otimização automática está indisponível: publique manualmente, não automaticamente',
         'quality_released' => ':name liberou esta versão. Vale apenas para publicação manual e exige nova confirmação se o conteúdo mudar',
         'judge_is_writer' => 'O modelo de inspeção também escreveu o artigo e pode favorecer o próprio texto. Considere escolher outro',
-        'refusal_stands' => 'Uma inspeção anterior reprovou este texto. Desativar a inspeção, trocar a tarefa ou ajustar os limites não anula essa decisão. Edite o texto ou peça a liberação a um superadministrador',
+        'refusal_stands' => 'Uma inspeção anterior reprovou este texto. Desativar a inspeção, trocar a tarefa ou ajustar os limites não anula essa decisão. Edite o título ou o conteúdo, ou peça a liberação a um superadministrador',
     ],
     'release' => [
         'heading' => 'Liberação manual',
@@ -36,6 +36,7 @@ return [
         'no_permission' => 'Este resultado exige um administrador. Edite o artigo, inspecione novamente ou contate um administrador',
         'refused_no_permission' => 'A inspeção reprovou este texto e somente um superadministrador pode liberá-lo. Edite o artigo ou contate um superadministrador',
         'hosted_no_permission' => 'Somente um superadministrador pode liberar artigos de sites hospedados. Edite o artigo, refaça a inspeção ou contate um superadministrador',
+        'scheduled_note' => 'Este artigo está programado e será publicado automaticamente após a confirmação',
         'reason_label' => 'Motivo da liberação',
         'previous_reason' => 'O motivo anterior foi preenchido. Confirme se ainda é válido',
         'acknowledge' => 'Verifiquei os apontamentos e assumo a responsabilidade por esta liberação',

@@ -24,7 +24,7 @@ return [
         'optimization_capability_unavailable' => 'El artículo aprobó la inspección. La optimización automática no está disponible: se puede publicar manualmente, no automáticamente',
         'quality_released' => ':name autorizó esta versión. Solo vale para la publicación manual y debe confirmarse de nuevo si cambia el contenido',
         'judge_is_writer' => 'El modelo de inspección también escribió el artículo y puede favorecer su propio texto. Conviene elegir otro',
-        'refusal_stands' => 'Una inspección anterior rechazó este texto. Desactivar la inspección, cambiar de tarea o ajustar los umbrales no anula esa decisión. Edite el texto o pida a un superadministrador que lo autorice',
+        'refusal_stands' => 'Una inspección anterior rechazó este texto. Desactivar la inspección, cambiar de tarea o ajustar los umbrales no anula esa decisión. Edite el título o el contenido, o pida a un superadministrador que lo autorice',
     ],
     'release' => [
         'heading' => 'Autorización manual',
@@ -36,6 +36,7 @@ return [
         'no_permission' => 'Este resultado requiere un administrador. Edite el artículo, repita la inspección o contacte con uno',
         'refused_no_permission' => 'La inspección rechazó este texto y solo un superadministrador puede autorizarlo. Edite el artículo o contacte con un superadministrador',
         'hosted_no_permission' => 'Solo un superadministrador puede autorizar artículos de sitios alojados. Edite el artículo, repita la inspección o contacte con un superadministrador',
+        'scheduled_note' => 'Este artículo está programado y se publicará automáticamente cuando confirme',
         'reason_label' => 'Motivo de la autorización',
         'previous_reason' => 'Se ha rellenado el motivo anterior. Confirme que sigue siendo válido',
         'acknowledge' => 'He verificado los hallazgos y asumo la responsabilidad de esta autorización',
