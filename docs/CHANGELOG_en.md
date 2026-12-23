@@ -2,6 +2,35 @@
 
 This document tracks user-facing updates in the public repository. For future GitHub pushes, update this file together with the Chinese version in `CHANGELOG.md`.
 
+## 2026-12-23
+
+### Security hardening, task concurrency, and the inspection-to-publish flow (unreleased)
+
+- Applies 3 new migrations: wider task type columns, dispatch state on task runs, and a table for inspection releases. Production Compose adds a `generation-queue` service. With the previous start command, article generation falls back to the existing `queue` service.
+
+#### Task scheduling and concurrency
+
+- Run scheduled publishing and article generation in two separate lanes, so generation no longer holds up publishing and distribution. Due drafts publish on time even while the same task is generating.
+- Admit generation by slots, with 2 global and 2 per-model slots by default, rotating between administrators. Waiting runs stay in the database. Configure `GEOFLOW_TASK_GENERATION_CONCURRENCY` and `GEOFLOW_TASK_GENERATION_MODEL_CONCURRENCY` as described in the [deployment guide](deployment/DEPLOYMENT.md).
+- Honor provider Retry-After, lower concurrency automatically, and keep rate-limited waits out of the retry count. Pause models that fail repeatedly, back off failed tasks, and resume once the model or task configuration changes.
+- Fix duplicate titles when workers share a title library, unlimited recovery after a killed process, one failing task interrupting a whole scheduling round, and city sync tasks that could not be saved on PostgreSQL.
+
+#### AI inspection and article publishing
+
+- Add a publishing progress panel to the article editor that explains what is blocking, what to do next, and who can do it. Every blocking state has an exit.
+- Add human releases: article managers release results that need review, administrators release failed, timed-out, or unavailable inspections, and only super administrators release refused articles. A release needs a reason, is bound to the current text, leaves an audit record, and does not change automatic publishing standards.
+- Keep the inspection and approval when only whitespace or line endings change. Publishing after editing an approved article keeps the edit and continues once it is approved again.
+- Move the decision policy to `score-release-2`: a serious issue needs a quote from the article and valid evidence to refuse publishing, and missing evidence goes to human review. Earlier results stay valid without a bulk recheck.
+- When automatic optimization is switched off system-wide, passed articles can be published by hand, and those that reach the task's target score can publish automatically, except on hosted sites. See the [inspection runbook (Chinese)](ai-quality-inspection-runbook.md).
+
+#### Security and dependencies
+
+- Strengthen project isolation for city subsites, tasks, and the AI Butler, limit hosted-site work in the AI Butler to super administrators, and fix starting and enqueueing tasks from the AI Butler.
+- Strengthen login, password, and token protection: uniform login failure messages, rate limits on password checks, and immediate revocation of old tokens after a password change.
+- Strengthen upload and signature checks in target-site packages. Download and redeploy the package on every existing target site.
+- Generate separate database and Reverb secrets for new one-click installations, and expose only browser Reverb connections through Nginx. Manual deployments need `REVERB_BROADCAST_HOST`, `REVERB_BROADCAST_PORT`, and `REVERB_BROADCAST_SCHEME`.
+- Upgrade `league/commonmark` and `axios` to address security advisories.
+
 ## 2026-12-14
 
 ### v3.3.0
