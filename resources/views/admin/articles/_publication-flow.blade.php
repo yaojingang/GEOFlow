@@ -2,7 +2,7 @@
     $workflow = $publicationFlow['workflow'];
     $blockingReasons = $workflow['blocking_reasons'];
     $qualityRelease = $workflow['quality_release'];
-    $actionLabel = static fn (string $reason): string => collect(\App\Services\GeoFlow\ArticlePublicationExitMatrix::ACTIONS[$reason] ?? ['recheck'])
+    $actionLabel = static fn (string $reason): string => collect(\App\Services\GeoFlow\ArticlePublicationExitMatrix::actionsFor([$reason], $workflow['quality_refused']))
         ->map(static fn (string $action): string => __('article_quality_flow.next.'.$action))
         ->implode(' / ');
 @endphp

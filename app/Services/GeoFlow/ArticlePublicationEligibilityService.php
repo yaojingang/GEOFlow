@@ -213,6 +213,7 @@ class ArticlePublicationEligibilityService
         }
         $check = $article->latestAiQualityCheck;
         $release = null;
+        $refused = false;
         $notices = [];
         if ($policy['required'] ?? false) {
             $qualityReasons = [];
@@ -237,6 +238,7 @@ class ArticlePublicationEligibilityService
                 $notices[] = 'quality_released';
                 $qualityReasons = $article->publication_intent === 'scheduled' ? ['quality_release_manual_only'] : [];
             }
+            $refused = $qualityReasons !== [] && $release === null && $this->releaseLedger->standingRefusal($article) !== null;
             $reasons = array_merge($reasons, $qualityReasons);
         }
         if ($article->publication_intent === 'hold') {
@@ -286,7 +288,8 @@ class ArticlePublicationEligibilityService
             'config_version' => (int) ($task?->ai_quality_config_version ?? $article->ai_quality_policy_version ?? 1),
             'next_publish_at' => $task && ! $task->isDraftOnly() ? $task->next_publish_at?->toIso8601String() : null,
             'blocking_reasons' => $blockingReasons = array_values(array_unique($reasons)),
-            'next_actions' => ArticlePublicationExitMatrix::actionsFor($blockingReasons),
+            'next_actions' => ArticlePublicationExitMatrix::actionsFor($blockingReasons, $refused),
+            'quality_refused' => $refused,
             'notices' => $notices,
             'quality_release' => $release ? [
                 'id' => (int) $release->id, 'level' => $release->level, 'blocker' => $release->blocker_code,

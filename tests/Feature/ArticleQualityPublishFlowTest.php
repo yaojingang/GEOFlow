@@ -26,6 +26,7 @@ use App\Services\GeoFlow\ArticleAiQualityGate;
 use App\Services\GeoFlow\ArticleAiQualityInspectionService;
 use App\Services\GeoFlow\ArticleAiQualityPolicyResolver;
 use App\Services\GeoFlow\ArticleAiQualityReleaseLedger;
+use App\Services\GeoFlow\ArticleAiQualityReleaseService;
 use App\Services\GeoFlow\ArticleAiQualityVersionPolicy;
 use App\Services\GeoFlow\ArticlePublicationEligibilityService;
 use App\Services\GeoFlow\ArticlePublicationExitMatrix;
@@ -156,24 +157,30 @@ class ArticleQualityPublishFlowTest extends TestCase
         $this->assertSame('queued', $article->latestAiQualityCheck()->first()->status);
     }
 
-    /** @return array<string, array{array<string, mixed>, string}> */
+    /** @return array<string, array{array<string, mixed>, string, bool}> 最后一项表示仅超级管理员可以放行 */
     public static function elevatedBlockers(): array
     {
         return [
-            'blocked by the model' => [['decision' => 'blocked', 'score' => 92, 'gate_reasons' => ['confirmed_hard_blocker']], 'ai_quality_blocked'],
-            'score below the reviewer floor' => [['decision' => 'needs_review', 'score' => 40], 'ai_quality_low_score'],
-            'technical failure' => [['status' => 'failed', 'decision' => 'error', 'score' => null, 'error_code' => 'provider_gateway_error'], 'ai_quality_failed'],
-            'stalled worker' => [['status' => 'running', 'decision' => null, 'score' => null, 'deadline_at' => '2020-01-01 00:00:00'], 'ai_quality_stalled'],
+            'blocked by the model' => [['decision' => 'blocked', 'score' => 92, 'gate_reasons' => ['confirmed_hard_blocker']], 'ai_quality_blocked', true],
+            'score below the reviewer floor' => [['decision' => 'needs_review', 'score' => 40], 'ai_quality_low_score', true],
+            'technical failure' => [['status' => 'failed', 'decision' => 'error', 'score' => null, 'error_code' => 'provider_gateway_error'], 'ai_quality_failed', false],
+            'stalled worker' => [['status' => 'running', 'decision' => null, 'score' => null, 'deadline_at' => '2020-01-01 00:00:00'], 'ai_quality_stalled', false],
         ];
     }
 
     /** @param array<string, mixed> $state */
     #[DataProvider('elevatedBlockers')]
-    public function test_an_administrator_can_release_and_publish_with_reason_and_audit(array $state, string $blocker): void
+    public function test_an_administrator_can_release_and_publish_with_reason_and_audit(array $state, string $blocker, bool $superAdminOnly): void
     {
         $admin = $this->admin();
         $article = $this->article();
         $check = $this->check($article, $state);
+        if ($superAdminOnly) {
+            $this->release($admin, $article, ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1, 'publish_after_release' => 1])->assertSessionHasErrors();
+            $this->assertSame(__('article_quality_flow.errors.refused_forbidden'), session('errors')->first());
+            $this->assertSame([0, 'draft'], [ArticleAiQualityRelease::query()->count(), $article->fresh()->status]);
+            $admin = $this->admin('super_admin');
+        }
 
         $this->release($admin, $article, ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1, 'publish_after_release' => 1])
             ->assertSessionHasNoErrors()
@@ -199,6 +206,91 @@ class ArticleQualityPublishFlowTest extends TestCase
         }
     }
 
+    /** @return array<string, array{array<string, mixed>|null, string}> */
+    public static function unresolvedRechecks(): array
+    {
+        return [
+            'recheck failed' => [['status' => 'failed', 'decision' => 'error', 'score' => null], 'ai_quality_failed'],
+            'recheck stalled' => [['status' => 'running', 'decision' => null, 'score' => null, 'deadline_at' => '2020-01-01 00:00:00'], 'ai_quality_stalled'],
+            'only a sample was rechecked' => [['decision' => 'needs_review', 'score' => 80, 'inspection_scope' => 'fallback_sampled'], 'ai_quality_low_score'],
+            'model switched off' => [null, 'ai_quality_config_unavailable'],
+        ];
+    }
+
+    /** @param array<string, mixed>|null $recheck */
+    #[DataProvider('unresolvedRechecks')]
+    public function test_a_refused_text_stays_with_the_super_administrator_until_a_full_recheck_concludes(?array $recheck, string $blocker): void
+    {
+        $admin = $this->admin();
+        $article = $this->article([], ['ai_quality_timeout_sampling_enabled' => true]);
+        $this->check($article, ['decision' => 'blocked', 'score' => 30]);
+        $recheck === null ? AiModel::query()->update(['status' => 'inactive']) : $this->check($article, $recheck, true);
+        $payload = ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1, 'publish_after_release' => 1];
+        $assessment = app(ArticleAiQualityReleaseService::class)->assess($article->fresh());
+        $this->assertContains($assessment['code'], [$blocker, 'ai_quality_sampled_stale']);
+
+        $this->release($admin, $article, $payload)->assertSessionHasErrors();
+        $this->assertSame([0, 'draft'], [ArticleAiQualityRelease::query()->count(), $article->fresh()->status]);
+        if ($assessment['level'] === null) {
+            return;
+        }
+        $this->assertSame(__('article_quality_flow.errors.refused_forbidden'), session('errors')->first());
+        $this->actingAs($admin, 'admin')->get(route('admin.articles.edit', ['articleId' => $article->id]))
+            ->assertOk()->assertSee(__('article_quality_flow.release.refused_no_permission'));
+
+        $this->release($this->admin('super_admin'), $article, $payload)->assertSessionHasNoErrors();
+        $this->assertSame('published', $article->fresh()->status);
+    }
+
+    public function test_an_administrator_can_release_an_edited_text_whose_inspection_failed(): void
+    {
+        $admin = $this->admin();
+        $article = $this->article();
+        $this->check($article, ['decision' => 'blocked', 'score' => 30]);
+        $this->save($admin, $article, ['content' => '已删除问题表述并重写的正文。'])->assertSessionHasNoErrors();
+        $this->check($article, ['status' => 'failed', 'decision' => 'error', 'score' => null]);
+
+        $this->release($admin, $article, ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1, 'publish_after_release' => 1])->assertSessionHasNoErrors();
+
+        $this->assertSame('published', $article->fresh()->status);
+    }
+
+    public function test_an_earlier_release_is_not_revived_by_queueing_another_recheck_after_a_refusal(): void
+    {
+        $admin = $this->admin();
+        $article = $this->article();
+        $this->check($article, ['status' => 'failed', 'decision' => 'error', 'score' => null]);
+        $this->release($admin, $article, ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(1, ArticleAiQualityRelease::query()->count());
+        $this->check($article, ['decision' => 'blocked', 'score' => 30], true);
+        $this->check($article, ['status' => 'queued', 'decision' => null, 'score' => null, 'finished_at' => null], true);
+
+        try {
+            app(ArticleWorkflowTransitionService::class)->humanAction($article->fresh(), 'publish', $admin->id);
+        } catch (ArticleAiQualityGateException) {
+            // 具体原因由质检门禁决定，这里只关心文章没有发布。
+        }
+
+        $this->assertSame('draft', $article->fresh()->status);
+    }
+
+    public function test_the_api_refuses_an_ordinary_administrator_and_reports_that_the_exit_is_unavailable(): void
+    {
+        $admin = $this->admin();
+        $article = $this->article();
+        $this->check($article, ['decision' => 'blocked', 'score' => 30]);
+        $url = "/api/v1/articles/{$article->id}/ai-quality/override";
+        $token = $admin->createToken('release', ['articles:publish'])->plainTextToken;
+        $body = ['reason' => '已逐条核对客户提供的盖章材料'];
+
+        $this->withToken($token)->postJson($url, $body, ['X-Idempotency-Key' => 'refused-1'])
+            ->assertStatus(409)->assertJsonPath('error.details.elevated_release_available', false);
+        $this->withToken($token)->postJson($url, $body + ['elevated' => true, 'acknowledge_risk' => true, 'publish' => true], ['X-Idempotency-Key' => 'refused-2'])
+            ->assertForbidden()->assertJsonPath('error.details.reason_code', 'quality_refused_release_super_admin_required');
+
+        $this->assertSame([0, 'draft'], [ArticleAiQualityRelease::query()->count(), $article->fresh()->status]);
+    }
+
     public function test_an_unavailable_inspection_configuration_has_an_administrator_exit(): void
     {
         $admin = $this->admin();
@@ -216,7 +308,7 @@ class ArticleQualityPublishFlowTest extends TestCase
 
     public function test_elevated_release_requires_acknowledgement_and_a_longer_reason(): void
     {
-        $admin = $this->admin();
+        $admin = $this->admin('super_admin');
         $article = $this->article();
         $this->check($article, ['decision' => 'blocked', 'score' => 30]);
 
@@ -235,7 +327,7 @@ class ArticleQualityPublishFlowTest extends TestCase
         $payload = ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1, 'publish_after_release' => 1];
 
         $this->release($this->member($article, 'staff'), $article, $payload)->assertSessionHasErrors();
-        $this->assertSame(__('article_quality_flow.errors.elevated_forbidden'), session('errors')->first());
+        $this->assertSame(__('article_quality_flow.errors.refused_forbidden'), session('errors')->first());
         $this->release($this->member($article, 'client'), $article, $payload)->assertForbidden();
 
         $this->assertSame(0, ArticleAiQualityRelease::query()->count());
@@ -272,7 +364,7 @@ class ArticleQualityPublishFlowTest extends TestCase
 
     public function test_a_release_is_refused_when_the_text_or_result_changed_after_the_page_was_opened(): void
     {
-        $admin = $this->admin();
+        $admin = $this->admin('super_admin');
         $article = $this->article();
         $seen = $this->check($article, ['decision' => 'blocked', 'score' => 30]);
         $payload = ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1, 'publish_after_release' => 1];
@@ -289,7 +381,7 @@ class ArticleQualityPublishFlowTest extends TestCase
 
     public function test_a_stale_workflow_version_cannot_publish_with_a_release(): void
     {
-        $admin = $this->admin();
+        $admin = $this->admin('super_admin');
         $article = $this->article();
         $this->check($article, ['decision' => 'blocked', 'score' => 30]);
         $version = (int) $article->fresh()->workflow_version;
@@ -321,7 +413,7 @@ class ArticleQualityPublishFlowTest extends TestCase
 
     public function test_a_release_is_refused_without_a_reason_on_the_page_and_the_api(): void
     {
-        $admin = $this->admin();
+        $admin = $this->admin('super_admin');
         $article = $this->article();
         $this->check($article, ['decision' => 'blocked', 'score' => 30]);
         $payload = ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1, 'publish_after_release' => 1];
@@ -376,7 +468,7 @@ class ArticleQualityPublishFlowTest extends TestCase
             }
         }
 
-        $this->release($admin, $article, ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1])->assertSessionHasNoErrors();
+        $this->release($this->admin('super_admin'), $article, ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1])->assertSessionHasNoErrors();
         $publish();
         $this->assertSame('published', $article->fresh()->status);
     }
@@ -397,7 +489,7 @@ class ArticleQualityPublishFlowTest extends TestCase
 
     public function test_automatic_publishing_never_uses_a_human_release(): void
     {
-        $admin = $this->admin();
+        $admin = $this->admin('super_admin');
         $article = $this->article(['publication_intent' => 'scheduled']);
         $check = $this->check($article, ['decision' => 'blocked', 'score' => 30]);
         $this->release($admin, $article, ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1])->assertSessionHasNoErrors();
@@ -423,7 +515,7 @@ class ArticleQualityPublishFlowTest extends TestCase
 
     public function test_a_release_covers_only_the_released_text(): void
     {
-        $admin = $this->admin();
+        $admin = $this->admin('super_admin');
         $article = $this->article();
         $this->check($article, ['decision' => 'blocked', 'score' => 30]);
         $this->release($admin, $article, ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1])->assertSessionHasNoErrors();
@@ -486,7 +578,7 @@ class ArticleQualityPublishFlowTest extends TestCase
 
     public function test_an_elevated_release_never_follows_an_edit(): void
     {
-        $admin = $this->admin();
+        $admin = $this->admin('super_admin');
         $article = $this->article();
         $this->check($article, ['decision' => 'blocked', 'score' => 78, 'issues' => [$this->issue('待检查正文', 'critical')]]);
         $this->release($admin, $article, ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1])->assertSessionHasNoErrors();
@@ -499,7 +591,7 @@ class ArticleQualityPublishFlowTest extends TestCase
 
     public function test_rejecting_the_article_revokes_its_release(): void
     {
-        $admin = $this->admin();
+        $admin = $this->admin('super_admin');
         $article = $this->article();
         $this->check($article, ['decision' => 'blocked', 'score' => 30]);
         $this->release($admin, $article, ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1])->assertSessionHasNoErrors();
@@ -515,7 +607,7 @@ class ArticleQualityPublishFlowTest extends TestCase
 
     public function test_a_release_does_not_bypass_manual_review(): void
     {
-        $admin = $this->admin();
+        $admin = $this->admin('super_admin');
         $article = $this->article([], ['need_review' => 1]);
         $this->check($article, ['decision' => 'blocked', 'score' => 30]);
 
@@ -613,7 +705,7 @@ class ArticleQualityPublishFlowTest extends TestCase
 
     public function test_api_release_supports_the_administrator_exit_and_requires_explicit_acknowledgement(): void
     {
-        $admin = $this->admin();
+        $admin = $this->admin('super_admin');
         $article = $this->article();
         $this->check($article, ['decision' => 'blocked', 'score' => 30]);
         $token = $admin->createToken('release', ['articles:publish'])->plainTextToken;
@@ -680,7 +772,7 @@ class ArticleQualityPublishFlowTest extends TestCase
 
     public function test_the_edit_page_and_list_show_the_reason_and_the_next_step(): void
     {
-        $admin = $this->admin();
+        $admin = $this->admin('super_admin');
         $article = $this->article();
         $this->check($article, ['decision' => 'blocked', 'score' => 30]);
 
@@ -688,12 +780,16 @@ class ArticleQualityPublishFlowTest extends TestCase
             ->assertOk()
             ->assertSee('data-publication-flow', false)
             ->assertSee('data-blocking-reason="ai_quality_blocked"', false)
-            ->assertSee(__('article_quality_flow.next.elevated_release'))
+            ->assertSee(__('article_quality_flow.next.super_admin_release'))
             ->assertSee('data-release-level="elevated"', false)
             ->assertSee('name="ai_quality_release_acknowledge"', false);
         $this->actingAs($this->member($article, 'staff'), 'admin')->get(route('admin.articles.edit', ['articleId' => $article->id]))
             ->assertOk()
-            ->assertSee(__('article_quality_flow.release.no_permission'))
+            ->assertSee(__('article_quality_flow.release.refused_no_permission'))
+            ->assertDontSee('name="ai_quality_release_acknowledge"', false);
+        $this->actingAs($this->admin(), 'admin')->get(route('admin.articles.edit', ['articleId' => $article->id]))
+            ->assertOk()
+            ->assertSee(__('article_quality_flow.release.refused_no_permission'))
             ->assertDontSee('name="ai_quality_release_acknowledge"', false);
         $this->actingAs($admin, 'admin')->get(route('admin.articles.index'))
             ->assertOk()->assertSee('data-next-action', false);

@@ -439,7 +439,7 @@ class ArticleGeoFlowService
                     true,
                 );
             } catch (ArticleAiQualityGateException $exception) {
-                throw $this->qualityBlockedException($article, $exception, $assessment['level'] === 'elevated' ? $admin : null);
+                throw $this->qualityBlockedException($article, $exception, $assessment['level'] === 'elevated' && $admin->hasPermission((string) $assessment['permission']));
             }
             if ($check === null) {
                 throw new ApiException('article_ai_quality_not_required', '当前文章未启用 AI 质检，无需人工放行。', 409);
@@ -1186,11 +1186,11 @@ class ArticleGeoFlowService
         ]);
     }
 
-    private function qualityBlockedException(Article $article, ArticleAiQualityGateException $exception, ?Admin $elevatedCandidate = null): ApiException
+    private function qualityBlockedException(Article $article, ArticleAiQualityGateException $exception, bool $elevatedReleaseAvailable = false): ApiException
     {
         return new ApiException($exception->getErrorCode(), $exception->getMessage(), 409, [
             'article_id' => (int) $article->getKey(),
-            'elevated_release_available' => $elevatedCandidate?->hasPermission(ArticleAiQualityReleaseService::ELEVATED_PERMISSION) === true,
+            'elevated_release_available' => $elevatedReleaseAvailable,
             'ai_quality' => $this->aiQualitySummary($article->fresh('latestAiQualityCheck')),
         ]);
     }

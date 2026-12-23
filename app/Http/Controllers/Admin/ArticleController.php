@@ -1065,7 +1065,8 @@ class ArticleController extends Controller
             'release_blocker' => $assessment['code'],
             'workflow_version' => (int) $article->workflow_version,
             'check_id' => (int) $assessment['check']?->id,
-            'can_release' => $mayRelease && ($assessment['level'] !== 'elevated' || $admin->hasPermission(ArticleAiQualityReleaseService::ELEVATED_PERMISSION)),
+            'release_refused' => $assessment['refused'],
+            'can_release' => $mayRelease && ($assessment['permission'] === null || $admin->hasPermission($assessment['permission'])),
             'previous_reason' => $workflow['quality_release'] === null ? (string) $previous?->reason : '',
             'judge_is_writer' => $article->latestAiQualityCheck !== null && $article->task !== null
                 && (int) $article->latestAiQualityCheck->ai_model_id === (int) $article->task->ai_model_id,

@@ -17,6 +17,9 @@ class ArticleAiQualityReleaseService
 {
     public const ELEVATED_PERMISSION = 'articles.quality.force_release';
 
+    /** 质检判定禁止发布的正文，仅超级管理员可以放行。 */
+    public const REFUSED_PERMISSION = 'articles.quality.release_blocked';
+
     public const ELEVATED_REASON_MIN_LENGTH = 10;
 
     public function __construct(
@@ -29,9 +32,28 @@ class ArticleAiQualityReleaseService
     /**
      * 只读评估，不触发质检。level 为 null 表示当前无需放行（code 为 null）或应先等待、重检。
      *
-     * @return array{code:?string,level:?string,check:?ArticleAiQualityCheck}
+     * permission 是执行该级放行所需的权限；refused 表示当前正文已被质检判定禁止发布。
+     *
+     * @return array{code:?string,level:?string,check:?ArticleAiQualityCheck,permission:?string,refused:bool}
      */
     public function assess(Article $article): array
+    {
+        $assessment = $this->blocker($article);
+        $refused = $assessment['level'] === ArticleAiQualityRelease::LEVEL_ELEVATED
+            && ($assessment['code'] === 'ai_quality_blocked' || $this->ledger->standingRefusal($article) !== null);
+
+        return $assessment + [
+            'refused' => $refused,
+            'permission' => match ($assessment['level']) {
+                ArticleAiQualityRelease::LEVEL_ELEVATED => $refused ? self::REFUSED_PERMISSION : self::ELEVATED_PERMISSION,
+                ArticleAiQualityRelease::LEVEL_REVIEWER => 'articles.manage',
+                default => null,
+            },
+        ];
+    }
+
+    /** @return array{code:?string,level:?string,check:?ArticleAiQualityCheck} */
+    private function blocker(Article $article): array
     {
         $check = $article->latestAiQualityCheck()->first();
         $result = static fn (?string $code, ?string $level = null): array => ['code' => $code, 'level' => $level, 'check' => $check];
@@ -96,7 +118,7 @@ class ArticleAiQualityReleaseService
                 );
             }
             if ($assessment['level'] === ArticleAiQualityRelease::LEVEL_ELEVATED) {
-                $this->assertElevated($admin, $elevated, $reason, (string) $assessment['code']);
+                $this->assertElevated($admin, $elevated, $reason, $assessment);
             }
             $this->cancelActiveOptimization($locked, $admin);
 
@@ -112,11 +134,13 @@ class ArticleAiQualityReleaseService
         });
     }
 
-    private function assertElevated(Admin $admin, bool $elevated, string $reason, string $blocker): void
+    /** @param array{code:?string,permission:?string,refused:bool} $assessment */
+    private function assertElevated(Admin $admin, bool $elevated, string $reason, array $assessment): void
     {
-        if (! $admin->hasPermission(self::ELEVATED_PERMISSION)) {
-            throw new ApiException('forbidden', __('article_quality_flow.errors.elevated_forbidden'), 403, [
-                'reason_code' => 'quality_elevated_release_permission_required',
+        $blocker = (string) $assessment['code'];
+        if (! $admin->hasPermission((string) $assessment['permission'])) {
+            throw new ApiException('forbidden', __('article_quality_flow.errors.'.($assessment['refused'] ? 'refused_forbidden' : 'elevated_forbidden')), 403, [
+                'reason_code' => $assessment['refused'] ? 'quality_refused_release_super_admin_required' : 'quality_elevated_release_permission_required',
                 'blocker' => $blocker,
             ]);
         }

@@ -32,7 +32,10 @@ AI 质检覆盖知识一致性、数据与引文、广告合规风险和内容�
 | --- | --- | --- |
 | `needs_review`，且不低于人工放行线 | 有文章管理权限的账号 | 填写至少 4 个字的依据 |
 | 自动优化失败、过期、需复核或未达目标 | 有文章管理权限的账号 | 同上 |
-| `blocked`、低于人工放行线、质检失败、超时、质检配置不可用 | 管理员、超级管理员（`articles.quality.force_release`） | 至少 10 个字的依据，并确认承担责任 |
+| `blocked`、低于人工放行线 | 仅超级管理员（`articles.quality.release_blocked`） | 至少 10 个字的依据，并确认承担责任 |
+| 质检失败、超时、质检配置不可用 | 管理员、超级管理员（`articles.quality.force_release`） | 同上 |
+
+正文被判定禁止发布后，重检排队、失败、超时或只完成抽样，都不会把放行权交还给管理员。正文修改后，或同一正文的完整质检得出新结论后，才按新状态判断。
 
 托管站任务的文章只能由超级管理员放行。基础风险的禁止结论没有人工放行，需要修改正文。
 
@@ -40,7 +43,7 @@ AI 质检覆盖知识一致性、数据与引文、广告合规风险和内容�
 
 API 使用原有接口 `POST /api/v1/articles/{id}/ai-quality/override`，新增可选参数：
 
-- `elevated`：执行管理员放行，必须同时传 `acknowledge_risk=true`。
+- `elevated`：执行管理员级或超级管理员级放行，必须同时传 `acknowledge_risk=true`。正文被判定禁止发布时，非超级管理员返回 403，`reason_code` 为 `quality_refused_release_super_admin_required`。
 - `publish`：放行后立即发布，仍受人工审核和基础风险约束。
 - `workflow_version`、`check_id`：放行人看到的文章版本和质检编号。任一项已变化时返回 409，需要重新查看后再放行。后台页面始终提交这两项。
 

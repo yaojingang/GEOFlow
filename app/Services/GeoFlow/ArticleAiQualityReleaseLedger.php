@@ -9,6 +9,7 @@ use App\Models\ArticleAiQualityRelease;
 use App\Models\DistributionChannel;
 use App\Models\Task;
 use App\Support\GeoFlow\ArticleContentIdentity;
+use Illuminate\Support\Collection;
 
 /**
  * 人工放行台账：记录、匹配和撤销。
@@ -26,6 +27,8 @@ class ArticleAiQualityReleaseLedger
         'hosted_site_allocation_request', 'hosted_site_allocate', 'hosted_site_restore',
         'manual_publication_prepare', 'manual_publication_transition', 'browser_publication_claim',
     ];
+
+    private const CONCLUSIONS = ['passed', 'needs_review', 'blocked'];
 
     private const SEVERITY_RANKS = ['low' => 1, 'medium' => 2, 'high' => 3, 'critical' => 4];
 
@@ -65,7 +68,7 @@ class ArticleAiQualityReleaseLedger
             ->latest('id')
             ->first();
 
-        return $release && $this->covers($release, $latest) ? $release : null;
+        return $release && $this->covers($release, $article, $latest) ? $release : null;
     }
 
     /** 最近一次未撤销的放行，用于“再次确认”时回填依据。 */
@@ -98,7 +101,7 @@ class ArticleAiQualityReleaseLedger
             'content_hash' => ArticleContentIdentity::hash($article),
             'decision' => $check?->decision,
             'score' => $check?->score,
-            'acknowledged' => $this->acknowledgement($check),
+            'acknowledged' => $this->acknowledgement($check) + ['refused' => $this->standingRefusal($article) !== null],
             'reason' => $reason,
             'admin_id' => (int) $admin->id,
             'admin_name' => mb_substr((string) $admin->name, 0, 120, 'UTF-8'),
@@ -140,6 +143,32 @@ class ArticleAiQualityReleaseLedger
             && (int) $check->score >= (int) $check->manual_override_min_score;
     }
 
+    /** 质检判定该正文禁止发布：明确的禁止结论，或得分低于人工放行线。 */
+    public function isRefusal(ArticleAiQualityCheck $check): bool
+    {
+        return (string) $check->decision === 'blocked'
+            || ((string) $check->decision === 'needs_review' && (int) $check->score < (int) $check->manual_override_min_score);
+    }
+
+    /**
+     * 当前正文尚未被推翻的禁止发布结论。
+     *
+     * 重检排队、失败、超时、依据过期或抽样结果都不能推翻它，只有同一正文新的完整质检结论可以。
+     */
+    public function standingRefusal(Article $article): ?ArticleAiQualityCheck
+    {
+        foreach ($this->conclusions($article) as $check) {
+            if ($this->isRefusal($check)) {
+                return $check;
+            }
+            if ((string) $check->inspection_scope !== 'fallback_sampled') {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
     public function isHostedTask(Article $article): bool
     {
         return (int) $article->task_id > 0 && Task::query()
@@ -153,12 +182,18 @@ class ArticleAiQualityReleaseLedger
 
     /**
      * 新的质检结论没有带来放行人未见过的问题时，原放行继续有效。
-     * 尚未得出新结论（等待、过期、失败）不会推翻已经作出的人工决定。
+     * 尚未得出新结论（等待、过期、失败）不会推翻已经作出的人工决定，也不会抹掉放行之后已经得出的结论。
      */
-    private function covers(ArticleAiQualityRelease $release, ?ArticleAiQualityCheck $latest): bool
+    private function covers(ArticleAiQualityRelease $release, Article $article, ?ArticleAiQualityCheck $latest): bool
     {
-        if (! $latest || (string) $latest->status !== 'completed' || (string) $latest->decision === 'passed'
-            || (int) $latest->id === (int) $release->article_ai_quality_check_id) {
+        $seenCheckId = (int) $release->article_ai_quality_check_id;
+        $refusal = $this->standingRefusal($article);
+        if ($refusal && (int) $refusal->id > $seenCheckId && data_get($release->acknowledged, 'refused') !== true) {
+            return false;
+        }
+        $concluded = $latest && (string) $latest->status === 'completed' && in_array((string) $latest->decision, self::CONCLUSIONS, true);
+        $latest = $concluded ? $latest : $this->conclusions($article)->first();
+        if (! $latest || (string) $latest->decision === 'passed' || (int) $latest->id <= $seenCheckId) {
             return true;
         }
         if ($release->level === ArticleAiQualityRelease::LEVEL_REVIEWER && ! $this->withinReviewerReach($latest)) {
@@ -166,6 +201,20 @@ class ArticleAiQualityReleaseLedger
         }
 
         return $this->introducesNothingNew($release, $latest, contentUnchanged: true);
+    }
+
+    /** @return Collection<int, ArticleAiQualityCheck> 同一正文已得出的结论，新的在前；过期的结论仍保留当时的判定。 */
+    private function conclusions(Article $article): Collection
+    {
+        return ArticleAiQualityCheck::query()
+            ->where('article_id', (int) $article->id)
+            ->where('gate_applied', true)
+            ->whereIn('decision', self::CONCLUSIONS)
+            ->latest('id')
+            ->limit(20)
+            ->get()
+            ->filter(static fn (ArticleAiQualityCheck $check): bool => ArticleContentIdentity::same($article, (array) $check->article_snapshot))
+            ->values();
     }
 
     /** 正文修改并重检后，剩余问题都已被确认过时，本次点击发布的人可沿用原审核级放行，并单独留痕。 */

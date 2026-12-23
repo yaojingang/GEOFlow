@@ -27,6 +27,7 @@ final class AdminAuthorizationService
         'articles.view' => [AdminRole::SuperAdmin, AdminRole::Admin, AdminRole::Staff, AdminRole::Client],
         'articles.manage' => [AdminRole::SuperAdmin, AdminRole::Admin, AdminRole::Staff],
         'articles.quality.force_release' => [AdminRole::SuperAdmin, AdminRole::Admin],
+        'articles.quality.release_blocked' => [AdminRole::SuperAdmin],
         'topics.view' => [AdminRole::SuperAdmin, AdminRole::Admin, AdminRole::Staff, AdminRole::Client],
         'topics.manage' => [AdminRole::SuperAdmin, AdminRole::Admin, AdminRole::Staff],
         'manual_publications.access' => [AdminRole::SuperAdmin, AdminRole::Admin, AdminRole::Staff],

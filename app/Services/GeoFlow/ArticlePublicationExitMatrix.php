@@ -23,7 +23,7 @@ final class ArticlePublicationExitMatrix
         'ai_quality_failed' => ['recheck', 'elevated_release'],
         'ai_quality_error' => ['recheck', 'elevated_release'],
         'ai_quality_needs_review' => ['edit', 'release'],
-        'ai_quality_blocked' => ['edit', 'elevated_release'],
+        'ai_quality_blocked' => ['edit', 'super_admin_release'],
         'optimization_queued' => ['wait', 'release'],
         'optimization_awaiting_quality' => ['wait', 'release'],
         'optimization_planning' => ['wait', 'release'],
@@ -47,13 +47,18 @@ final class ArticlePublicationExitMatrix
 
     /**
      * @param  list<string>  $reasons
+     * @param  bool  $refused  当前正文已被质检判定禁止发布，质检环节只能由超级管理员放行
      * @return list<string>
      */
-    public static function actionsFor(array $reasons): array
+    public static function actionsFor(array $reasons, bool $refused = false): array
     {
         $actions = [];
         foreach ($reasons as $reason) {
-            $actions = array_merge($actions, self::ACTIONS[$reason] ?? ['recheck']);
+            $exits = self::ACTIONS[$reason] ?? ['recheck'];
+            if ($refused && str_starts_with($reason, 'ai_quality_')) {
+                $exits = array_map(static fn (string $action): string => in_array($action, ['release', 'elevated_release'], true) ? 'super_admin_release' : $action, $exits);
+            }
+            $actions = array_merge($actions, $exits);
         }
 
         return array_values(array_unique($actions));
