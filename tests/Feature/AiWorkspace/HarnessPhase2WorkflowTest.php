@@ -2,21 +2,29 @@
 
 namespace Tests\Feature\AiWorkspace;
 
+use App\Data\Ai\AiExecutionContext;
 use App\Enums\AdminRole;
 use App\Models\Admin;
 use App\Models\AiButlerInteraction;
 use App\Models\AiConversation;
+use App\Models\AiModel;
 use App\Models\Article;
 use App\Models\Author;
 use App\Models\Category;
+use App\Models\DistributionChannel;
 use App\Models\Task;
+use App\Models\TaskRun;
+use App\Models\Title;
+use App\Models\TitleLibrary;
 use App\Services\Admin\ProjectService;
 use App\Services\AiWorkspace\Harness\AiButlerInteractionService;
 use App\Services\AiWorkspace\Harness\HarnessRequestSigner;
+use App\Support\GeoFlow\ApiKeyCrypto;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -199,6 +207,85 @@ final class HarnessPhase2WorkflowTest extends TestCase
             'data' => ['task_id' => $records['foreign']['task']->id],
         ])->assertNotFound();
         $this->assertSame(0, Article::query()->where('task_id', $records['foreign']['task']->id)->count());
+    }
+
+    public function test_the_butler_can_start_enqueue_and_stop_a_task(): void
+    {
+        Queue::fake();
+        $admin = $this->createAdmin('p2_task_admin', AdminRole::Admin);
+        $task = $this->runnableTask($admin);
+
+        $this->invokeCapability($admin, 'geoflow_tasks', 'start', ['task_id' => $task->id])->assertOk();
+        $this->assertSame('active', $task->fresh()->status);
+        $this->assertSame(0, TaskRun::query()->count(), '启动只恢复排期，不应立即生成');
+
+        $this->invokeCapability($admin, 'geoflow_tasks', 'enqueue', ['task_id' => $task->id])->assertOk()
+            ->assertJsonPath('data.result.status', 'pending');
+        $this->assertSame([$task->id, 'pending'], [TaskRun::query()->sole()->task_id, TaskRun::query()->sole()->status]);
+
+        $this->invokeCapability($admin, 'geoflow_tasks', 'stop', ['task_id' => $task->id])->assertOk();
+        $this->assertSame('paused', $task->fresh()->status);
+    }
+
+    public function test_only_super_administrators_can_change_hosted_site_work_through_the_butler(): void
+    {
+        Queue::fake();
+        $root = $this->createAdmin('p2_hosted_root', AdminRole::SuperAdmin);
+        $admin = $this->createAdmin('p2_hosted_admin', AdminRole::Admin);
+        $task = $this->runnableTask($admin);
+        $task->distributionChannels()->attach(DistributionChannel::query()->create([
+            'name' => '托管站', 'domain' => 'https://hosted.example.test', 'endpoint_url' => 'https://hosted.example.test',
+            'channel_type' => DistributionChannel::TYPE_HOSTED_SITE, 'status' => 'active',
+        ])->id);
+        $article = Article::query()->create([
+            'title' => '托管文章', 'slug' => 'hosted-article', 'content' => '原正文',
+            'category_id' => Category::query()->firstOrFail()->id,
+            'author_id' => Author::query()->create(['name' => '托管作者'])->id,
+            'task_id' => $task->id, 'status' => 'draft', 'review_status' => 'pending',
+        ]);
+        $own = Article::query()->create([
+            'title' => '普通文章', 'slug' => 'own-article', 'content' => '原正文',
+            'category_id' => $article->category_id, 'author_id' => $article->author_id, 'status' => 'draft', 'review_status' => 'pending',
+        ]);
+
+        foreach (['update', 'publish', 'schedule', 'hold', 'trash'] as $action) {
+            $this->invokeCapability($admin, 'geoflow_articles', $action, ['article_id' => $article->id, 'data' => ['content' => '被改写']])->assertForbidden();
+        }
+        foreach (['start', 'stop', 'enqueue', 'delete'] as $action) {
+            $this->invokeCapability($admin, 'geoflow_tasks', $action, ['task_id' => $task->id])->assertForbidden();
+        }
+        $this->invokeCapability($admin, 'geoflow_article_quality', 'recheck', ['article_id' => $article->id])->assertForbidden();
+        $this->invokeCapability($admin, 'geoflow_articles', 'create_draft', ['data' => ['title' => '注入', 'content' => '注入', 'task_id' => $task->id]])->assertForbidden();
+        $this->invokeCapability($admin, 'geoflow_articles', 'update', ['article_id' => $own->id, 'data' => ['task_id' => $task->id]])->assertForbidden();
+        $this->assertSame(['原正文', 'draft', 1], [$article->fresh()->content, $article->fresh()->status, Article::query()->where('task_id', $task->id)->count()]);
+
+        $this->invokeCapability($admin, 'geoflow_articles', 'update', ['article_id' => $own->id, 'data' => ['content' => '普通文章可以修改']])->assertOk();
+        $this->invokeCapability($root, 'geoflow_articles', 'update', ['article_id' => $article->id, 'data' => ['content' => '超级管理员可以修改']])->assertOk();
+        $this->assertSame('超级管理员可以修改', $article->fresh()->content);
+    }
+
+    private function runnableTask(Admin $admin): Task
+    {
+        $model = new AiModel([
+            'name' => 'butler model', 'version' => 'test', 'api_key' => app(ApiKeyCrypto::class)->encrypt('test-api-key'),
+            'model_id' => 'butler-model', 'model_type' => 'chat', 'api_url' => 'https://ai.example.test', 'status' => 'active',
+        ]);
+        $model->forceFill(['owner_admin_id' => $admin->id, 'access_scope' => AiModel::ACCESS_SCOPE_USER_CONTENT])->save();
+        Category::query()->firstOrCreate(['slug' => 'hosted'], ['name' => '托管']);
+        $library = TitleLibrary::query()->create(['name' => 'butler titles']);
+        foreach ([1, 2, 3] as $number) {
+            Title::query()->create(['library_id' => $library->id, 'title' => 'butler title '.$number, 'keyword' => 'geo']);
+        }
+        $task = Task::query()->create([
+            'name' => 'butler task', 'status' => 'paused', 'schedule_enabled' => 1, 'ai_model_id' => $model->id, 'title_library_id' => $library->id,
+        ]);
+        $task->forceFill([
+            'model_access_admin_id' => $admin->id, 'model_access_admin_role' => 'admin',
+            'model_access_policy_version' => AiExecutionContext::CURRENT_RESOLVER_POLICY_VERSION,
+            'draft_limit' => 3, 'article_limit' => 3, 'created_count' => 0, 'need_review' => 1, 'publish_scope' => 'local_only',
+        ])->save();
+
+        return $task->refresh();
     }
 
     /** @param array<string,mixed> $arguments */

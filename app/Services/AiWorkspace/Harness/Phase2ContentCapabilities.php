@@ -6,6 +6,7 @@ use App\Data\Admin\ProjectScope;
 use App\Models\Admin;
 use App\Models\Article;
 use App\Models\ArticleAiOptimizationRun;
+use App\Models\DistributionChannel;
 use App\Models\KnowledgeBase;
 use App\Models\Project;
 use App\Models\Task;
@@ -290,7 +291,7 @@ final readonly class Phase2ContentCapabilities
             'tool' => 'geoflow_tasks',
             'action' => 'start',
             'untrusted_external' => false,
-            'data' => $this->tasks->startTask($taskId, $admin->canManageProtectedWorkflows(), $admin),
+            'data' => $this->tasks->startTask($taskId, false, $admin->canManageProtectedWorkflows(), $admin),
         ];
     }
 
@@ -316,7 +317,11 @@ final readonly class Phase2ContentCapabilities
         $this->requirePermission($admin, 'tasks.manage');
         $task = $this->assertTaskInScope($taskId, $projectScope);
         $this->assertHostedTaskPrivilege($admin, $task);
-        $result = $this->tasks->enqueueTask($taskId, $admin->canManageProtectedWorkflows(), $admin);
+        $result = $this->tasks->enqueueTask(
+            $taskId,
+            canManageHostedTask: $admin->canManageProtectedWorkflows(),
+            operator: $admin,
+        );
 
         return [
             'ok' => true,
@@ -431,11 +436,8 @@ final readonly class Phase2ContentCapabilities
     {
         $this->requirePermission($admin, 'articles.manage');
         $data = is_array($arguments['data'] ?? null) ? $arguments['data'] : $arguments;
-        if (! $admin->canManageProtectedWorkflows() && ! empty($data['hosted_site_profile_id'])) {
-            throw new AuthorizationException('Hosted-site articles can only be created by super_admin.');
-        }
         if (! empty($data['task_id'])) {
-            $this->assertTaskInScope((int) $data['task_id'], $projectScope);
+            $this->assertHostedTaskPrivilege($admin, $this->assertTaskInScope((int) $data['task_id'], $projectScope));
         }
         $data['status'] = 'draft';
 
@@ -457,7 +459,7 @@ final readonly class Phase2ContentCapabilities
         $this->assertHostedArticlePrivilege($admin, $article);
         $data = is_array($arguments['data'] ?? null) ? $arguments['data'] : $arguments;
         if (! empty($data['task_id'])) {
-            $this->assertTaskInScope((int) $data['task_id'], $projectScope);
+            $this->assertHostedTaskPrivilege($admin, $this->assertTaskInScope((int) $data['task_id'], $projectScope));
         }
 
         return [
@@ -1004,16 +1006,28 @@ final readonly class Phase2ContentCapabilities
         return $topic;
     }
 
+    /** 与后台任务页同一口径：关联托管站渠道，或面向非主站的专题任务。 */
+    private function isHostedTask(int $taskId): bool
+    {
+        return $taskId > 0 && Task::withTrashed()
+            ->whereKey($taskId)
+            ->where(static fn ($query) => $query
+                ->whereHas('distributionChannels', static fn ($channels) => $channels->where('channel_type', DistributionChannel::TYPE_HOSTED_SITE))
+                ->orWhere(static fn ($topics) => $topics->where('content_type', 'topic')->where('target_site_key', '!=', 'primary')))
+            ->exists();
+    }
+
     private function assertHostedTaskPrivilege(Admin $admin, Task $task): void
     {
-        if (! $admin->canManageProtectedWorkflows() && ! empty($task->hosted_site_profile_id)) {
+        if (! $admin->canManageProtectedWorkflows() && $this->isHostedTask((int) $task->getKey())) {
             throw new AuthorizationException('Hosted-site tasks can only be modified by super_admin.');
         }
     }
 
     private function assertHostedArticlePrivilege(Admin $admin, Article $article): void
     {
-        if (! $admin->canManageProtectedWorkflows() && ! empty($article->hosted_site_profile_id)) {
+        if (! $admin->canManageProtectedWorkflows()
+            && ($this->isHostedTask((int) $article->task_id) || $article->hostedSiteAssignment()->exists())) {
             throw new AuthorizationException('Hosted-site articles can only be modified by super_admin.');
         }
     }
