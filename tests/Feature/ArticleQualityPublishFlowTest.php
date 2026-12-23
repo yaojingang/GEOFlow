@@ -304,7 +304,8 @@ class ArticleQualityPublishFlowTest extends TestCase
 
         if (in_array($case, ['staff turns inspection off', 'recalculated result from before the upgrade'], true)) {
             $this->actingAs($staff, 'admin')->get(route('admin.articles.edit', ['articleId' => $article->id]))->assertOk()
-                ->assertSee('data-blocking-reason="ai_quality_blocked"', false)->assertSee(__('article_quality_flow.release.refused_no_permission'));
+                ->assertSee('data-blocking-reason="ai_quality_blocked"', false)->assertSee(__('article_quality_flow.release.refused_no_permission'))
+                ->assertSee('data-refusal-stands', false);
         }
         $this->release($this->admin('super_admin'), $article, $payload)->assertSessionHasNoErrors();
         $this->assertSame('published', $article->fresh()->status);

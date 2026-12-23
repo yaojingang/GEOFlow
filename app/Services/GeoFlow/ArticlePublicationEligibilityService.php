@@ -247,7 +247,7 @@ class ArticlePublicationEligibilityService
                 $qualityReasons = $article->publication_intent === 'scheduled' ? ['quality_release_manual_only'] : [];
             }
             $refused = $qualityReasons !== [] && $release === null && $refusal !== null;
-            if ($refused && ! $this->releaseLedger->isRefusal($check)) {
+            if ($refused && (! $required || ! $this->releaseLedger->isRefusal($check))) {
                 $notices[] = 'refusal_stands';
             }
             $reasons = array_merge($reasons, $qualityReasons);
