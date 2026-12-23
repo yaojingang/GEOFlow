@@ -48,6 +48,9 @@ services:
     image: geoflow-ui-v3-app:latest
     container_name: geoflow-ui-v3-queue
 
+  generation-queue:
+    image: geoflow-ui-v3-app:latest
+
   knowledge-queue:
     image: geoflow-ui-v3-app:latest
     container_name: geoflow-ui-v3-knowledge-queue

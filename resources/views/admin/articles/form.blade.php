@@ -287,6 +287,9 @@
                     </section>
 
                     @if($isEdit)
+                        @include('admin.articles._publication-flow', [
+                            'showReleaseForm' => $publicationFlow['release_level'] !== null && (string) ($aiQualityCheck?->status) !== 'completed',
+                        ])
                         <section
                             id="ai-quality-result"
                             data-ai-quality-collapsible
@@ -870,7 +873,9 @@
                                                 <p class="mt-1 text-xs text-red-600">{{ __('article_workflow.quality_blocker') }} {{ \Illuminate\Support\Facades\Lang::has('article_workflow.quality_reasons.'.$gateReason) ? __('article_workflow.quality_reasons.'.$gateReason) : __('article_workflow.quality_reason_unknown', ['code' => $gateReason]) }}</p>
                                             @endforeach
                                             @foreach((array) data_get($aiQualityCheck->execution_meta, 'score_policy.adjustments', []) as $adjustment)
-                                                <p class="mt-1 text-xs text-gray-500">{{ __('article_workflow.quality_adjustment', ['reason' => __('article_workflow.quality_reasons.'.$adjustment['reason']), 'points' => $adjustment['deduction']]) }}</p>
+                                                <p class="mt-1 text-xs text-gray-500">{{ (int) $adjustment['deduction'] < 0
+                                                    ? __('article_workflow.quality_reasons.'.$adjustment['reason'])
+                                                    : __('article_workflow.quality_adjustment', ['reason' => __('article_workflow.quality_reasons.'.$adjustment['reason']), 'points' => $adjustment['deduction']]) }}</p>
                                             @endforeach
                                             <div class="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                                                 @foreach($aiQualityDimensionWeights as $dimension => $weight)
@@ -952,6 +957,9 @@
                                                                 </button>
                                                             </div>
                                                             <blockquote class="mt-3 rounded-md border px-3 py-2 text-sm font-medium leading-6 {{ $severityStyle['quote'] }}">“{{ $issue['quote'] ?? '' }}”</blockquote>
+                                                            @if(! empty($issue['verification']))
+                                                                <p data-issue-verification="{{ $issue['verification'] }}" class="mt-3 text-xs text-gray-600"><span class="font-semibold">{{ __('article_quality_flow.verification.label') }}：</span>{{ __('article_quality_flow.verification.'.$issue['verification']) }}</p>
+                                                            @endif
                                                             <div class="mt-3 grid gap-3 text-sm lg:grid-cols-2">
                                                                 @if(! empty($issue['reason']))
                                                                     <div><span class="font-semibold text-gray-900">{{ __('admin.articles.ai_quality.reason') }}：</span><span class="text-gray-700">{{ $issue['reason'] }}</span></div>
@@ -1003,16 +1011,8 @@
                                         </div>
                                     @endif
 
-                                    @if((string) $aiQualityCheck->decision === 'needs_review' && ! $aiQualityCheck->is_overridden)
-                                        <div class="rounded-lg border border-blue-200 bg-white p-4">
-                                            <h4 class="text-sm font-semibold text-gray-900">{{ __('admin.articles.ai_quality.override_title') }}</h4>
-                                            <p class="mt-1 text-xs leading-5 text-gray-500">{{ __('admin.articles.ai_quality.override_help') }}</p>
-                                            <textarea form="article-ai-quality-override-form" name="ai_quality_override_reason" rows="3" required minlength="4" maxlength="1000" class="mt-3 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm" placeholder="{{ __('admin.articles.ai_quality.override_placeholder') }}">{{ old('ai_quality_override_reason') }}</textarea>
-                                            <button type="submit" form="article-ai-quality-override-form" data-admin-confirm-submit disabled aria-disabled="true" class="mt-3 inline-flex items-center rounded-md bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
-                                                <i data-lucide="user-check" class="mr-1.5 h-4 w-4"></i>
-                                                {{ __('admin.articles.ai_quality.override_action') }}
-                                            </button>
-                                        </div>
+                                    @if($publicationFlow['release_level'] !== null)
+                                        @include('admin.articles._quality-release-form')
                                     @elseif($aiQualityCheck->is_overridden)
                                         <p class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
                                             {{ __('admin.articles.ai_quality.override_record', [
@@ -1848,6 +1848,15 @@
             const quickImageInput = document.getElementById('article-editor-quick-image-input');
             const contextMenu = document.getElementById('article-editor-context-menu');
             let editor = null;
+            // 编辑器加载时会重排 Markdown。只要人没有改动内容，就提交原文，避免“打开后直接保存”让质检和审核失效。
+            const pristineMarkdown = textarea?.value ?? '';
+            let pristineEditorValue = null;
+
+            function submittedMarkdown() {
+                const current = editor.getValue();
+
+                return current === pristineEditorValue ? pristineMarkdown : current;
+            }
             let currentFile = null;
             let currentObjectUrl = null;
             let cropper = null;
@@ -2495,7 +2504,7 @@
                     window.requestAnimationFrame(saveEditorRange);
                 },
                 after: function () {
-                    textarea.value = editor.getValue();
+                    pristineEditorValue = editor.getValue();
                     saveEditorRange();
                     window.geoArticleEditorAssistantBridge = {
                         getValue: getCurrentMarkdown,
@@ -2516,7 +2525,7 @@
             if (form) {
                 form.addEventListener('submit', function () {
                     if (editor) {
-                        textarea.value = editor.getValue();
+                        textarea.value = submittedMarkdown();
                     }
                 });
             }

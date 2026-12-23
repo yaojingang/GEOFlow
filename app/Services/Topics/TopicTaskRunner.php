@@ -16,9 +16,12 @@ final class TopicTaskRunner
         return $this->tasks->readiness($task);
     }
 
-    /** @return array<string,mixed> */
-    public function execute(Task $task, ?AiExecutionContext $context): array
+    /**
+     * @param  bool  $publishOnly  只发布到期专题；没有到期内容时直接结束，不生成
+     * @return array<string,mixed>
+     */
+    public function execute(Task $task, ?AiExecutionContext $context, bool $publishOnly = false): array
     {
-        return $this->tasks->execute($task, $context);
+        return $this->tasks->execute($task, $context, $publishOnly);
     }
 }

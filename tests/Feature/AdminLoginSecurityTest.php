@@ -58,6 +58,49 @@ class AdminLoginSecurityTest extends TestCase
             ->assertRedirect(route('admin.dashboard'));
     }
 
+    public function test_locked_account_answers_the_same_whether_or_not_the_password_is_correct(): void
+    {
+        Admin::query()->create([
+            'username' => 'locked-admin',
+            'password' => 'correct-password',
+            'email' => 'locked-admin@example.com',
+            'display_name' => 'Locked Admin',
+            'role' => 'super_admin',
+            'status' => 'locked',
+        ]);
+
+        $attempt = fn (string $username, string $password): ?string => $this->from(route('admin.login'))
+            ->post(route('admin.login.attempt'), compact('username', 'password'))
+            ->assertRedirect(route('admin.login'))
+            ->baseResponse->getSession()->get('errors')?->first('username');
+
+        $unknownMessage = $attempt('unknown-admin', 'wrong-password');
+        $this->assertNotNull($unknownMessage);
+        $this->assertSame($unknownMessage, $attempt('locked-admin', 'wrong-password'));
+        $this->assertSame($unknownMessage, $attempt('locked-admin', 'correct-password'));
+        $this->assertGuest('admin');
+
+        $login = fn (string $username, string $password) => $this->postJson('/api/v1/auth/login', compact('username', 'password'));
+        $login('unknown-admin', 'wrong-password')->assertUnauthorized()->assertJsonPath('error.code', 'invalid_credentials');
+        $login('locked-admin', 'wrong-password')->assertUnauthorized()->assertJsonPath('error.code', 'invalid_credentials');
+        $login('locked-admin', 'correct-password')->assertUnauthorized()->assertJsonPath('error.code', 'invalid_credentials');
+    }
+
+    public function test_api_login_spends_the_password_hash_cost_for_unknown_usernames(): void
+    {
+        config(['hashing.bcrypt.rounds' => 12]);
+        $hash = password_hash('correct-password', PASSWORD_BCRYPT, ['cost' => 12]);
+        $startedAt = hrtime(true);
+        password_verify('wrong-password', $hash);
+        $hashCost = hrtime(true) - $startedAt;
+
+        $startedAt = hrtime(true);
+        $this->postJson('/api/v1/auth/login', ['username' => 'unknown-admin', 'password' => 'wrong-password'])
+            ->assertUnauthorized();
+
+        $this->assertGreaterThan($hashCost / 2, hrtime(true) - $startedAt);
+    }
+
     public function test_login_route_limits_total_requests_from_one_ip(): void
     {
         for ($attempt = 1; $attempt <= 30; $attempt++) {

@@ -254,8 +254,7 @@ return array_replace_recursive($base, [
         'first_login_dismiss' => '初回デプロイの案内を閉じる',
         'back_home' => 'ホームへ戻る',
         'error' => [
-            'invalid_credentials' => 'ユーザー名またはパスワードが正しくないか、アカウントが無効です',
-            'account_locked' => 'このアカウントはロックされています。管理者に連絡してください。',
+            'invalid_credentials' => 'ユーザー名またはパスワードが正しくないか、アカウントが無効またはロックされています',
         ],
     ],
     'ai_workspace' => [

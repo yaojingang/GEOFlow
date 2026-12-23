@@ -8,6 +8,7 @@ use App\Models\SiteSetting;
 use App\Services\Admin\AdminAuthorizationService;
 use App\Services\Api\ApiTokenService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use InvalidArgumentException;
 use SensitiveParameter;
@@ -176,10 +177,11 @@ final readonly class AiButlerProtectedActionVault
             throw new HttpException(422, '新密码长度不得少于 8 位。');
         }
 
-        $admin->forceFill([
-            'password' => Hash::make($newPassword),
-            'auth_version' => ((int) ($admin->auth_version ?? 1)) + 1,
-        ])->save();
+        // 与后台改密入口一致：其他会话、记住登录和 API Token 必须一并失效。
+        DB::transaction(static function () use ($admin, $newPassword): void {
+            $admin->forceFill(['password' => $newPassword])->save();
+            $admin->revokeAuthenticationCredentials();
+        });
 
         $receipt = [
             'executed' => true,

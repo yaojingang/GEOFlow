@@ -10,13 +10,16 @@ use Illuminate\Support\Str;
 
 class ArticleAiQualityThresholdRecalculator
 {
-    /** @return list<int> Articles whose complete result was safely reused. */
-    public function forTask(int $taskId): array
+    /**
+     * @param  bool  $authorized  放行线由超级管理员调整。其他账号的调整不能解除禁止结论，这类文章改为重新质检
+     * @return list<int> Articles whose complete result was safely reused.
+     */
+    public function forTask(int $taskId, bool $authorized = false): array
     {
         $reused = [];
         foreach (Article::query()->where('task_id', $taskId)->where('status', '!=', 'published')->lazyById(100) as $candidate) {
             try {
-                $success = DB::transaction(function () use ($taskId, $candidate): bool {
+                $success = DB::transaction(function () use ($taskId, $candidate, $authorized): bool {
                     $task = Task::query()->whereKey($taskId)->lockForUpdate()->first();
                     $article = Article::query()->whereKey($candidate->id)->lockForUpdate()->first();
                     if (! $task || ! $article || (int) $article->task_id !== $taskId) {
@@ -42,7 +45,7 @@ class ArticleAiQualityThresholdRecalculator
                     ]);
                     $inspection = app(ArticleAiQualityInspectionService::class);
                     $selection = app(ArticleAiQualityVersionPolicy::class)->selection((int) $article->id);
-                    if (! hash_equals((string) $source->input_fingerprint, $inspection->currentFingerprint($article, $oldPolicy, $inspection->rules(), $selection))
+                    if (! $inspection->checkFingerprintMatches($source, $article, $oldPolicy, $inspection->rules(), $selection)
                         || ! $inspection->retrievalBasisMatches($source, $oldPolicy, $inspection->rules())) {
                         return false;
                     }
@@ -54,10 +57,17 @@ class ArticleAiQualityThresholdRecalculator
                     }
                     $score = $scorer->score($input, (int) $policy['pass_score'], (int) $policy['manual_override_min_score']);
                     // Score-derived reasons must follow the new threshold; execution blockers remain.
-                    $externalReasons = array_diff((array) $source->gate_reasons, ['score_below_threshold', 'confirmed_hard_blocker', 'model_output_truncated']);
+                    $externalReasons = array_diff((array) $source->gate_reasons, [
+                        'score_below_threshold', 'confirmed_hard_blocker', 'model_output_truncated',
+                        'evidence_gap_review_required', 'unverified_blocker_review_required',
+                    ]);
                     $gateReasons = array_values(array_unique(array_merge($externalReasons, (array) ($score['gate_reasons'] ?? []))));
                     if ($score['decision'] === 'passed' && $gateReasons !== []) {
                         $score['decision'] = 'needs_review';
+                    }
+                    $ledger = app(ArticleAiQualityReleaseLedger::class);
+                    if (! $authorized && $score['decision'] !== 'blocked' && $ledger->standingRefusal($article) !== null) {
+                        return false;
                     }
                     $meta = (array) $source->execution_meta;
                     $meta['policy_snapshot'] = $resolver->snapshot($policy);
@@ -69,7 +79,7 @@ class ArticleAiQualityThresholdRecalculator
                         (string) ($basis['strategy_version'] ?? ''), (array) ($basis['execution_options'] ?? []),
                     );
                     $meta['retrieval_basis'] = $newBasis->toArray();
-                    $meta['threshold_recalculation'] = ['source_check_id' => (int) $source->id, 'at' => now()->toIso8601String()];
+                    $meta['threshold_recalculation'] = ['source_check_id' => (int) $source->id, 'at' => now()->toIso8601String(), 'authorized' => $authorized];
                     $meta['workflow_fence'] = app(ArticlePublicationEligibilityService::class)->fence(
                         $article, $article->publication_intent === 'immediate' ? 'manual' : 'automatic',
                     );
@@ -82,6 +92,7 @@ class ArticleAiQualityThresholdRecalculator
                     $check->forceFill([
                         'request_key' => (string) Str::uuid(), 'active_dedupe_key' => null, 'supersedes_check_id' => $source->id,
                         'input_fingerprint' => $inspection->currentFingerprint($article, $policy, $inspection->rules(), $selection),
+                        'algorithm_version' => $selection['algorithm_version'],
                         'retrieval_basis_hash' => $newBasis->hash(),
                         'pass_score' => $policy['pass_score'], 'manual_override_min_score' => $policy['manual_override_min_score'],
                         'decision' => $score['decision'], 'score' => $score['score'], 'gate_reasons' => $gateReasons,

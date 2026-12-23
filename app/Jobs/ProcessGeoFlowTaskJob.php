@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Data\Ai\AiExecutionContext;
 use App\Exceptions\AiModelAccessException;
 use App\Exceptions\PermanentAiProviderException;
+use App\Exceptions\TaskRunDeferredException;
 use App\Exceptions\TaskTitleReadinessException;
 use App\Models\Task;
 use App\Models\TaskRun;
@@ -12,6 +13,7 @@ use App\Models\WorkerHeartbeat;
 use App\Services\GeoFlow\AiExecutionContextFactory;
 use App\Services\GeoFlow\JobQueueService;
 use App\Services\GeoFlow\WorkerExecutionService;
+use App\Support\GeoFlow\TaskQueueLane;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Arr;
@@ -111,9 +113,12 @@ class ProcessGeoFlowTaskJob implements ShouldQueue
 
         $startedAt = microtime(true);
         try {
-            $result = $context === null
-                ? $workerExecutionService->executeTask($taskId)
-                : $workerExecutionService->executeTask($taskId, $context);
+            $mode = $this->executionMode($run);
+            $result = match (true) {
+                $mode !== WorkerExecutionService::MODE_AUTO => $workerExecutionService->executeTask($taskId, $context, $mode),
+                $context === null => $workerExecutionService->executeTask($taskId),
+                default => $workerExecutionService->executeTask($taskId, $context),
+            };
             $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
 
             $alreadyCompleted = $context instanceof AiExecutionContext
@@ -150,6 +155,17 @@ class ProcessGeoFlowTaskJob implements ShouldQueue
                 $taskId,
                 $exception->getErrorCode(),
                 $durationMs,
+                $context,
+                $this->effectiveExecutionLeaseToken(),
+            );
+        } catch (TaskRunDeferredException $exception) {
+            $queueService->deferJob(
+                $this->taskRunId,
+                $taskId,
+                $exception->reason,
+                $exception->delaySeconds,
+                $exception->getMessage(),
+                (int) round((microtime(true) - $startedAt) * 1000),
                 $context,
                 $this->effectiveExecutionLeaseToken(),
             );
@@ -278,6 +294,18 @@ class ProcessGeoFlowTaskJob implements ShouldQueue
         } catch (Throwable) {
             // 避免失败回调自身再抛错导致 Horizon 日志刷屏
         }
+    }
+
+    private function executionMode(?TaskRun $run): string
+    {
+        $meta = is_array($run?->meta) ? $run->meta : [];
+
+        return match (true) {
+            ($meta['job_type'] ?? null) === JobQueueService::JOB_TYPE_PUBLISH,
+            ($meta['job_type'] ?? null) === 'generate_topic' && $run?->lane === TaskQueueLane::CONTROL => WorkerExecutionService::MODE_PUBLISH,
+            in_array($meta['payload']['source'] ?? null, JobQueueService::GENERATE_ONLY_SOURCES, true) => WorkerExecutionService::MODE_GENERATE,
+            default => WorkerExecutionService::MODE_AUTO,
+        };
     }
 
     private function effectiveExecutionLeaseToken(): ?string

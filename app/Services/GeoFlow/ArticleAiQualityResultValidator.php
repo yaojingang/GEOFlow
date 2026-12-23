@@ -155,6 +155,7 @@ class ArticleAiQualityResultValidator
                 'location_status' => $location['status'],
                 'start_offset' => $location['start_offset'],
                 'end_offset' => $location['end_offset'],
+                'quote_verified' => $location['status'] === 'resolved' || $this->quoteExists((string) ($article[$field] ?? ''), $quote),
                 'references_valid' => $referencesValid,
             ];
         }
@@ -348,6 +349,7 @@ class ArticleAiQualityResultValidator
                 'paragraph_index' => $field === 'content'
                     ? $this->paragraphIndex((string) ($article[$field] ?? ''), $location['start_offset'])
                     : 0,
+                'quote_verified' => $location['status'] === 'resolved' || $this->quoteExists((string) ($article[$field] ?? ''), $quote),
                 'references_valid' => $referencesValid,
             ];
         }
@@ -498,6 +500,20 @@ class ArticleAiQualityResultValidator
         }
 
         return ['status' => 'resolved', 'start_offset' => $offset, 'end_offset' => $offset + mb_strlen($quote, 'UTF-8')];
+    }
+
+    /** 引用可能重复出现，或只差空白、中文标点和 Markdown 标记；数值符号必须一致才算正文中真实存在。 */
+    private function quoteExists(string $text, string $quote): bool
+    {
+        $strip = static fn (string $value): string => mb_strtolower(
+            preg_replace('/[\s*_`#>|~"\'“”‘’「」『』《》，。！？；：、,!?;:()（）\[\]【】]+/u', '', $value) ?? $value,
+            'UTF-8',
+        );
+        $needle = $strip($quote);
+
+        return $needle === ''
+            ? str_contains($text, $quote)
+            : str_contains($strip($text), $needle);
     }
 
     private function paragraphIndex(string $text, ?int $offset): int

@@ -21,6 +21,7 @@ class ArticleAiQualityGate
         private readonly ArticleAiQualityInspectionService $inspectionService,
         private readonly ArticleAiQualityVersionPolicy $versionPolicy,
         private readonly ArticlePublicationEligibilityService $publicationEligibility,
+        private readonly ArticleAiQualityReleaseLedger $releaseLedger,
     ) {}
 
     /**
@@ -72,12 +73,6 @@ class ArticleAiQualityGate
             $policy['model_candidates'] = $this->policyResolver->modelCandidates($policy);
 
             $versionSelection = $this->versionPolicy->selection((int) $article->id);
-            $currentFingerprint = $this->inspectionService->currentFingerprint(
-                $article,
-                $policy,
-                $this->inspectionService->rules(),
-                $versionSelection,
-            );
             $check = ArticleAiQualityCheck::query()
                 ->where('article_id', $article->id)
                 ->where('gate_applied', true)
@@ -111,7 +106,7 @@ class ArticleAiQualityGate
             if ($check === null) {
                 return (int) $model->getKey();
             }
-            if (! hash_equals((string) $check->input_fingerprint, $currentFingerprint)
+            if (! $this->inspectionService->checkFingerprintMatches($check, $article, $policy, $this->inspectionService->rules(), $versionSelection)
                 || ! $this->inspectionService->retrievalBasisMatches(
                     $check,
                     $policy,
@@ -178,8 +173,25 @@ class ArticleAiQualityGate
             $article->setRelation('task', $task);
         }
         $policy = $this->policyResolver->resolve($article);
-        if (! ($policy['required'] ?? false)) {
+        $required = (bool) ($policy['required'] ?? false);
+        // 关闭质检或更换任务不会撤销已有的禁止结论；此前已经发布的正文照常交付。
+        $refusal = $this->releaseLedger->pendingRefusal($article, $required);
+        if (! $required && $refusal === null) {
             return null;
+        }
+        $check = ArticleAiQualityCheck::query()
+            ->where('article_id', $article->id)
+            ->where('gate_applied', true)
+            ->latest('id')
+            ->lockForUpdate()
+            ->first();
+        // 放行台账只服务于人工发布及其后续交付，自动发布不会进入这里。
+        $basisCurrent = fn (): bool => $check !== null && $this->publicationEligibility->qualityBasisCurrent($article, $check, $policy);
+        if ($this->releaseLedger->honour($article, $check, $trigger, $adminId, $basisCurrent)) {
+            return $check;
+        }
+        if (! $required) {
+            throw $this->refusedException($refusal);
         }
         $optimization = ArticleAiOptimizationRun::query()
             ->where('article_id', (int) $article->id)
@@ -216,19 +228,6 @@ class ArticleAiQualityGate
         $policy['model_candidates'] = $this->policyResolver->modelCandidates($policy);
         $versionSelection = $this->versionPolicy->selection((int) $article->id);
 
-        $currentFingerprint = $this->inspectionService->currentFingerprint(
-            $article,
-            $policy,
-            $this->inspectionService->rules(),
-            $versionSelection,
-        );
-        $check = ArticleAiQualityCheck::query()
-            ->where('article_id', $article->id)
-            ->where('gate_applied', true)
-            ->latest('id')
-            ->lockForUpdate()
-            ->first();
-
         $optimizationStillApplies = $optimization && $check && (
             in_array((int) $check->id, array_filter([
                 (int) $optimization->source_check_id,
@@ -242,6 +241,10 @@ class ArticleAiQualityGate
         if ($optimizationStillApplies && $optimization->trigger === ArticleAiOptimizationRun::TRIGGER_TASK_AUTO
             && ($this->publicationEligibility->optimizationBlockReason($article, $check, $policy) === null
                 || $this->publicationEligibility->canRestartOptimizationForCurrentIntent($article, $optimization))) {
+            $optimizationStillApplies = false;
+        }
+        // 放行人已核实结论并填写依据时，优化失败、过期或未达标不再阻止记录放行；自动发布不走放行，仍会被拦下。
+        if ($explicitOverride) {
             $optimizationStillApplies = false;
         }
         if ($optimizationStillApplies && (string) $optimization->status === ArticleAiOptimizationRun::STATUS_STALE) {
@@ -275,7 +278,7 @@ class ArticleAiQualityGate
             );
         }
 
-        if (! hash_equals((string) $check->input_fingerprint, $currentFingerprint)
+        if (! $this->inspectionService->checkFingerprintMatches($check, $article, $policy, $this->inspectionService->rules(), $versionSelection)
             || ! $this->inspectionService->retrievalBasisMatches(
                 $check,
                 $policy,
@@ -330,7 +333,6 @@ class ArticleAiQualityGate
                 ->where('inspection_scope', 'fallback_sampled')
                 ->update([
                     'status' => 'stale',
-                    'decision' => null,
                     'active_dedupe_key' => null,
                     'error_code' => 'sampling_policy_disabled',
                     'error_message' => '抽样质检授权或覆盖条件已失效，需要执行全文质检。',
@@ -363,8 +365,20 @@ class ArticleAiQualityGate
             }
         }
 
+        // 最新结果可能只是抽样、按新分数线重算，或沿用旧的确认标记，都不能替代对禁止结论的处理。
+        if ($refusal !== null && ! $this->releaseLedger->isRefusal($check)) {
+            throw $this->refusedException($check);
+        }
+
         if ($check->decision === 'passed') {
             $blockReason = $this->publicationEligibility->optimizationBlockReason($article, $check, $policy);
+            // 未开放的优化能力无法把分数继续推高，不能让它挡住已通过质检的文章被人工发布和交付；自动发布和托管站仍会被拦下。
+            $automaticPublish = $trigger === 'worker_publish'
+                || ($trigger === 'ai_quality_passed' && $article->publication_intent !== 'immediate');
+            if ($blockReason === 'optimization_capability_unavailable' && ! $automaticPublish
+                && ! $this->publicationEligibility->capabilityOutageHoldsPublication($article)) {
+                $blockReason = null;
+            }
             if ($blockReason !== null && ! $explicitOverride) {
                 if ($blockReason === 'optimization_target_not_met') {
                     $meta = (array) $check->execution_meta;
@@ -425,6 +439,23 @@ class ArticleAiQualityGate
         );
     }
 
+    /** 编辑或改变状态后调用：被禁止的正文不能借此绕过发布门禁对外展示。拒绝时调用方应回滚本次操作。 */
+    public function assertVisibleTextAllowed(Article $before, Article $article): void
+    {
+        if ($this->releaseLedger->barsNewlyVisibleText($before, $article)) {
+            throw $this->refusedException($article->latestAiQualityCheck);
+        }
+    }
+
+    private function refusedException(?ArticleAiQualityCheck $check): ArticleAiQualityGateException
+    {
+        return new ArticleAiQualityGateException(
+            'article_ai_quality_blocked',
+            '当前正文已被 AI 质检判定禁止发布，请修改正文，或由超级管理员放行。',
+            $check,
+        );
+    }
+
     private function lockTaskBeforeArticle(int $taskId): ?Task
     {
         if ($taskId <= 0) {
@@ -450,7 +481,7 @@ class ArticleAiQualityGate
         return $article;
     }
 
-    private function cancelOptimizationForOverride(ArticleAiOptimizationRun $run, ?int $adminId): void
+    public function cancelOptimizationForOverride(ArticleAiOptimizationRun $run, ?int $adminId): void
     {
         $candidateIds = ArticleAiOptimizationStep::query()
             ->where('run_id', (int) $run->id)

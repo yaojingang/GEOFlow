@@ -15,7 +15,9 @@ use App\Models\ManualPublication;
 use App\Models\SiteSetting;
 use App\Services\Admin\AdminAuthorizationService;
 use App\Services\Admin\ProjectScopedQueryService;
+use App\Services\CitySubsites\CitySubsiteAccess;
 use App\Services\CitySubsites\CitySubsiteManagerService;
+use App\Services\GeoFlow\ArticleAiQualityReleaseLedger;
 use App\Services\GeoFlow\DistributionChannelOperationLeaseService;
 use App\Services\GeoFlow\DistributionOrchestrator;
 use App\Services\GeoFlow\ManualPublicationService;
@@ -46,6 +48,7 @@ final readonly class Phase3DistributionSiteCapabilities
         private LinkPoolSiteService $linkPoolSite,
         private SiteAppearanceService $siteAppearance,
         private AiButlerAttachmentService $attachments,
+        private CitySubsiteAccess $citySubsiteAccess,
     ) {}
 
     public function supports(string $tool): bool
@@ -140,7 +143,13 @@ final readonly class Phase3DistributionSiteCapabilities
                     'custom_meta_description' => array_key_exists('custom_meta_description', $arguments) ? (string) $arguments['custom_meta_description'] : null,
                     'status' => isset($arguments['status']) && is_string($arguments['status']) ? $arguments['status'] : null,
                 ], static fn (mixed $v): bool => $v !== null);
-                $row->forceFill($updates)->save();
+                DB::transaction(static function () use ($row, $updates): void {
+                    if (($updates['status'] ?? null) === CitySubsiteArticle::STATUS_PUBLISHED
+                        && app(ArticleAiQualityReleaseLedger::class)->barsCitySubsiteDisplay($row)) {
+                        throw new AuthorizationException(__('article_quality_flow.errors.refused_forbidden'));
+                    }
+                    $row->forceFill($updates)->save();
+                });
 
                 return [
                     'ok' => true,
@@ -155,7 +164,11 @@ final readonly class Phase3DistributionSiteCapabilities
                 if (! $admin->canManageProtectedWorkflows() && ! $projectScope->includesPrimarySite) {
                     throw new AuthorizationException('No permission to update primary-site city subsite intro.');
                 }
-                $subsite = CitySubsite::query()->findOrFail((int) ($arguments['city_subsite_id'] ?? 0));
+                $subsites = CitySubsite::query();
+                if (! $admin->canManageProtectedWorkflows()) {
+                    $this->citySubsiteAccess->limitSubsites($subsites, $projectScope);
+                }
+                $subsite = $subsites->findOrFail((int) ($arguments['city_subsite_id'] ?? 0));
                 $updates = array_filter([
                     'intro_title' => array_key_exists('intro_title', $arguments) ? (string) $arguments['intro_title'] : null,
                     'custom_seo_title' => array_key_exists('custom_seo_title', $arguments) ? (string) $arguments['custom_seo_title'] : null,

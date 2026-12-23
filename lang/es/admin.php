@@ -254,8 +254,7 @@ return array_replace_recursive($base, [
         'first_login_dismiss' => 'Cerrar ayuda del primer despliegue',
         'back_home' => 'Volver al inicio',
         'error' => [
-            'invalid_credentials' => 'Usuario o contraseña no válidos, o la cuenta está deshabilitada',
-            'account_locked' => 'Esta cuenta está bloqueada. Contacta con un administrador.',
+            'invalid_credentials' => 'Usuario o contraseña no válidos, o la cuenta está deshabilitada o bloqueada',
         ],
     ],
     'ai_workspace' => [

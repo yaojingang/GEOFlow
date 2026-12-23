@@ -183,9 +183,7 @@ class ArticleAiQualityReconciliationService
                     return 0;
                 }
                 $policy = app(ArticleAiQualityPolicyResolver::class)->resolve($article);
-                if (! ($policy['required'] ?? false) || ! hash_equals((string) $check->input_fingerprint,
-                    $this->inspection->currentFingerprint($article, $policy, $this->inspection->rules(),
-                        app(ArticleAiQualityVersionPolicy::class)->selection((int) $article->id)))) {
+                if (! ($policy['required'] ?? false) || ! $this->inspection->checkFingerprintMatches($check, $article, $policy)) {
                     return 0;
                 }
                 $meta['workflow_fence'] = app(ArticlePublicationEligibilityService::class)->fence($article);
@@ -290,7 +288,7 @@ class ArticleAiQualityReconciliationService
                 || app(ArticleAiQualityBackfillGuard::class)->pauseReason($policy['model'] ?? null) !== null) {
                 return 0;
             }
-            if (! hash_equals((string) $check->input_fingerprint, $this->inspection->currentFingerprint($article, $policy, $this->inspection->rules(), app(ArticleAiQualityVersionPolicy::class)->selection((int) $article->id)))) {
+            if (! $this->inspection->checkFingerprintMatches($check, $article, $policy)) {
                 return 0;
             }
             $replacement = $this->inspection->createOrReuse($article, trigger: 'technical_retry', dispatch: false, force: true);

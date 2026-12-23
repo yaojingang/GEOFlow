@@ -62,6 +62,8 @@ class ArticleAtomicFactInspector
                     'location_status' => 'resolved',
                     'references_valid' => true,
                     'hard_blocker' => $result['importance'] === 'critical',
+                    // 知识库之间自相矛盾不是文章的错误，只能要求人工核对，不能当作已确认的硬性问题。
+                    'knowledge_conflict' => $crossLibraryConflict,
                     'claim_hash' => hash('sha256', $result['article_claim']),
                     'knowledge_refs' => array_values(array_filter(array_map(static fn (array $evidence): string => (string) ($evidence['knowledge_chunk_id'] ?? ''), $result['evidence']))),
                     'atomic_fact' => [

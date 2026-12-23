@@ -2509,11 +2509,102 @@ function safeFileName(string $value): string
     return trim(is_string($safe) ? $safe : '', '-_.') ?: hash('sha256', $value);
 }
 
-function safeAssetFileName(string $value): string
+// 素材写入站点公开目录，扩展名只能由内容判定，否则持有渠道密钥的人可以写入 .php 并执行。
+function imageAssetExtension(string $content): string
 {
-    $safe = preg_replace('/[^a-zA-Z0-9._-]+/', '-', basename($value));
+    $info = @getimagesizefromstring($content);
+    $extension = match (is_array($info) ? $info[2] : 0) {
+        IMAGETYPE_JPEG => 'jpg',
+        IMAGETYPE_PNG => 'png',
+        IMAGETYPE_GIF => 'gif',
+        IMAGETYPE_WEBP => 'webp',
+        IMAGETYPE_BMP => 'bmp',
+        IMAGETYPE_ICO => 'ico',
+        defined('IMAGETYPE_AVIF') ? constant('IMAGETYPE_AVIF') : -1 => 'avif',
+        default => '',
+    };
+    if ($extension !== '') {
+        return $extension;
+    }
 
-    return trim(is_string($safe) ? $safe : '', '-_.') ?: hash('sha256', $value).'.img';
+    $isSvg = preg_match('/^\s*(?:<\?xml[^>]*\?>\s*)?(?:(?:<!--.*?-->|<!DOCTYPE\s+svg[^>\[]*>)\s*)*<svg[\s>]/is', $content) === 1;
+
+    return $isSvg && isPassiveSvg($content) ? 'svg' : '';
+}
+
+// SVG 会在站点自己的域名下打开，只接受静态图形。按解析后的结构逐项核对白名单，避免命名空间前缀或实体编码绕过文本匹配。
+function isPassiveSvg(string $content): bool
+{
+    if (! class_exists('DOMDocument') || preg_match('/<\?(?!xml\s)/i', $content) !== 0) {
+        return false;
+    }
+    $document = new DOMDocument();
+    $previous = libxml_use_internal_errors(true);
+    $loaded = $document->loadXML($content, LIBXML_NONET);
+    libxml_clear_errors();
+    libxml_use_internal_errors($previous);
+    if (! $loaded || ($document->doctype !== null && (string) $document->doctype->internalSubset !== '')) {
+        return false;
+    }
+
+    $elements = array_flip([
+        'svg', 'g', 'defs', 'symbol', 'use', 'title', 'desc', 'metadata', 'style', 'switch', 'view',
+        'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'image', 'text', 'tspan', 'textPath',
+        'linearGradient', 'radialGradient', 'stop', 'pattern', 'clipPath', 'mask', 'marker', 'filter',
+        'feBlend', 'feColorMatrix', 'feComponentTransfer', 'feComposite', 'feConvolveMatrix', 'feDiffuseLighting',
+        'feDisplacementMap', 'feDistantLight', 'feDropShadow', 'feFlood', 'feFuncA', 'feFuncB', 'feFuncG', 'feFuncR',
+        'feGaussianBlur', 'feImage', 'feMerge', 'feMergeNode', 'feMorphology', 'feOffset', 'fePointLight',
+        'feSpecularLighting', 'feSpotLight', 'feTile', 'feTurbulence',
+    ]);
+    // 制图软件写入的说明信息，浏览器不会执行。
+    $inertNamespaces = array_flip([
+        'http://www.w3.org/1999/02/22-rdf-syntax-ns#', 'http://purl.org/dc/elements/1.1/',
+        'http://creativecommons.org/ns#', 'http://web.resource.org/cc/',
+        'http://www.inkscape.org/namespaces/inkscape', 'http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd',
+        'http://www.bohemiancoding.com/sketch/ns',
+    ]);
+    foreach ((new DOMXPath($document))->query('//node()') as $node) {
+        if ($node instanceof DOMProcessingInstruction) {
+            return false;
+        }
+        if (! $node instanceof DOMElement) {
+            continue;
+        }
+        if ($node->namespaceURI !== 'http://www.w3.org/2000/svg') {
+            if (! isset($inertNamespaces[(string) $node->namespaceURI])) {
+                return false;
+            }
+        } elseif (! isset($elements[$node->localName])) {
+            return false;
+        }
+        if ($node->localName === 'style' && hasActiveSvgStyle($node->textContent)) {
+            return false;
+        }
+        foreach ($node->attributes as $attribute) {
+            $name = strtolower($attribute->localName);
+            $value = (string) preg_replace('/[\x00-\x20]+/', '', $attribute->value);
+            if (str_starts_with($name, 'on')
+                || (in_array($name, ['href', 'src', 'base'], true) && preg_match('/^(?:#|https?:\/\/|data:image\/(?:png|jpe?g|gif|webp)[;,])/i', $value) !== 1)
+                || ($name === 'style' && hasActiveSvgStyle($value))) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+function hasActiveSvgStyle(string $css): bool
+{
+    return preg_match('/@import|javascript:|expression\s*\(|-moz-binding|\\\\/i', $css) !== 0;
+}
+
+function safeAssetFileName(string $value, string $extension): string
+{
+    // 主文件名去掉点号，避免 Apache 把 name.php.jpg 当作 PHP 处理。
+    $safe = preg_replace('/[^a-zA-Z0-9_-]+/', '-', pathinfo(basename($value), PATHINFO_FILENAME));
+
+    return (trim(is_string($safe) ? $safe : '', '-_') ?: hash('sha256', $value)).'.'.$extension;
 }
 
 function localizeArticleAssets(array $config, array $article, array $assets): array
@@ -2535,8 +2626,6 @@ function localizeArticleAssets(array $config, array $article, array $assets): ar
             continue;
         }
 
-        $filename = safeAssetFileName((string) ($image['filename'] ?? hash('sha256', $sourceUrl).'.img'));
-        $target = imageAssetsDir($config).'/'.$filename;
         $content = '';
         if (is_string($image['content_base64'] ?? null) && (string) $image['content_base64'] !== '') {
             $decoded = base64_decode((string) $image['content_base64'], true);
@@ -2546,7 +2635,13 @@ function localizeArticleAssets(array $config, array $article, array $assets): ar
             }
         }
 
-        if ($content !== '' && file_put_contents($target, $content) !== false) {
+        $extension = $content !== '' ? imageAssetExtension($content) : '';
+        if ($extension === '') {
+            continue;
+        }
+
+        $filename = safeAssetFileName((string) ($image['filename'] ?? hash('sha256', $sourceUrl)), $extension);
+        if (file_put_contents(imageAssetsDir($config).'/'.$filename, $content) !== false) {
             $localizedUrl = frontAssetPath($config, '/assets/images/'.$filename);
             $replacements[$sourceUrl] = $localizedUrl;
             $path = parse_url($sourceUrl, PHP_URL_PATH);
@@ -2612,11 +2707,39 @@ function verifySignedRequest(array $config, string $method, string $path, string
     if (! hash_equals($expectedSignature, $signature)) {
         jsonResponse(401, ['ok' => false, 'error' => 'signature_invalid']);
     }
+    if ($method !== 'GET') {
+        consumeRequestNonce($config, $nonce, $clockSkew);
+    }
 
     return [
         'event' => $event,
         'idempotency_key' => $idempotencyKey,
     ];
+}
+
+// 时间窗内的写请求只接受一次。随机数保留两倍时间窗，覆盖请求时间早于或晚于本机时钟的情况。
+function consumeRequestNonce(array $config, string $nonce, int $clockSkew): void
+{
+    $directory = storageRoot($config).'/nonces';
+    if (! is_dir($directory) && ! mkdir($directory, 0755, true) && ! is_dir($directory)) {
+        jsonResponse(500, ['ok' => false, 'error' => 'storage_not_writable']);
+    }
+
+    $expiredBefore = time() - ($clockSkew * 2);
+    foreach (glob($directory.'/*') ?: [] as $file) {
+        if ((int) @filemtime($file) < $expiredBefore) {
+            @unlink($file);
+        }
+    }
+
+    $file = $directory.'/'.hash('sha256', $nonce);
+    $handle = @fopen($file, 'x');
+    if ($handle === false) {
+        is_file($file)
+            ? jsonResponse(401, ['ok' => false, 'error' => 'nonce_replayed'])
+            : jsonResponse(500, ['ok' => false, 'error' => 'storage_not_writable']);
+    }
+    fclose($handle);
 }
 
 function articleFiles(array $config): array

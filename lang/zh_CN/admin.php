@@ -1364,8 +1364,7 @@ return [
         'error' => [
             'invalid_request' => 'Invalid request',
             'empty_credentials' => '请输入用户名和密码',
-            'invalid_credentials' => '用户名或密码错误，或账号已被停用',
-            'account_locked' => '账号已被锁定，请联系管理员解锁',
+            'invalid_credentials' => '用户名或密码错误，或账号已被停用、锁定',
             'too_many_attempts' => '登录失败次数过多，请在 :seconds 秒后重试',
         ],
         'success' => [
@@ -1567,6 +1566,11 @@ return [
             ],
             'explanation' => [
                 'pending' => '系统已经收到请求，会在 Worker 空闲后开始处理。',
+                'pending_slot' => '正在等待生成名额，前面的任务完成后会自动开始。',
+                'pending_retry' => '上次执行未成功，将在 :time 自动重试。',
+                'pending_model_rate_limited' => 'AI 模型正在限流，恢复后会自动继续，不消耗重试次数。',
+                'pending_model_quota' => 'AI 模型已达到今日调用上限，额度恢复后会自动继续。',
+                'pending_title_busy' => '可用标题正被其他任务使用，稍后会自动重试。',
                 'running' => '后台正在处理这次任务，完成后会显示生成的文章记录。',
                 'completed' => '本次执行已经结束，可以进入任务内容查看产出。',
                 'cancelled' => '这次执行已停止，没有继续生成新的内容。',

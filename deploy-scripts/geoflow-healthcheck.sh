@@ -75,6 +75,7 @@ main() {
   fi
 
   local required=(postgres redis app web queue ai-quality-queue ai-quality-backfill-queue ai-quality-deadlines-queue ai-optimization-queue knowledge-queue scheduler reverb)
+  required+=(generation-queue)
   local service missing_services=()
   for service in "${required[@]}"; do
     if "${COMPOSE[@]}" ps --status running --services | grep -qx "$service"; then
@@ -123,7 +124,7 @@ main() {
   "${COMPOSE[@]}" exec -T app php artisan geoflow:ai-quality-health --json --probe --wait=10
 
   log "Recent application logs:"
-  "${COMPOSE[@]}" logs --tail=80 app queue ai-quality-queue ai-quality-backfill-queue ai-quality-deadlines-queue ai-optimization-queue knowledge-queue scheduler web || true
+  "${COMPOSE[@]}" logs --tail=80 app queue ai-quality-queue ai-quality-backfill-queue ai-quality-deadlines-queue ai-optimization-queue knowledge-queue scheduler web generation-queue || true
 }
 
 main "$@"

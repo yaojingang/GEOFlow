@@ -7,6 +7,7 @@ use App\Exceptions\AiModelAccessException;
 use App\Exceptions\ArticleAiQualityGateException;
 use App\Exceptions\ArticleRiskGateException;
 use App\Exceptions\PermanentAiProviderException;
+use App\Exceptions\TaskRunDeferredException;
 use App\Exceptions\TaskTitleReadinessException;
 use App\Models\AiModel;
 use App\Models\Article;
@@ -24,14 +25,19 @@ use App\Services\Site\UrlChangeInspector;
 use App\Services\Topics\TopicTaskRunner;
 use App\Support\GeoFlow\AiExecutionErrorSanitizer;
 use App\Support\GeoFlow\AiModelFailoverDecider;
+use App\Support\GeoFlow\AiProviderThrottleSignal;
 use App\Support\GeoFlow\ArticleWorkflow;
 use App\Support\GeoFlow\ImageUrlNormalizer;
 use App\Support\GeoFlow\OpenAiRuntimeProvider;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Laravel\Ai\Responses\Data\FinishReason;
 use RuntimeException;
 use Throwable;
@@ -41,6 +47,29 @@ use Throwable;
  */
 class WorkerExecutionService
 {
+    /** 先发布到期草稿，没有可发布内容时再生成；用于手动和 API 触发。 */
+    public const MODE_AUTO = 'auto';
+
+    /** 只发布到期草稿或专题，在快速通道执行。 */
+    public const MODE_PUBLISH = 'publish';
+
+    /** 只生成草稿，发布由快速通道负责。 */
+    public const MODE_GENERATE = 'generate';
+
+    /** 标题占用时间须长于 ProcessGeoFlowTaskJob 的 660 秒超时，进程被强制终止后自动释放。 */
+    private const TITLE_RESERVATION_SECONDS = 720;
+
+    private const TITLE_CANDIDATE_LIMIT = 100;
+
+    /** 单次执行从开始到最后一次模型返回的总时长，与 660 秒 Job 超时之间保留写入时间。 */
+    private const GENERATION_BUDGET_SECONDS = 630;
+
+    /** 在计划时间后这一窗口内完成的发布视为准时。 */
+    private const ON_TIME_PUBLISH_SECONDS = 90;
+
+    /** 剩余时间不足以完成一次有意义的调用时，不再尝试下一个备用模型。 */
+    private const MIN_PROVIDER_SECONDS = 60;
+
     /**
      * 注入提示词的候选配图上限，避免图片过多撑爆上下文。
      */
@@ -69,12 +98,13 @@ class WorkerExecutionService
         private readonly TopicTaskRunner $topicTaskRunner,
         private readonly MarkdownImagePolicy $markdownImagePolicy,
         private readonly CitySubsiteSyncTaskService $citySubsiteSyncTaskService,
+        private readonly TaskGenerationThrottle $taskGenerationThrottle,
     ) {}
 
     /**
      * @return array{article_id:int|null, title:string, message:string, meta:array<string,mixed>}
      */
-    public function executeTask(int $taskId, ?AiExecutionContext $executionContext = null): array
+    public function executeTask(int $taskId, ?AiExecutionContext $executionContext = null, string $mode = self::MODE_AUTO): array
     {
         $executionStartedAt = microtime(true);
         /** @var Task|null $task */
@@ -88,16 +118,21 @@ class WorkerExecutionService
         }
 
         if ($task->content_type === 'topic') {
-            return $this->topicTaskRunner->execute($task, $executionContext);
+            return $this->topicTaskRunner->execute($task, $executionContext, $mode === self::MODE_PUBLISH);
         }
 
         if ($task->content_type === CitySubsiteSyncTaskService::CONTENT_TYPE) {
             return $this->citySubsiteSyncTaskService->run($task);
         }
 
-        $publishResult = $this->publishDueDraftArticle($task, $executionContext, $executionStartedAt);
-        if ($publishResult !== null) {
-            return $publishResult;
+        if ($mode !== self::MODE_GENERATE) {
+            $publishResult = $this->publishDueDraftArticle($task, $executionContext, $executionStartedAt);
+            if ($publishResult !== null) {
+                return $publishResult;
+            }
+        }
+        if ($mode === self::MODE_PUBLISH) {
+            return $this->noopResult($task, '没有可发布的到期草稿');
         }
 
         if (! $executionContext instanceof AiExecutionContext || $executionContext->requestedModelId === null) {
@@ -109,19 +144,32 @@ class WorkerExecutionService
 
         $generationBlockReason = $this->getGenerationBlockReason($task);
         if ($generationBlockReason !== null) {
-            return [
-                'article_id' => null,
-                'title' => '',
-                'message' => $generationBlockReason,
-                'meta' => [
-                    'task_id' => (int) $task->id,
-                    'action' => 'noop',
-                    'reason' => $generationBlockReason,
-                ],
-            ];
+            return $this->noopResult($task, $generationBlockReason);
         }
 
-        $titleRow = $this->pickTitle($task);
+        // 固定模型正在冷却时尽早让出 worker，不先消耗知识库向量检索。
+        if (($task->model_selection_mode ?? 'fixed') !== 'smart_failover') {
+            $this->assertModelNotCoolingDown($executionContext->requestedModelId);
+        }
+
+        $reservationToken = (string) Str::uuid();
+        $titleRow = $this->pickTitle($task, $reservationToken);
+        try {
+            return $this->generateDraftForTitle($task, $titleRow, $executionContext, $executionStartedAt);
+        } finally {
+            $this->releaseTitle((int) $titleRow->id, $reservationToken);
+        }
+    }
+
+    /**
+     * @return array{article_id:int|null, title:string, message:string, meta:array<string,mixed>}
+     */
+    private function generateDraftForTitle(
+        Task $task,
+        Title $titleRow,
+        AiExecutionContext $executionContext,
+        float $executionStartedAt,
+    ): array {
         $author = $this->pickAuthor($task);
         $category = $this->pickCategory($task);
         $prompt = $task->prompt_id ? Prompt::query()->find((int) $task->prompt_id) : null;
@@ -241,8 +289,7 @@ class WorkerExecutionService
                     }
 
                     // 保持与旧逻辑一致：每次任务执行会消耗标题并累加任务计数。
-                    Title::query()->whereKey($titleRow->id)->increment('used_count');
-                    Title::query()->whereKey($titleRow->id)->increment('usage_count');
+                    $this->consumeTitle($freshTask, $titleRow);
 
                     $taskUpdate = [
                         'created_count' => DB::raw('COALESCE(created_count,0)+1'),
@@ -292,7 +339,25 @@ class WorkerExecutionService
                     return $result;
                 });
             },
+            $executionStartedAt,
         );
+    }
+
+    /**
+     * @return array{article_id:null, title:string, message:string, meta:array<string,mixed>}
+     */
+    private function noopResult(Task $task, string $reason): array
+    {
+        return [
+            'article_id' => null,
+            'title' => '',
+            'message' => $reason,
+            'meta' => [
+                'task_id' => (int) $task->id,
+                'action' => 'noop',
+                'reason' => $reason,
+            ],
+        ];
     }
 
     /**
@@ -416,7 +481,7 @@ class WorkerExecutionService
                 $publishInterval = $this->normalizePublishInterval($freshTask);
                 Task::query()->whereKey((int) $freshTask->id)->update([
                     'published_count' => DB::raw('COALESCE(published_count,0)+'.($targetStatus === 'published' ? '1' : '0')),
-                    'next_publish_at' => now()->addSeconds($publishInterval),
+                    'next_publish_at' => $this->nextPublishAt($freshTask, $publishInterval),
                     'updated_at' => now(),
                 ]);
 
@@ -478,6 +543,21 @@ class WorkerExecutionService
         return null;
     }
 
+    /**
+     * 调度每分钟扫描一次，按实际发布时间累加会让每个周期多出几十秒。
+     * 准时发布时以计划时间为基准；明显延迟（如停机恢复）后以当前时间为基准，不缩短两篇之间的间隔。
+     */
+    private function nextPublishAt(Task $task, int $publishInterval): Carbon
+    {
+        $scheduledAt = $task->next_publish_at;
+        $base = $scheduledAt instanceof Carbon
+            && $scheduledAt->betweenIncluded(now()->subSeconds(self::ON_TIME_PUBLISH_SECONDS), now())
+                ? $scheduledAt->copy()
+                : now();
+
+        return $base->addSeconds($publishInterval);
+    }
+
     private function normalizePublishInterval(Task $task): int
     {
         return max(60, (int) ($task->publish_interval ?? 3600));
@@ -530,10 +610,13 @@ class WorkerExecutionService
         string $contentPrompt,
         AiExecutionContext $executionContext,
         Closure $persistGeneratedContent,
+        ?float $executionStartedAt = null,
     ): mixed {
+        $executionStartedAt ??= microtime(true);
         $mode = (string) ($task->model_selection_mode ?? 'fixed');
         $attempts = [];
         $lastMessage = '';
+        $throttleWaits = [];
 
         foreach ($this->resolveAiModelCandidates($task, $executionContext) as $candidate) {
             $candidate = $this->aiExecutionAccessGuard->assertModelCurrent($executionContext, $candidate);
@@ -549,6 +632,25 @@ class WorkerExecutionService
                 continue;
             }
 
+            $modelId = (int) $candidate->getKey();
+            $cooldownSeconds = $this->taskGenerationThrottle->cooldownSeconds($modelId);
+            if ($cooldownSeconds > 0) {
+                if ($mode !== 'smart_failover') {
+                    throw new TaskRunDeferredException(TaskRunDeferredException::RATE_LIMITED, $cooldownSeconds);
+                }
+                $throttleWaits[] = $cooldownSeconds;
+                $lastMessage = '模型正在限流冷却';
+                $attempts[] = $this->buildModelAttempt($candidate, 'skipped', $lastMessage);
+
+                continue;
+            }
+
+            // 后续模型只能使用剩余时间，避免累计耗时超出 Job 超时而被强制终止。
+            $remainingSeconds = self::GENERATION_BUDGET_SECONDS - (int) ceil(microtime(true) - $executionStartedAt);
+            if ($attempts !== [] && $remainingSeconds < self::MIN_PROVIDER_SECONDS) {
+                break;
+            }
+
             $persistenceStarted = false;
             try {
                 return $this->generateContent(
@@ -557,6 +659,7 @@ class WorkerExecutionService
                     $contentPrompt,
                     function (array $generated) use ($executionContext, &$attempts, &$persistenceStarted, $persistGeneratedContent) {
                         $candidate = $generated['model'];
+                        $this->taskGenerationThrottle->recordSuccess((int) $candidate->getKey());
                         $this->aiExecutionAccessGuard->recordResolvedModel($executionContext, $candidate);
                         $attempts[] = $this->buildModelAttempt($candidate, 'success', null);
                         $persistenceStarted = true;
@@ -568,6 +671,7 @@ class WorkerExecutionService
                             'attempts' => $attempts,
                         ]);
                     },
+                    max(self::MIN_PROVIDER_SECONDS, $remainingSeconds),
                 );
             } catch (AiModelAccessException $exception) {
                 throw $exception;
@@ -583,10 +687,29 @@ class WorkerExecutionService
                     throw PermanentAiProviderException::fromProviderFailure($exception);
                 }
 
+                $throttleSignal = AiProviderThrottleSignal::fromThrowable($exception);
+                if ($throttleSignal !== null) {
+                    $waitSeconds = $this->taskGenerationThrottle->recordThrottled($modelId, $throttleSignal->retryAfterSeconds);
+                    if ($mode !== 'smart_failover') {
+                        throw new TaskRunDeferredException(TaskRunDeferredException::RATE_LIMITED, $waitSeconds, $exception);
+                    }
+                    $throttleWaits[] = $waitSeconds;
+
+                    continue;
+                }
+                if ($this->aiModelFailoverDecider->isProviderOutage($exception)) {
+                    $this->taskGenerationThrottle->recordProviderFailure($modelId);
+                }
+
                 if ($mode !== 'smart_failover' || ! $this->aiModelFailoverDecider->shouldFailover($exception)) {
                     throw $exception;
                 }
             }
+        }
+
+        // 只要有候选模型是因限流不可用，就等待最先恢复的一个，不把本次计为失败。
+        if ($throttleWaits !== []) {
+            throw new TaskRunDeferredException(TaskRunDeferredException::RATE_LIMITED, min($throttleWaits));
         }
 
         if ($mode === 'smart_failover' && $attempts !== []) {
@@ -642,6 +765,14 @@ class WorkerExecutionService
         );
     }
 
+    private function assertModelNotCoolingDown(int $modelId): void
+    {
+        $cooldownSeconds = $this->taskGenerationThrottle->cooldownSeconds($modelId);
+        if ($cooldownSeconds > 0) {
+            throw new TaskRunDeferredException(TaskRunDeferredException::RATE_LIMITED, $cooldownSeconds);
+        }
+    }
+
     private function getAiModelUnavailableReason(AiModel $aiModel): ?string
     {
         if (($aiModel->status ?? 'inactive') !== 'active') {
@@ -678,7 +809,10 @@ class WorkerExecutionService
         return '智能模型切换已尝试：'.implode('；', $summaries).'。最终失败：'.$lastMessage;
     }
 
-    private function pickTitle(Task $task): Title
+    /**
+     * 选出下一个标题并在共享缓存中占用，避免多个 worker 同时为同一标题生成文章。
+     */
+    private function pickTitle(Task $task, string $reservationToken): Title
     {
         $libraryId = (int) ($task->title_library_id ?? 0);
         if ($libraryId <= 0) {
@@ -695,20 +829,63 @@ class WorkerExecutionService
             });
         }
 
-        /** @var Title|null $title */
-        $title = $query
+        /** @var Collection<int, Title> $titles */
+        $titles = $query
             ->orderBy('used_count')
             ->orderBy('id')
-            ->first();
+            ->limit(self::TITLE_CANDIDATE_LIMIT)
+            ->get();
 
-        if (! $title) {
+        if ($titles->isEmpty()) {
             throw new TaskTitleReadinessException(
                 $this->taskTitleReadinessService->inspectTask($task),
                 409,
             );
         }
 
-        return $title;
+        foreach ($titles as $title) {
+            if (Cache::add($this->titleReservationKey((int) $title->id), $reservationToken, self::TITLE_RESERVATION_SECONDS)) {
+                return $title;
+            }
+        }
+
+        // 循环任务本来就会复用标题，标题数少于并发数时允许同时使用。
+        if ((int) ($task->is_loop ?? 0) === 1) {
+            return $titles->first();
+        }
+
+        throw new TaskRunDeferredException(TaskRunDeferredException::TITLE_BUSY, 60);
+    }
+
+    private function releaseTitle(int $titleId, string $reservationToken): void
+    {
+        $key = $this->titleReservationKey($titleId);
+        if (Cache::get($key) === $reservationToken) {
+            Cache::forget($key);
+        }
+    }
+
+    private function titleReservationKey(int $titleId): string
+    {
+        return 'geoflow:title-reservation:'.$titleId;
+    }
+
+    /**
+     * 累加标题使用次数。非循环任务以条件更新作为最终保证：标题已被其他执行使用时回滚本次写入。
+     */
+    private function consumeTitle(Task $task, Title $title): void
+    {
+        $consumed = Title::query()
+            ->whereKey((int) $title->id)
+            ->when((int) ($task->is_loop ?? 0) !== 1, static fn (Builder $query): Builder => $query->where(
+                static fn (Builder $unused): Builder => $unused->whereNull('used_count')->orWhere('used_count', '<=', 0),
+            ))
+            ->increment('used_count');
+        if ($consumed === 0 && Title::query()->whereKey((int) $title->id)->exists()) {
+            throw new TaskRunDeferredException(TaskRunDeferredException::TITLE_BUSY, 1);
+        }
+
+        Title::query()->whereKey((int) $title->id)->increment('usage_count');
     }
 
     private function pickAuthor(Task $task): Author
@@ -1066,6 +1243,7 @@ class WorkerExecutionService
         AiModel $aiModel,
         string $contentPrompt,
         Closure $persistGeneratedContent,
+        ?int $maxProviderSeconds = null,
     ): mixed {
         return $this->aiModelInvocationGateway->generate(
             $executionContext,
@@ -1094,7 +1272,8 @@ class WorkerExecutionService
                     'model' => $aiModel,
                     'receipt' => $invocation['receipt'],
                 ]);
-            }
+            },
+            $maxProviderSeconds,
         );
     }
 

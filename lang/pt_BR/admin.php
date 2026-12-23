@@ -1339,8 +1339,7 @@ return array_replace_recursive($base, [
         'error' => [
             'invalid_request' => 'Requisição inválida',
             'empty_credentials' => 'Por favor, preencha usuário e senha',
-            'invalid_credentials' => 'Usuário ou senha inválidos, ou a conta está desativada',
-            'account_locked' => 'Esta conta está bloqueada. Entre em contato com um administrador.',
+            'invalid_credentials' => 'Usuário ou senha inválidos, ou a conta está desativada ou bloqueada',
             'too_many_attempts' => 'Muitas tentativas de login falharam. Tente novamente em :seconds segundos.',
         ],
         'success' => [
@@ -1933,6 +1932,11 @@ return array_replace_recursive($base, [
             ],
             'explanation' => [
                 'pending' => 'A solicitação está na fila e começará quando houver um worker disponível.',
+                'pending_slot' => 'Aguardando uma vaga de geração. A execução começará automaticamente quando outra terminar.',
+                'pending_retry' => 'A última tentativa não teve sucesso. A próxima começará automaticamente às :time.',
+                'pending_model_rate_limited' => 'O modelo de IA está com limite de requisições. A execução continuará automaticamente e não consome uma tentativa.',
+                'pending_model_quota' => 'O modelo de IA atingiu o limite diário de chamadas. A execução continuará quando a cota for renovada.',
+                'pending_title_busy' => 'Os títulos disponíveis estão em uso por outras tarefas. Uma nova tentativa ocorrerá em breve.',
                 'running' => 'O worker está processando esta execução. O artigo aparecerá aqui quando estiver pronto.',
                 'completed' => 'A execução terminou. Abra o conteúdo da tarefa para revisar o resultado.',
                 'cancelled' => 'A execução foi interrompida e não continuou gerando conteúdo.',

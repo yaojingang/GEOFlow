@@ -53,15 +53,7 @@ class TaskMonitoringMemoryBoundTest extends TestCase
 
     public function test_worker_overview_marks_old_heartbeats_as_stale_and_exposes_memory(): void
     {
-        if (! Schema::hasTable('worker_heartbeats')) {
-            Schema::create('worker_heartbeats', function (Blueprint $table): void {
-                $table->string('worker_id')->primary();
-                $table->string('status', 20);
-                $table->timestamp('last_seen_at')->nullable();
-                $table->text('meta')->nullable();
-                $table->timestamps();
-            });
-        }
+        $this->ensureWorkerHeartbeatTable();
 
         DB::table('worker_heartbeats')->insert([
             'worker_id' => 'worker-stale',
@@ -84,6 +76,29 @@ class TaskMonitoringMemoryBoundTest extends TestCase
         $this->assertSame(77, $worker['current_job_id']);
         $this->assertSame(96.5, $worker['memory_mb']);
         $this->assertSame(112.25, $worker['peak_memory_mb']);
+    }
+
+    public function test_worker_generating_a_long_article_is_not_reported_as_stale(): void
+    {
+        $this->ensureWorkerHeartbeatTable();
+        $task = Task::query()->create(['name' => 'Long generation', 'status' => 'active', 'schedule_enabled' => 1]);
+        $run = TaskRun::query()->create(['task_id' => $task->id, 'status' => 'running', 'started_at' => now()->subMinutes(5), 'meta' => []]);
+        DB::table('worker_heartbeats')->insert([
+            'worker_id' => 'worker-generating',
+            'status' => 'running',
+            'last_seen_at' => now()->subMinutes(5),
+            'meta' => json_encode(['task_run_id' => $run->id]),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $worker = app(TaskMonitoringQueryService::class)->buildAdminOverview()['worker_overview'][0];
+        $this->assertFalse($worker['is_stale']);
+
+        // 超过 Job 的恢复阈值后仍没有心跳，才视为失联。
+        DB::table('worker_heartbeats')->update(['last_seen_at' => now()->subMinutes(13)]);
+        $worker = app(TaskMonitoringQueryService::class)->buildAdminOverview()['worker_overview'][0];
+        $this->assertTrue($worker['is_stale']);
     }
 
     public function test_admin_overview_and_snapshot_keep_task_hydration_bounded(): void
@@ -173,5 +188,18 @@ class TaskMonitoringMemoryBoundTest extends TestCase
             205,
             Task::query()->whereNotNull('next_run_at')->count()
         );
+    }
+
+    private function ensureWorkerHeartbeatTable(): void
+    {
+        if (! Schema::hasTable('worker_heartbeats')) {
+            Schema::create('worker_heartbeats', function (Blueprint $table): void {
+                $table->string('worker_id')->primary();
+                $table->string('status', 20);
+                $table->timestamp('last_seen_at')->nullable();
+                $table->text('meta')->nullable();
+                $table->timestamps();
+            });
+        }
     }
 }

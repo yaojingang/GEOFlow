@@ -12,6 +12,7 @@ use App\Support\Api\ContentCatalog;
 use App\Support\Api\GovernanceCatalog;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -132,6 +133,41 @@ final class AccountGovernanceTest extends TestCase
         $apply($form, 'same-submission')->assertOk();
         $this->assertSame(1, PersonalAccessToken::where('name', $form['name'])->count());
         $this->op('tokens.list')->assertOk()->assertDontSee($secret, false)->assertDontSee('token_hash');
+    }
+
+    public function test_token_creation_throttles_guesses_of_the_personal_password(): void
+    {
+        $this->login('super_admin');
+        $form = ['submission_token' => (string) Str::uuid(), 'name' => 'Guessed token', 'scopes' => ['articles:read']];
+        $guess = function (string $password, string $id) use ($form): TestResponse {
+            $input = ['form' => $form + ['current_password' => $password]];
+            $plan = $this->op('tokens.create', $input, 'preview')->assertOk()->json('data.plan');
+
+            return $this->op('tokens.create', $input, 'apply', $plan, $id);
+        };
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $guess('wrong-'.$attempt, 'guess-number-'.$attempt)->assertForbidden();
+        }
+        $guess('test-matrix', 'guess-number-6')->assertTooManyRequests();
+        $this->assertDatabaseMissing('personal_access_tokens', ['name' => 'Guessed token']);
+    }
+
+    public function test_security_settings_password_change_throttles_guesses_of_the_current_password(): void
+    {
+        $actor = $this->login('super_admin');
+        $change = function (string $password, string $id): TestResponse {
+            $input = ['form' => ['current_password' => $password, 'new_password' => 'changed-matrix', 'confirm_password' => 'changed-matrix']];
+            $plan = $this->op('security-settings.password.update', $input, 'preview')->assertOk()->json('data.plan');
+
+            return $this->op('security-settings.password.update', $input, 'apply', $plan, $id);
+        };
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->assertNotSame(429, $change('wrong-'.$attempt, 'change-number-'.$attempt)->status());
+        }
+        $change('test-matrix', 'change-number-6')->assertTooManyRequests();
+        $this->assertTrue(Hash::check('test-matrix', (string) $actor->fresh()->password));
     }
 
     public function test_revoked_host_session_cannot_dispatch_after_the_last_capability_read(): void

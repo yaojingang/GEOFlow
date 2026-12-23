@@ -104,6 +104,31 @@ class AdminCredentialRevocationTest extends TestCase
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $tokenId]);
     }
 
+    public function test_password_change_form_throttles_guesses_of_the_current_password(): void
+    {
+        $admin = Admin::query()->create([
+            'username' => 'throttled_password_owner',
+            'password' => 'old-secret-123',
+            'email' => 'throttled-password-owner@example.com',
+            'display_name' => 'Throttled Password Owner',
+            'role' => 'admin',
+            'status' => 'active',
+        ]);
+        $this->actingAs($admin, 'admin');
+        $attempt = fn (string $current) => $this->post(route('admin.security-settings.password.update'), [
+            'current_password' => $current,
+            'new_password' => 'new-secret-123',
+            'confirm_password' => 'new-secret-123',
+        ]);
+
+        for ($guess = 1; $guess <= 5; $guess++) {
+            $attempt('wrong-secret-'.$guess)->assertRedirect();
+        }
+        $attempt('old-secret-123')->assertTooManyRequests();
+
+        $this->assertSame(1, (int) $admin->fresh()->auth_version);
+    }
+
     public function test_unlocking_an_admin_revokes_all_existing_credentials(): void
     {
         $admin = Admin::query()->create([

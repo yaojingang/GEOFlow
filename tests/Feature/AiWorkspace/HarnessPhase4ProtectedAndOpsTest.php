@@ -137,6 +137,51 @@ final class HarnessPhase4ProtectedAndOpsTest extends TestCase
         $this->assertSame('1', SiteSetting::query()->where('setting_key', 'link_pool_emergency_disabled')->value('setting_value'));
     }
 
+    public function test_t3_password_change_revokes_every_other_credential(): void
+    {
+        Http::fake(['http://127.0.0.1:3081/*' => Http::response(['ok' => true, 'woken' => true], 200)]);
+        $admin = $this->createAdmin('p4_password', AdminRole::SuperAdmin);
+        $admin->forceFill(['remember_token' => 'old-remember-token'])->save();
+        $token = $admin->createToken('existing-token', ['catalog:read']);
+        $this->withToken($token->plainTextToken)->getJson('/api/v1/catalog')->assertOk();
+        $this->flushHeaders();
+        $conversation = AiConversation::query()->create([
+            'id' => '01950000-0000-7000-8000-000000000042',
+            'participant_type' => Admin::class,
+            'participant_id' => $admin->getKey(),
+            'title' => 'T3 改密',
+        ]);
+        $interaction = app(AiButlerInteractionService::class)->createPending(
+            $conversation->id,
+            (int) $admin->getKey(),
+            AiButlerInteraction::KIND_PROTECTED_ACTION,
+            '修改当前账号密码',
+            ['protected_action' => 'change_admin_password', 'arguments' => []],
+            'boot-p4',
+            'request_protected_action',
+            'change_admin_password',
+        );
+
+        $this->withSession([Admin::AUTH_VERSION_SESSION_KEY => 1])
+            ->actingAs($admin, 'admin')
+            ->postJson(route('admin.ai-workspace.protected-actions.execute', [
+                'conversation' => $conversation->id,
+                'interaction' => $interaction->id,
+            ]), ['current_password' => 'secret-123', 'new_password' => 'New-password-456!'])
+            ->assertOk()
+            ->assertSessionHas(Admin::AUTH_VERSION_SESSION_KEY, 2);
+
+        $admin->refresh();
+        $this->assertTrue(Hash::check('New-password-456!', $admin->password));
+        $this->assertSame(2, (int) $admin->auth_version);
+
+        // 改密前签发的 API Token 与“记住我”凭据都不能继续使用。
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token->plainTextToken)->getJson('/api/v1/catalog')->assertUnauthorized();
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->accessToken->id]);
+        $this->assertNotSame('old-remember-token', $admin->remember_token);
+    }
+
     public function test_phase4_governance_ops_capabilities_and_rbac(): void
     {
         $superAdmin = $this->createAdmin('p4_ops_super', AdminRole::SuperAdmin);

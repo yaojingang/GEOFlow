@@ -2,7 +2,9 @@
 
 namespace App\Services\Security;
 
+use App\Models\Admin;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
 
@@ -11,6 +13,9 @@ class SecurityAuditService
     private const AUDIT_CHUNK_SIZE = 100;
 
     private const SEVERITIES = ['critical', 'high', 'medium', 'low'];
+
+    /** 示例环境文件与文档里公开过的口令，任何人都知道。 */
+    private const PUBLISHED_SECRETS = ['password', 'geo_password', 'change-this-password', 'change-this-reverb-secret'];
 
     /**
      * @return array{
@@ -293,6 +298,108 @@ class SecurityAuditService
                 'remediation' => 'Verify database connectivity and schema access, then rerun the audit before deployment.',
             ]]);
         }
+    }
+
+    /**
+     * 部署配置检查：只在显式要求时运行，不影响升级流程依赖的默认审计结果。
+     *
+     * @return array{
+     *     schema_version:int,
+     *     status:string,
+     *     summary:array{critical:int,high:int,medium:int,low:int,total:int},
+     *     findings:list<array{code:string,severity:string,count:int,message:string,remediation:string}>
+     * }
+     */
+    public function auditConfiguration(): array
+    {
+        $findings = [];
+
+        $this->add(
+            $findings,
+            'CONFIG_APP_DEBUG_ENABLED',
+            'critical',
+            (int) (bool) config('app.debug', false),
+            'Debug mode is enabled and error pages can expose configuration values.',
+            'Set APP_DEBUG=false and rebuild the configuration cache.',
+        );
+
+        $reverbSecret = trim((string) config('broadcasting.connections.reverb.secret', ''));
+        $this->add(
+            $findings,
+            'CONFIG_REVERB_SECRET_PUBLISHED',
+            'high',
+            (int) (config('broadcasting.default') === 'reverb'
+                && ($reverbSecret === '' || in_array($reverbSecret, self::PUBLISHED_SECRETS, true))),
+            'The Reverb secret is empty or still uses a published example value.',
+            'Set REVERB_APP_SECRET to a random value and restart the application, queue and reverb services.',
+        );
+
+        $broadcastHost = strtolower(trim((string) config('broadcasting.connections.reverb.options.host', '')));
+        $this->add(
+            $findings,
+            'CONFIG_REVERB_BROADCAST_PUBLIC',
+            'low',
+            (int) (config('broadcasting.default') === 'reverb'
+                && ! in_array($broadcastHost, ['', 'localhost', '127.0.0.1', '::1'], true)
+                && $broadcastHost === strtolower(trim((string) config('reverb.apps.apps.0.options.host', '')))),
+            'Server-side broadcasts use the public Reverb host, which only accepts browser connections.',
+            'Set REVERB_BROADCAST_HOST, REVERB_BROADCAST_PORT and REVERB_BROADCAST_SCHEME to the internal reverb service.',
+        );
+
+        $databasePassword = (string) config('database.connections.'.config('database.default').'.password', '');
+        $this->add(
+            $findings,
+            'CONFIG_DATABASE_PASSWORD_PUBLISHED',
+            'medium',
+            (int) in_array($databasePassword, self::PUBLISHED_SECRETS, true),
+            'The database password still uses a published example value.',
+            'Rotate the database user password and update DB_PASSWORD in the same maintenance window.',
+        );
+
+        $this->add(
+            $findings,
+            'CONFIG_SESSION_COOKIE_INSECURE',
+            'medium',
+            (int) (str_starts_with(strtolower((string) config('app.url')), 'https://') && ! config('session.secure')),
+            'The site is served over HTTPS but the session cookie can be sent over plain HTTP.',
+            'Set SESSION_SECURE_COOKIE=true.',
+        );
+
+        $proxies = config('trustedproxy.proxies');
+        $proxies = array_map('trim', is_array($proxies) ? $proxies : explode(',', (string) $proxies));
+        $this->add(
+            $findings,
+            'CONFIG_TRUSTED_PROXIES_WILDCARD',
+            'medium',
+            count(array_intersect($proxies, ['*', '**', '0.0.0.0/0', '::/0'])),
+            'Every client is trusted as a proxy, so forged forwarding headers can bypass per-IP limits.',
+            'Set TRUSTED_PROXIES to the exact proxy addresses.',
+        );
+
+        try {
+            $publishedPasswords = Admin::query()->active()->get(['id', 'password'])
+                ->filter(static fn (Admin $admin): bool => Hash::check('password', (string) $admin->getAuthPassword()))
+                ->count();
+            $this->add(
+                $findings,
+                'CONFIG_ADMIN_DEFAULT_PASSWORD',
+                'critical',
+                $publishedPasswords,
+                'Active administrator accounts still use the published default password.',
+                'Change the password of every affected administrator immediately.',
+            );
+        } catch (Throwable) {
+            $this->add(
+                $findings,
+                'CONFIG_ADMIN_PASSWORD_CHECK_INCOMPLETE',
+                'high',
+                1,
+                'Administrator passwords could not be checked.',
+                'Verify database connectivity and rerun the audit.',
+            );
+        }
+
+        return $this->report($findings);
     }
 
     /**

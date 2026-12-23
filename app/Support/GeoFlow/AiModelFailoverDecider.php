@@ -28,6 +28,25 @@ final class AiModelFailoverDecider
         return false;
     }
 
+    /** 供应商 5xx、连接失败或超时；空正文等内容问题不属于故障，不参与熔断。 */
+    public function isProviderOutage(Throwable $exception): bool
+    {
+        $current = $exception;
+
+        for ($depth = 0; $depth < 8 && $current instanceof Throwable; $depth++) {
+            if ($current instanceof RequestException && $current->response !== null) {
+                return $current->response->status() >= 500 || $current->response->status() === 408;
+            }
+            if ($current instanceof ConnectionException) {
+                return true;
+            }
+
+            $current = $current->getPrevious();
+        }
+
+        return false;
+    }
+
     public function shouldFailover(Throwable $exception): bool
     {
         $current = $exception;

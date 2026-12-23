@@ -16,6 +16,7 @@ use App\Services\Admin\ProjectContextResolver;
 use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\Admin\ProjectService;
 use App\Services\GeoFlow\ArticleAiOptimizationCoordinator;
+use App\Services\GeoFlow\ArticleAiQualityReleaseLedger;
 use App\Services\GeoFlow\ArticleGeoFlowService;
 use App\Services\GeoFlow\KnowledgeChunkSyncCoordinator;
 use App\Services\GeoFlow\MaterialLibraryService;
@@ -235,16 +236,13 @@ final readonly class Phase2ContentCapabilities
         if (isset($arguments['status']) && is_string($arguments['status']) && $arguments['status'] !== '') {
             $filters['status'] = $arguments['status'];
         }
-        if ($projectScope->selectedProjectId() !== null) {
-            $filters['project_id'] = $projectScope->selectedProjectId();
-        }
 
         return [
             'ok' => true,
             'tool' => 'geoflow_tasks',
             'action' => 'list',
             'untrusted_external' => false,
-            'data' => $this->tasks->listTasks($page, $perPage, $filters),
+            'data' => $this->tasks->listTasks($page, $perPage, $filters, $admin, $projectScope),
         ];
     }
 
@@ -293,7 +291,7 @@ final readonly class Phase2ContentCapabilities
             'tool' => 'geoflow_tasks',
             'action' => 'start',
             'untrusted_external' => false,
-            'data' => $this->tasks->startTask($taskId, $admin->canManageProtectedWorkflows(), $admin),
+            'data' => $this->tasks->startTask($taskId, false, $admin->canManageProtectedWorkflows(), $admin),
         ];
     }
 
@@ -319,7 +317,11 @@ final readonly class Phase2ContentCapabilities
         $this->requirePermission($admin, 'tasks.manage');
         $task = $this->assertTaskInScope($taskId, $projectScope);
         $this->assertHostedTaskPrivilege($admin, $task);
-        $result = $this->tasks->enqueueTask($taskId, $admin->canManageProtectedWorkflows(), $admin);
+        $result = $this->tasks->enqueueTask(
+            $taskId,
+            canManageHostedTask: $admin->canManageProtectedWorkflows(),
+            operator: $admin,
+        );
 
         return [
             'ok' => true,
@@ -382,7 +384,7 @@ final readonly class Phase2ContentCapabilities
         return match ($action) {
             'list' => $this->articlesList($admin, $projectScope, $arguments),
             'detail' => $this->articleDetail($admin, $projectScope, (int) ($arguments['article_id'] ?? 0)),
-            'create_draft' => $this->articleCreateDraft($admin, $arguments),
+            'create_draft' => $this->articleCreateDraft($admin, $projectScope, $arguments),
             'update' => $this->articleUpdate($admin, $projectScope, $arguments),
             'publish' => $this->articlePublish($admin, $projectScope, $arguments),
             'schedule' => $this->articleSchedule($admin, $projectScope, $arguments),
@@ -403,7 +405,6 @@ final readonly class Phase2ContentCapabilities
             'status' => isset($arguments['status']) ? (string) $arguments['status'] : null,
             'search' => isset($arguments['search']) ? (string) $arguments['search'] : null,
             'category_id' => isset($arguments['category_id']) ? (int) $arguments['category_id'] : null,
-            'project_id' => $projectScope->selectedProjectId(),
         ], static fn (mixed $v): bool => $v !== null && $v !== '');
 
         return [
@@ -411,7 +412,7 @@ final readonly class Phase2ContentCapabilities
             'tool' => 'geoflow_articles',
             'action' => 'list',
             'untrusted_external' => true,
-            'data' => $this->articles->listArticles($page, $perPage, $filters),
+            'data' => $this->articles->listArticles($page, $perPage, $filters, $projectScope),
         ];
     }
 
@@ -431,12 +432,12 @@ final readonly class Phase2ContentCapabilities
     }
 
     /** @param array<string, mixed> $arguments @return array<string, mixed> */
-    private function articleCreateDraft(Admin $admin, array $arguments): array
+    private function articleCreateDraft(Admin $admin, ProjectScope $projectScope, array $arguments): array
     {
         $this->requirePermission($admin, 'articles.manage');
         $data = is_array($arguments['data'] ?? null) ? $arguments['data'] : $arguments;
-        if (! $admin->canManageProtectedWorkflows() && ! empty($data['hosted_site_profile_id'])) {
-            throw new AuthorizationException('Hosted-site articles can only be created by super_admin.');
+        if (! empty($data['task_id'])) {
+            $this->assertHostedTaskPrivilege($admin, $this->assertTaskInScope((int) $data['task_id'], $projectScope));
         }
         $data['status'] = 'draft';
 
@@ -457,6 +458,9 @@ final readonly class Phase2ContentCapabilities
         $article = $this->assertArticleInScope($articleId, $projectScope);
         $this->assertHostedArticlePrivilege($admin, $article);
         $data = is_array($arguments['data'] ?? null) ? $arguments['data'] : $arguments;
+        if (! empty($data['task_id'])) {
+            $this->assertHostedTaskPrivilege($admin, $this->assertTaskInScope((int) $data['task_id'], $projectScope));
+        }
 
         return [
             'ok' => true,
@@ -695,6 +699,9 @@ final readonly class Phase2ContentCapabilities
                 if ($projectScope->shouldFilterQueries()) {
                     $query->whereIn('site_key', $projectScope->siteKeys ?: ['__none__']);
                 }
+                if (! $admin->canManageProtectedWorkflows()) {
+                    $query->whereIn('site_key', app(ProjectContextResolver::class)->accessibleSiteKeys($admin));
+                }
 
                 return [
                     'ok' => true,
@@ -706,7 +713,7 @@ final readonly class Phase2ContentCapabilities
             })(),
             'detail' => (function () use ($admin, $projectScope, $arguments): array {
                 $this->requirePermission($admin, 'topics.view');
-                $topic = $this->assertTopicInScope((int) ($arguments['topic_id'] ?? 0), $projectScope);
+                $topic = $this->assertTopicInScope($admin, (int) ($arguments['topic_id'] ?? 0), $projectScope);
 
                 return [
                     'ok' => true,
@@ -718,7 +725,7 @@ final readonly class Phase2ContentCapabilities
             })(),
             'publish' => (function () use ($admin, $projectScope, $arguments): array {
                 $this->requirePermission($admin, 'topics.manage');
-                $topic = $this->assertTopicInScope((int) ($arguments['topic_id'] ?? 0), $projectScope);
+                $topic = $this->assertTopicInScope($admin, (int) ($arguments['topic_id'] ?? 0), $projectScope);
                 $expectedVersion = (int) ($arguments['expected_version'] ?? $topic->draft_version ?? 1);
                 $revision = $this->topics->publish($topic, $expectedVersion, (int) $admin->getKey());
 
@@ -732,7 +739,7 @@ final readonly class Phase2ContentCapabilities
             })(),
             'withdraw' => (function () use ($admin, $projectScope, $arguments): array {
                 $this->requirePermission($admin, 'topics.manage');
-                $topic = $this->assertTopicInScope((int) ($arguments['topic_id'] ?? 0), $projectScope);
+                $topic = $this->assertTopicInScope($admin, (int) ($arguments['topic_id'] ?? 0), $projectScope);
                 $updated = $this->topics->withdraw($topic, (int) $admin->getKey());
 
                 return [
@@ -988,14 +995,15 @@ final readonly class Phase2ContentCapabilities
         return $article;
     }
 
-    private function assertTopicInScope(int $topicId, ProjectScope $projectScope): Topic
+    /** 与后台专题页同一口径：除项目范围外，还要求账号可以访问专题所属站点。 */
+    private function assertTopicInScope(Admin $admin, int $topicId, ProjectScope $projectScope): Topic
     {
         $query = Topic::query()->whereKey($topicId);
         if ($projectScope->shouldFilterQueries()) {
             $query->whereIn('site_key', $projectScope->siteKeys ?: ['__none__']);
         }
         $topic = $query->first();
-        if (! $topic instanceof Topic) {
+        if (! $topic instanceof Topic || ! app(ProjectContextResolver::class)->canAccessSiteKey($admin, (string) $topic->site_key)) {
             throw new HttpException(404, '未找到目标专题或无权访问该项目下的专题。');
         }
 
@@ -1004,14 +1012,14 @@ final readonly class Phase2ContentCapabilities
 
     private function assertHostedTaskPrivilege(Admin $admin, Task $task): void
     {
-        if (! $admin->canManageProtectedWorkflows() && ! empty($task->hosted_site_profile_id)) {
+        if (! $admin->canManageProtectedWorkflows() && Task::withTrashed()->whereKey($task->getKey())->forHostedSite()->exists()) {
             throw new AuthorizationException('Hosted-site tasks can only be modified by super_admin.');
         }
     }
 
     private function assertHostedArticlePrivilege(Admin $admin, Article $article): void
     {
-        if (! $admin->canManageProtectedWorkflows() && ! empty($article->hosted_site_profile_id)) {
+        if (! $admin->canManageProtectedWorkflows() && app(ArticleAiQualityReleaseLedger::class)->isHostedArticle($article)) {
             throw new AuthorizationException('Hosted-site articles can only be modified by super_admin.');
         }
     }

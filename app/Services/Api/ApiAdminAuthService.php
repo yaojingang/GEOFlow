@@ -46,12 +46,10 @@ class ApiAdminAuthService
                 ->where('username', $username)
                 ->lockForUpdate()
                 ->first();
-            if ($admin && $this->loginLockService->isLocked($admin)) {
-                return ['error' => 'account_locked'];
-            }
-
+            // 账号不存在时也执行一次同等成本的哈希校验，避免响应耗时暴露用户名是否存在。
+            $passwordMatches = password_verify($password, $admin ? (string) $admin->password : $this->placeholderPasswordHash());
+            // 停用或锁定的账号与密码错误返回同一结果，避免在锁定期内继续验证密码。
             $status = (string) ($admin?->status ?? 'active');
-            $passwordMatches = $admin ? password_verify($password, (string) $admin->password) : false;
             if (! $admin || $status !== 'active' || ! $passwordMatches) {
                 return ['error' => 'invalid_credentials'];
             }
@@ -80,9 +78,6 @@ class ApiAdminAuthService
                 ),
             ];
         });
-        if (($loginResult['error'] ?? null) === 'account_locked') {
-            throw new ApiException('account_locked', '账号已被锁定，请联系超级管理员处理', 423);
-        }
         if (($loginResult['error'] ?? null) === 'role_forbidden') {
             throw new ApiException('forbidden', '当前角色不支持通过 API/CLI 登录', 403);
         }
@@ -93,7 +88,7 @@ class ApiAdminAuthService
                 ]);
             }
 
-            throw new ApiException('invalid_credentials', '用户名或密码错误，或账号已被停用', 401);
+            throw new ApiException('invalid_credentials', '用户名或密码错误，或账号已被停用、锁定', 401);
         }
 
         /** @var Admin $admin */
@@ -113,5 +108,10 @@ class ApiAdminAuthService
                 'status' => $admin->status ?? 'active',
             ],
         ];
+    }
+
+    private function placeholderPasswordHash(): string
+    {
+        return sprintf('$2y$%02d$%s', max(4, min(31, (int) config('hashing.bcrypt.rounds', 12))), str_repeat('a', 53));
     }
 }

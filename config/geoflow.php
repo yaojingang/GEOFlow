@@ -327,6 +327,16 @@ return [
     'knowledge_embedding_job_size' => max(1, min(32, (int) env('GEOFLOW_KNOWLEDGE_EMBEDDING_JOB_SIZE', 32))),
     // Worker 心跳超过该秒数未更新时，任务页标记为 stale。
     'worker_stale_seconds' => max(30, (int) env('GEOFLOW_WORKER_STALE_SECONDS', 120)),
+    // 任务并发准入：排队以 task_runs 为准，只有拿到名额的执行才会写入 Redis。
+    // concurrency 同时决定 compose 中 generation-queue 的副本数；model_concurrency 限制单个 AI 模型的同时调用。
+    'task_generation' => [
+        'concurrency' => max(1, min(64, (int) env('GEOFLOW_TASK_GENERATION_CONCURRENCY', 2))),
+        // 上限与 AiModelInvocationLock 为单个模型保留的 32 个调用位一致，超出的调用只会等待后失败。
+        'model_concurrency' => max(1, min(32, (int) env('GEOFLOW_TASK_GENERATION_MODEL_CONCURRENCY', 2))),
+        // 普通失败按指数退避重试的上限；限流等待超过 throttle_max_wait 后恢复为普通失败，避免无限等待。
+        'retry_max_seconds' => max(60, min(86400, (int) env('GEOFLOW_TASK_RETRY_MAX_SECONDS', 1800))),
+        'throttle_max_wait_seconds' => max(300, min(172800, (int) env('GEOFLOW_TASK_THROTTLE_MAX_WAIT_SECONDS', 21600))),
+    ],
     // 正文生成默认最大输出 token 数；当 AI 模型未单独配置 max_tokens 时使用此兜底值，
     // 避免依赖各服务商较小的默认上限（常见 4K）导致长文被截断。
     'content_max_tokens' => max(256, (int) env('GEOFLOW_CONTENT_MAX_TOKENS', 16384)),

@@ -7,6 +7,7 @@ use App\Models\Admin;
 use App\Models\Topic;
 use App\Models\TopicBuildRun;
 use App\Models\TopicImportBatch;
+use App\Support\GeoFlow\TaskQueueLane;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -302,6 +303,6 @@ final class TopicBatchService
 
     private function dispatch(TopicImportBatch $batch): void
     {
-        ProcessTopicBatchJob::dispatch((int) $batch->id, (int) $batch->generation)->onQueue('geoflow')->afterCommit();
+        ProcessTopicBatchJob::dispatch((int) $batch->id, (int) $batch->generation)->onQueue(TaskQueueLane::queueFor(TaskQueueLane::GENERATION))->afterCommit();
     }
 }

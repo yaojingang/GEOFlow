@@ -113,6 +113,71 @@ class ArticleAiQualityScoreReleaseTest extends TestCase
         }
     }
 
+    public function test_a_blocker_without_a_real_quote_or_evidence_needs_review_instead_of_blocking(): void
+    {
+        $base = ['code' => 'knowledge_contradiction', 'severity' => 'critical', 'quote' => '成立于 2010 年', 'knowledge_refs' => ['K1'], 'references_valid' => true, 'quote_verified' => true];
+        foreach ([new ArticleAiQualityScorer, new ArticleAiQualityScorerV2] as $scorer) {
+            $this->assertSame('blocked', $scorer->score(['knowledge_coverage' => 'sufficient', 'issues' => [$base]], 75, 60)['decision']);
+            foreach ([
+                'quote_not_found' => ['quote_verified' => false],
+                'reference_missing' => ['knowledge_refs' => []],
+                'evidence_not_found' => ['code' => 'unsupported_claim'],
+                'knowledge_conflict' => ['knowledge_conflict' => true],
+            ] as $verification => $change) {
+                $result = $scorer->score(['knowledge_coverage' => 'sufficient', 'issues' => [array_replace($base, $change)]], 75, 60);
+                $this->assertSame('needs_review', $result['decision'], $verification);
+                $this->assertSame($verification, $result['issues'][0]['verification']);
+                $this->assertContains('unverified_blocker_review_required', $result['gate_reasons']);
+                $this->assertNotContains('confirmed_hard_blocker', $result['gate_reasons']);
+            }
+        }
+    }
+
+    public function test_missing_evidence_alone_never_falls_below_the_reviewer_floor(): void
+    {
+        $uncertainties = array_map(static fn (int $index): array => ['claim' => '未覆盖主张 '.$index, 'materiality' => 'high'], range(1, 8));
+        foreach ([new ArticleAiQualityScorer, new ArticleAiQualityScorerV2] as $scorer) {
+            $result = $scorer->score(['knowledge_coverage' => 'insufficient', 'uncertainties' => $uncertainties], 85, 70);
+            $this->assertSame('needs_review', $result['decision']);
+            $this->assertSame(70, $result['score']);
+            $this->assertSame(70, array_sum($result['dimension_scores']));
+            $this->assertContains('evidence_gap_review_required', $result['gate_reasons']);
+
+            $confirmed = array_map(static fn (int $index): array => [
+                'code' => 'ad_false_or_misleading', 'severity' => 'high', 'quote' => '夸大表述 '.$index,
+            ], range(1, 4));
+            $mixed = $scorer->score(['knowledge_coverage' => 'insufficient', 'uncertainties' => $uncertainties, 'issues' => $confirmed], 85, 75);
+            $this->assertSame('blocked', $mixed['decision'], '已核实的问题本身低于下限时仍然禁止发布');
+        }
+    }
+
+    public function test_a_verified_duplicate_cannot_be_hidden_by_an_unverified_one(): void
+    {
+        $issue = ['code' => 'knowledge_contradiction', 'field' => 'content', 'severity' => 'critical', 'quote' => '成立于 2010 年', 'knowledge_refs' => ['K9'], 'references_valid' => true];
+        $unverified = $issue + ['quote_verified' => false];
+        $verified = $issue + ['quote_verified' => true];
+        foreach ([new ArticleAiQualityScorer, new ArticleAiQualityScorerV2] as $scorer) {
+            foreach ([[$unverified, $verified], [$verified, $unverified]] as $issues) {
+                $this->assertSame('blocked', $scorer->score(['knowledge_coverage' => 'sufficient', 'issues' => $issues], 75, 60)['decision']);
+            }
+        }
+    }
+
+    public function test_no_combination_with_an_unverified_finding_can_pass(): void
+    {
+        foreach ([new ArticleAiQualityScorer, new ArticleAiQualityScorerV2] as $scorer) {
+            foreach (['knowledge_contradiction', 'data_mismatch', 'unsupported_claim', 'citation_missing', 'ad_absolute_claim', 'content_integrity'] as $code) {
+                foreach ([true, false] as $quoteVerified) {
+                    $result = $scorer->score(['knowledge_coverage' => 'sufficient', 'issues' => [[
+                        'code' => $code, 'severity' => 'critical', 'quote' => '同一引用', 'quote_verified' => $quoteVerified,
+                        'knowledge_refs' => [], 'legal_refs' => [], 'references_valid' => true,
+                    ]]], 60, 40);
+                    $this->assertNotSame('passed', $result['decision'], $code);
+                }
+            }
+        }
+    }
+
     public function test_negation_steps_and_suggestions_are_not_material_claims(): void
     {
         $extractor = new ArticleFactCandidateExtractor;
@@ -128,5 +193,21 @@ class ArticleAiQualityScoreReleaseTest extends TestCase
             $this->assertNotEmpty($extractor->extract(['content' => $quote]), $quote);
         }
         $this->assertNotEmpty($extractor->extract(['content' => '不能保证排名，但我们保证退款。']));
+    }
+
+    public function test_a_claim_contradicted_by_a_valid_source_is_a_verified_problem_not_an_evidence_gap(): void
+    {
+        $issue = ['code' => 'unsupported_claim', 'severity' => 'critical', 'field' => 'content', 'quote' => '服务覆盖所有行业',
+            'quote_verified' => true, 'references_valid' => true, 'knowledge_refs' => ['K1'], 'evidence_status' => 'contradicted'];
+        foreach ([new ArticleAiQualityScorer, new ArticleAiQualityScorerV2] as $scorer) {
+            $decision = static fn (array $override): string => $scorer->score([
+                'knowledge_coverage' => 'sufficient', 'issues' => [array_replace($issue, $override)],
+            ], 85, 70)['decision'];
+
+            $this->assertSame('blocked', $decision([]));
+            $this->assertSame('needs_review', $decision(['knowledge_refs' => []]));
+            $this->assertSame('needs_review', $decision(['references_valid' => false]));
+            $this->assertSame('needs_review', $decision(['evidence_status' => 'supported']));
+        }
     }
 }

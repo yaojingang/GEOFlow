@@ -807,8 +807,15 @@ class TaskController extends Controller
 
     private function citySyncForm(Request $request, ?Task $task = null): View
     {
+        $admin = $this->authenticatedAdmin();
+        app(CitySubsiteSyncTaskService::class)->authorize($admin);
         $categories = Category::query()->orderBy('sort_order')->orderBy('id')->get(['id', 'name']);
-        $sourceTasks = Task::query()
+        $sourceTaskQuery = Task::query();
+        app(ProjectScopedQueryService::class)->applyTasksScope(
+            $sourceTaskQuery,
+            app(ProjectContextResolver::class)->fullAuthorizedScope($admin),
+        );
+        $sourceTasks = $sourceTaskQuery
             ->where(fn ($q) => $q->whereNull('content_type')->orWhere('content_type', 'article'))
             ->orderByDesc('id')
             ->limit(100)

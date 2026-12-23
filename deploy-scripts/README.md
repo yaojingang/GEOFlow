@@ -56,9 +56,9 @@ bash geoflow-docker-deploy.sh
 - 前台：`APP_URL`
 - 后台：`APP_URL/geo_admin/login`
 - 默认管理员：`admin`
-- 默认密码：`password`
+- 初始密码：首次安装时随机生成，脚本结束时会打印读取命令
 
-首次登录后请立即修改默认密码。
+首次登录后请立即修改初始密码。
 
 ## 非交互部署
 
@@ -190,9 +190,9 @@ After deployment:
 - Site: `APP_URL`
 - Admin: `APP_URL/geo_admin/login`
 - Default username: `admin`
-- Default password: `password`
+- Initial password: generated on first install; the script prints the command to read it
 
-Change the default admin password immediately after first login.
+Change the initial admin password immediately after first login.
 
 ## Non-Interactive Deployment
 

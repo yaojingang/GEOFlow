@@ -937,6 +937,26 @@
             "name": "2026_12_21_160445_add_related_publication_index_to_articles_table",
             "sha256": "54b395d7313d5dbbea3b4963ac489a14132079539c3ddce04e24082205d119d9",
             "online": false
+        },
+        {
+            "name": "2026_12_22_110000_widen_task_content_type_columns",
+            "sha256": "0da0f678b677bb3c912ad5471436b54bb87fb6e93ce36acf2f10555ece61f7d1",
+            "online": false
+        },
+        {
+            "name": "2026_12_22_120000_add_dispatch_state_to_task_runs_table",
+            "sha256": "5db8f8f0472835a732ae5dc3d8f3835fda48f1b1e795f1b4f876d21ca68604e7",
+            "online": false
+        },
+        {
+            "name": "2026_12_22_130000_create_article_ai_quality_releases_table",
+            "sha256": "7b4ea5bd03a719de5d8d8a5b6f27330a7a8aacae9208a39212d955598c8885d2",
+            "online": false
+        },
+        {
+            "name": "2026_12_23_100000_add_ai_quality_authorized_release_line_to_tasks_table",
+            "sha256": "03742bad4039ce2bc0034a2b6ddc5dc956742f02151e5dc029d75145696209b9",
+            "online": false
         }
     ],
     "compatibility": {

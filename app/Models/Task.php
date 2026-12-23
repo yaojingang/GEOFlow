@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -238,6 +239,7 @@ class Task extends Model
             'ai_quality_model_id' => 'integer',
             'ai_quality_pass_score' => 'integer',
             'ai_quality_manual_override_min_score' => 'integer',
+            'ai_quality_authorized_release_line' => 'integer',
             'model_access_admin_id' => 'integer',
             'model_access_policy_version' => 'integer',
         ];
@@ -353,6 +355,14 @@ class Task extends Model
     public function aiOptimizationRuns(): HasMany
     {
         return $this->hasMany(ArticleAiOptimizationRun::class);
+    }
+
+    /** 面向托管站的任务：关联托管站渠道，或目标不是主站的专题任务。 */
+    public function scopeForHostedSite(Builder $query): void
+    {
+        $query->where(static fn (Builder $hosted) => $hosted
+            ->whereHas('distributionChannels', static fn (Builder $channels) => $channels->where('channel_type', DistributionChannel::TYPE_HOSTED_SITE))
+            ->orWhere(static fn (Builder $topics) => $topics->where('content_type', 'topic')->where('target_site_key', '!=', 'primary')));
     }
 
     public function distributionChannels(): BelongsToMany

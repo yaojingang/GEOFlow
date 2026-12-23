@@ -261,10 +261,20 @@ get_env_value() {
   awk -F= -v k="$key" '$1 == k { value=substr($0, length(k) + 2) } END { print value }' "$file"
 }
 
+# .env.prod.example 里的口令是公开占位值，任何人都知道，不能沿用到生产环境。
+is_placeholder_secret() {
+  case "$1" in
+    geo_password|change-this-password|change-this-reverb-secret) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 prepare_env() {
   cd "$APP_DIR"
+  local fresh_env=0
   if [ ! -f .env.prod ]; then
     cp .env.prod.example .env.prod
+    fresh_env=1
   else
     log ".env.prod already exists; preserving existing values unless explicitly set by this script."
   fi
@@ -285,6 +295,17 @@ prepare_env() {
   db_password="${GEOFLOW_DB_PASSWORD:-$(get_env_value .env.prod DB_PASSWORD)}"
   redis_password="${GEOFLOW_REDIS_PASSWORD:-$(get_env_value .env.prod REDIS_PASSWORD)}"
   reverb_secret="${GEOFLOW_REVERB_SECRET:-$(get_env_value .env.prod REVERB_APP_SECRET)}"
+  if [ -z "${GEOFLOW_DB_PASSWORD:-}" ] && is_placeholder_secret "$db_password"; then
+    if [ "$fresh_env" = "1" ]; then
+      db_password=""
+    else
+      # 已有 .env.prod 可能对应已初始化的数据库，直接换口令会导致连不上，只提示人工处理。
+      warn "DB_PASSWORD in .env.prod is a published placeholder. Rotate it in PostgreSQL and .env.prod together."
+    fi
+  fi
+  if [ -z "${GEOFLOW_REVERB_SECRET:-}" ] && is_placeholder_secret "$reverb_secret"; then
+    reverb_secret=""
+  fi
   db_password="${db_password:-$(random_secret)}"
   redis_password="${redis_password:-$(random_secret)}"
   reverb_secret="${reverb_secret:-$(random_secret)}"
@@ -325,6 +346,12 @@ prepare_env() {
   set_env_value .env.prod REVERB_SCHEME "$app_scheme"
   set_env_value .env.prod REVERB_SERVER_PORT 18080
   set_env_value .env.prod REVERB_SERVER_PATH /reverb
+  # 公网入口不再转发 Reverb 管理接口，旧环境文件缺少内网广播地址时补齐，已有的自定义值保持不变。
+  if [ -z "$(get_env_value .env.prod REVERB_BROADCAST_HOST)" ]; then
+    set_env_value .env.prod REVERB_BROADCAST_HOST reverb
+    set_env_value .env.prod REVERB_BROADCAST_PORT 18080
+    set_env_value .env.prod REVERB_BROADCAST_SCHEME http
+  fi
   set_env_value .env.prod REVERB_ALLOWED_ORIGINS "$app_host"
   set_env_value .env.prod GEOFLOW_PRIMARY_HOSTS "$app_host"
   set_env_value .env.prod GEOFLOW_NGINX_PRIMARY_HOST "$app_host"
@@ -362,7 +389,7 @@ deploy_stack() {
   if [ -n "$("${COMPOSE[@]}" ps -q ai-quality-deadlines-queue)" ]; then
     "${COMPOSE[@]}" stop ai-quality-deadlines-queue
   fi
-  "${COMPOSE[@]}" stop web app queue ai-quality-queue ai-quality-backfill-queue ai-optimization-queue knowledge-queue scheduler reverb
+  "${COMPOSE[@]}" stop web app queue ai-quality-queue ai-quality-backfill-queue ai-optimization-queue knowledge-queue scheduler reverb generation-queue
 
   log "Running initialization and database migrations."
   "${COMPOSE[@]}" up init
@@ -374,7 +401,7 @@ deploy_stack() {
   log "Starting the AI quality deadline consumer."
   "${COMPOSE[@]}" up -d --wait ai-quality-deadlines-queue
   log "Starting GEOFlow services."
-  "${COMPOSE[@]}" up -d --remove-orphans app web queue ai-quality-queue ai-quality-backfill-queue ai-quality-deadlines-queue ai-optimization-queue knowledge-queue scheduler reverb
+  "${COMPOSE[@]}" up -d --remove-orphans app web queue ai-quality-queue ai-quality-backfill-queue ai-quality-deadlines-queue ai-optimization-queue knowledge-queue scheduler reverb generation-queue
 
 }
 
@@ -405,9 +432,14 @@ print_summary() {
   log "Deployment completed."
   printf 'Site:  %s\n' "$app_url"
   printf 'Admin: %s/%s/login\n' "${app_url%/}" "$admin_path"
-  printf 'Default admin username: admin\n'
-  printf 'Default admin password: password\n'
-  printf 'Security note: change the default admin password immediately after first login.\n'
+  printf 'Admin username: %s\n' "$(get_env_value .env.prod GEOFLOW_ADMIN_USERNAME)"
+  if [ -n "$(get_env_value .env.prod GEOFLOW_ADMIN_PASSWORD)" ]; then
+    printf 'Admin password: the GEOFLOW_ADMIN_PASSWORD value in .env.prod\n'
+  else
+    printf 'Admin password: generated once on first install. Read it with:\n'
+    printf '  docker compose --env-file .env.prod -f docker-compose.prod.yml logs init | grep "one-time generated password"\n'
+  fi
+  printf 'Security note: change the initial admin password immediately after first login.\n'
 }
 
 self_delete_if_requested() {
