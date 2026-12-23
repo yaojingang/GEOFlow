@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -58,9 +59,12 @@ class TaskRunDispatcher
         try {
             do {
                 self::$dispatchAgain = false;
-                $runs = $this->reserve();
-                $this->publish($runs);
-                $dispatched += count($runs);
+                // 发布通道不计算名额，先完成投递，不受生成名额分配失败的影响。
+                foreach ([$this->reserveControlRuns(...), $this->reserveGenerationSlots(...)] as $reserve) {
+                    $runs = $reserve();
+                    $this->publish($runs);
+                    $dispatched += count($runs);
+                }
             } while (self::$dispatchAgain);
         } finally {
             self::$dispatching = false;
@@ -74,17 +78,52 @@ class TaskRunDispatcher
      *
      * @return list<TaskRun>
      */
-    private function reserve(): array
+    private function reserveGenerationSlots(): array
     {
+        $runs = [];
         try {
-            return Cache::lock(self::LOCK_KEY, 15)->block(3, fn (): array => array_merge(
-                $this->reserveControlRuns(),
-                $this->reserveGenerationRuns(),
-            ));
+            Cache::lock(self::LOCK_KEY, 15)->block(3, function () use (&$runs): void {
+                $runs = $this->reserveGenerationRuns();
+            });
         } catch (LockTimeoutException) {
             // 其他进程正在分配名额；未被它看到的记录会在下一次完成回调或分钟调度时处理。
-            return [];
+        } catch (Throwable $exception) {
+            // 释放锁失败时名额已经写入数据库，仍要投递，否则这些记录要等 720 秒才会补投。
+            if ($runs === []) {
+                throw $exception;
+            }
+            report($exception);
         }
+
+        return $runs;
+    }
+
+    /**
+     * 生成 worker 被移除（停用服务或回滚 compose）后，把它的队列中剩余的消息移到仍有 worker 消费的队列。
+     *
+     * 专题批次、专题生成和企业知识草稿没有各自的补投机制，留在无人消费的队列里会一直停在排队状态。
+     * 先写入新队列再删除原消息：中途失败最多重复投递一次，各任务都有领取条件拦住重复执行。
+     *
+     * @return int 移动的消息数
+     */
+    public function reclaimAbandonedGenerationMessages(int $limit = 500): int
+    {
+        $target = TaskQueueLane::queueFor(TaskQueueLane::GENERATION);
+        if ($target === TaskQueueLane::GENERATION_QUEUE) {
+            return 0;
+        }
+
+        $queue = Queue::connection();
+        for ($moved = 0; $moved < $limit; $moved++) {
+            $message = $queue->pop(TaskQueueLane::GENERATION_QUEUE);
+            if ($message === null) {
+                break;
+            }
+            $queue->pushRaw($message->getRawBody(), $target);
+            $message->delete();
+        }
+
+        return $moved;
     }
 
     /** @return list<TaskRun> */
@@ -121,7 +160,8 @@ class TaskRunDispatcher
         $modelIds = $this->waitingModelIds();
         $unavailable = $this->unavailableModels($modelIds);
         $modelRoom = $this->modelRoom($modelIds, $inFlight, $unavailable);
-        $candidates = $this->candidates($modelRoom, $unavailable, $capacity);
+        $topicFallbacks = $this->topicTasksWithAvailableFallback($unavailable);
+        $candidates = $this->candidates($modelRoom, $unavailable, $topicFallbacks, $capacity);
         $adminLoad = $inFlight->countBy(static fn (TaskRun $run): int => (int) $run->model_access_admin_id)->all();
         $lastServed = $this->lastServedAt($candidates->keys()->all());
 
@@ -142,8 +182,9 @@ class TaskRunDispatcher
 
             $run = $candidates[$adminId]->shift();
             $modelId = (int) $run->requested_ai_model_id;
-            // 主模型不可用时，智能切换任务会改用备用模型，不占主模型的名额。
-            $usesFallback = isset($unavailable[$modelId]) && $run->model_selection_mode === 'smart_failover';
+            // 主模型不可用时，智能切换任务和设置了备用模型的专题任务会改用备用模型，不占主模型的名额。
+            $usesFallback = isset($unavailable[$modelId])
+                && ($run->model_selection_mode === 'smart_failover' || in_array((int) $run->task_id, $topicFallbacks, true));
             if ($modelId > 0 && ! $usesFallback) {
                 if (($modelRoom[$modelId] ?? 0) <= 0) {
                     continue;
@@ -188,6 +229,36 @@ class TaskRunDispatcher
         }
 
         return $unavailable;
+    }
+
+    /**
+     * 主模型正在冷却、但仍有备用模型可用的专题任务。
+     *
+     * 专题的备用模型保存在 topic_settings 中，只在限流或服务故障时启用；额度用尽不会切换，继续等待。
+     *
+     * @param  array<int,string>  $unavailable
+     * @return list<int>
+     */
+    private function topicTasksWithAvailableFallback(array $unavailable): array
+    {
+        $cooling = array_keys($unavailable, TaskRunDeferredException::RATE_LIMITED, true);
+        if ($cooling === []) {
+            return [];
+        }
+
+        $fallbacks = Task::query()
+            ->where('content_type', 'topic')
+            ->whereIn('id', $this->waitingRuns(TaskQueueLane::GENERATION)->whereIn('requested_ai_model_id', $cooling)->select('task_id'))
+            ->get(['id', 'topic_settings'])
+            ->mapWithKeys(static fn (Task $task): array => [
+                (int) $task->id => array_map('intval', $task->topic_settings['fallback_model_ids'] ?? []),
+            ]);
+        $unavailableFallbacks = $this->unavailableModels($fallbacks->flatten()->unique()->values()->all());
+
+        return $fallbacks
+            ->filter(static fn (array $modelIds): bool => array_diff($modelIds, array_keys($unavailableFallbacks)) !== [])
+            ->keys()
+            ->all();
     }
 
     /** @return list<int> */
@@ -273,9 +344,10 @@ class TaskRunDispatcher
      *
      * @param  array<int,int>  $modelRoom
      * @param  array<int,string>  $unavailable
+     * @param  list<int>  $topicFallbacks
      * @return Collection<int, Collection<int, TaskRun>>
      */
-    private function candidates(array $modelRoom, array $unavailable, int $capacity): Collection
+    private function candidates(array $modelRoom, array $unavailable, array $topicFallbacks, int $capacity): Collection
     {
         $saturated = array_keys(array_filter($modelRoom, static fn (int $room): bool => $room <= 0));
         $ranked = $this->waitingRuns(TaskQueueLane::GENERATION, 'task_runs.')
@@ -284,11 +356,12 @@ class TaskRunDispatcher
                 static fn (Builder $model): Builder => $model
                     ->whereNull('task_runs.requested_ai_model_id')
                     ->orWhereNotIn('task_runs.requested_ai_model_id', $saturated)
+                    ->orWhereIn('task_runs.task_id', $topicFallbacks)
                     ->orWhere(static fn (Builder $fallback): Builder => $fallback
                         ->where('tasks.model_selection_mode', 'smart_failover')
                         ->whereIn('task_runs.requested_ai_model_id', array_keys($unavailable))),
             ))
-            ->select(['task_runs.id', 'task_runs.available_at', 'task_runs.requested_ai_model_id', 'task_runs.model_access_admin_id', 'tasks.model_selection_mode'])
+            ->select(['task_runs.id', 'task_runs.task_id', 'task_runs.available_at', 'task_runs.requested_ai_model_id', 'task_runs.model_access_admin_id', 'tasks.model_selection_mode'])
             ->selectRaw('ROW_NUMBER() OVER (PARTITION BY COALESCE(task_runs.model_access_admin_id, 0) ORDER BY task_runs.available_at, task_runs.id) AS admin_position');
 
         return TaskRun::query()

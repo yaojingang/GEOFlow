@@ -24,8 +24,10 @@ use App\Models\TopicBuildRun;
 use App\Services\AiWorkspace\AiModelInvocationLock;
 use App\Services\GeoFlow\AiExecutionContextFactory;
 use App\Services\GeoFlow\JobQueueService;
+use App\Services\GeoFlow\TaskGenerationThrottle;
 use App\Services\GeoFlow\TaskLifecycleService;
 use App\Services\GeoFlow\TaskMonitoringQueryService;
+use App\Services\GeoFlow\TaskRunDispatcher;
 use App\Services\GeoFlow\WorkerExecutionService;
 use App\Services\Topics\TopicAiComposer;
 use App\Services\Topics\TopicBatchService;
@@ -343,6 +345,80 @@ class TopicExecutionTest extends TestCase
         $this->assertNotSame($id, $run->id);
         $this->assertSame('control', $run->lane);
         $this->assertTrue($task->refresh()->next_run_at->equalTo($cooldownEndsAt), 'Generation stays in its cooldown.');
+    }
+
+    public function test_a_waiting_generation_does_not_hold_back_a_due_topic_publication(): void
+    {
+        [$task, $firstRunId] = $this->taskWithGeneratedTopic();
+        AiModel::query()->update(['daily_limit' => 1, 'used_today' => 1, 'usage_date' => now()->toDateString()]);
+        $this->travel(1)->minutes();
+        $this->artisan('geoflow:schedule-tasks')->assertSuccessful();
+        $waiting = TaskRun::query()->where('task_id', $task->id)->latest('id')->firstOrFail();
+        $this->assertNotSame($firstRunId, $waiting->id);
+        $this->assertSame('generation', $waiting->lane);
+        $this->assertNull($waiting->dispatched_at, 'The next topic waits for tomorrow\'s quota.');
+
+        $this->travel(2)->minutes();
+        Queue::fake();
+        $this->artisan('geoflow:schedule-tasks')->assertSuccessful();
+
+        $this->assertSame('control', $waiting->refresh()->lane);
+        Queue::assertPushedOn('geoflow', ProcessGeoFlowTaskJob::class, fn ($job): bool => $job->taskRunId === $waiting->id);
+        MarkdownContentWriterAgent::fake([])->preventStrayPrompts();
+        $this->process($waiting);
+        $this->assertSame('completed', $waiting->refresh()->status);
+        $this->assertSame(1, $task->refresh()->published_count);
+        $this->assertSame(1, TopicBuildRun::query()->count());
+    }
+
+    public function test_a_publication_run_never_generates_outside_the_concurrency_limit(): void
+    {
+        [$task] = $this->taskWithGeneratedTopic();
+        $this->travel(3)->minutes();
+        $queue = app(JobQueueService::class);
+        $run = TaskRun::query()->findOrFail($queue->enqueueTaskJob($task->id));
+        $this->assertSame('control', $run->lane);
+        // 入队之后、执行之前，发布时间被推迟，这次执行已经没有可发布的内容。
+        $task->update(['next_publish_at' => now()->addHour()]);
+        MarkdownContentWriterAgent::fake([])->preventStrayPrompts();
+
+        $this->process($run);
+
+        $this->assertSame('completed', $run->refresh()->status);
+        $this->assertSame(1, TopicBuildRun::query()->count(), 'Generation must wait for a generation slot.');
+        $this->travel(1)->minutes();
+        $this->artisan('geoflow:schedule-tasks')->assertSuccessful();
+        $this->assertSame('generation', TaskRun::query()->where('task_id', $task->id)->latest('id')->firstOrFail()->lane);
+    }
+
+    public function test_topic_fallback_model_is_used_while_the_primary_model_cools_down(): void
+    {
+        Queue::fake();
+        $sources = [$this->article('first'), $this->article('second')];
+        $fallback = $this->model()->replicate();
+        $fallback->forceFill(['name' => 'Fallback', 'model_id' => 'fallback-chat-model'])->save();
+        $library = TitleLibrary::query()->create(['name' => 'Fallback titles']);
+        Title::query()->create(['library_id' => $library->id, 'title' => 'GEO Guide']);
+        $task = app(TopicTaskService::class)->save(['name' => 'Fallback topic', 'target_site_key' => 'primary', 'title_library_id' => $library->id, 'ai_model_id' => $this->model()->id, 'topic_limit' => 3, 'publish_interval' => 3600, 'status' => 'active', 'topic_settings' => ['fallback_model_ids' => [$fallback->id]]], $this->actor());
+        $throttle = app(TaskGenerationThrottle::class);
+        $throttle->recordThrottled((int) $task->ai_model_id, 900);
+        $throttle->recordThrottled((int) $fallback->id, 900);
+
+        $run = TaskRun::query()->findOrFail(app(JobQueueService::class)->enqueueTaskJob($task->id));
+        $this->assertNull($run->dispatched_at, 'Nothing can run while both models cool down.');
+
+        $throttle->forget((int) $fallback->id);
+        app(TaskRunDispatcher::class)->dispatchReady();
+        $this->assertNotNull($run->refresh()->dispatched_at);
+
+        $models = [];
+        Event::listen(PromptingAgent::class, function (PromptingAgent $event) use (&$models): void {
+            $models[] = $event->prompt->model;
+        });
+        MarkdownContentWriterAgent::fake([$this->aiOutput($sources), $this->verificationOutput()])->preventStrayPrompts();
+        $this->process($run);
+        $this->assertSame('completed', $run->refresh()->status);
+        $this->assertSame(['fallback-chat-model'], array_values(array_unique($models)));
     }
 
     public function test_task_edit_preserves_progress_and_rejects_stale_configuration(): void
@@ -846,6 +922,35 @@ class TopicExecutionTest extends TestCase
         SiteSetting::query()->updateOrCreate(['setting_key' => 'topics'], ['setting_value' => json_encode(['enabled' => false])]);
         $this->expectException(ValidationException::class);
         $tasks->start($task, $actor);
+    }
+
+    /**
+     * 已生成一个专题，两分钟后到期发布；标题库中还有一个标题等待生成。
+     *
+     * @return array{0:Task,1:int}
+     */
+    private function taskWithGeneratedTopic(): array
+    {
+        Queue::fake();
+        $this->travelTo(now()->setTime(10, 0));
+        $sources = [$this->article('first'), $this->article('second')];
+        $library = TitleLibrary::query()->create(['name' => 'Waiting topic titles']);
+        Title::query()->create(['library_id' => $library->id, 'title' => 'GEO Guide']);
+        Title::query()->create(['library_id' => $library->id, 'title' => 'GEO Handbook']);
+        $task = app(TopicTaskService::class)->save(['name' => 'Waiting topic', 'target_site_key' => 'primary', 'title_library_id' => $library->id, 'ai_model_id' => $this->model()->id, 'topic_limit' => 3, 'publish_interval' => 60, 'status' => 'active'], $this->actor());
+        $task->update(['next_publish_at' => now()->addMinutes(2)]);
+        MarkdownContentWriterAgent::fake([$this->aiOutput($sources), $this->verificationOutput()])->preventStrayPrompts();
+        $run = TaskRun::query()->findOrFail(app(JobQueueService::class)->enqueueTaskJob($task->id));
+        $this->process($run);
+        $this->assertSame('completed', $run->refresh()->status);
+        $this->assertSame(0, $task->refresh()->published_count);
+
+        return [$task, (int) $run->id];
+    }
+
+    private function process(TaskRun $run): void
+    {
+        (new ProcessGeoFlowTaskJob((int) $run->id))->handle(app(JobQueueService::class), app(WorkerExecutionService::class), app(AiExecutionContextFactory::class));
     }
 
     private function actor(): Admin

@@ -5,15 +5,21 @@ namespace Tests\Feature;
 use App\Exceptions\TaskRunDeferredException;
 use App\Jobs\ProcessGeoFlowTaskJob;
 use App\Models\Task;
+use App\Models\TaskRun;
 use App\Services\GeoFlow\JobQueueService;
 use App\Services\GeoFlow\TaskGenerationThrottle;
 use App\Services\GeoFlow\TaskMonitoringQueryService;
 use App\Services\GeoFlow\TaskRunDispatcher;
 use App\Support\GeoFlow\TaskQueueLane;
+use Closure;
+use Illuminate\Cache\CacheManager;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
+use Mockery;
+use RuntimeException;
 use Tests\Support\BuildsTaskExecutions;
 use Tests\TestCase;
 
@@ -161,6 +167,44 @@ class TaskRunDispatcherTest extends TestCase
         $this->assertSame(1, $queue->recoverStaleJobs());
         $this->assertSame([$dispatched, $dispatched], $this->pushedRunIds());
         $this->assertNull($this->taskRun($waiting)->dispatched_at);
+    }
+
+    public function test_a_failure_while_assigning_generation_slots_does_not_strand_reserved_runs(): void
+    {
+        $admin = $this->executionAdmin('strand-admin');
+        $model = $this->chatModel($admin, 'strand-model');
+        $task = $this->articleTask($admin, $model, 'Strand');
+        // 名额已写入数据库，释放互斥锁时缓存连接中断。
+        $lock = Mockery::mock(Lock::class);
+        $lock->shouldReceive('block')->andReturnUsing(static function (int $seconds, Closure $callback): never {
+            $callback();
+            throw new RuntimeException('cache connection lost');
+        });
+        Cache::swap(new class($this->app, $lock) extends CacheManager
+        {
+            public function __construct($app, private readonly Lock $failingLock)
+            {
+                parent::__construct($app);
+            }
+
+            public function lock(string $name, int $seconds = 0): Lock
+            {
+                return $this->failingLock;
+            }
+        });
+
+        $queue = app(JobQueueService::class);
+        foreach ([JobQueueService::JOB_TYPE_PUBLISH, 'generate_article'] as $jobType) {
+            try {
+                $queue->enqueueTaskJob((int) $task->id, $jobType);
+            } catch (RuntimeException) {
+                // 调用方可能看到异常，但已分配名额的执行必须进入队列。
+            }
+        }
+
+        $reserved = TaskRun::query()->whereNotNull('dispatched_at')->orderBy('id')->pluck('id')->all();
+        $this->assertCount(2, $reserved);
+        $this->assertSame($reserved, $this->pushedRunIds());
     }
 
     public function test_generation_moves_to_whichever_queue_has_a_live_consumer(): void

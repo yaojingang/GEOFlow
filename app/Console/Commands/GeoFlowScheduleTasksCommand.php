@@ -66,6 +66,7 @@ class GeoFlowScheduleTasksCommand extends Command
             return $recoveredCount;
         });
         $this->taskRunDispatcher->annotateWaiting();
+        $this->taskRunDispatcher->reclaimAbandonedGenerationMessages();
 
         $this->info(sprintf(
             'GeoFlow scheduler done: queued=%d, skipped=%d, recovered=%d',
@@ -178,6 +179,11 @@ class GeoFlowScheduleTasksCommand extends Command
         }
 
         if ($task->content_type === 'topic') {
+            // 专题任务同一时刻只有一条执行。等待名额的生成让位给已到期的发布，之后由下一次调度重新排队。
+            if (isset($activeLanes[TaskQueueLane::GENERATION]) && ! isset($activeLanes[TaskQueueLane::CONTROL])) {
+                return $this->jobQueueService->publishInsteadOfWaitingTopicGeneration($task);
+            }
+
             $isScheduled = $task->next_run_at === null || $task->next_run_at->lte($dueAt);
             if ($activeLanes === []
                 && ($isScheduled ? app(TopicTaskService::class)->hasWork($task) : $this->topicPublishIsHeldByFailure($task, $now))) {

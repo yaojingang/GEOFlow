@@ -255,7 +255,7 @@ final class TopicTaskService
     }
 
     /** @return array<string,mixed> */
-    public function execute(Task $task, ?AiExecutionContext $context): array
+    public function execute(Task $task, ?AiExecutionContext $context, bool $publishOnly = false): array
     {
         $this->topics->assertPublishingEnabled($task->target_site_key);
         if (! $context) {
@@ -267,6 +267,10 @@ final class TopicTaskService
         }
         if (($published = $this->publishDue($task, $context)) !== null) {
             return $published;
+        }
+        // 发布通道不受生成名额限制，因此不能在这里继续生成；下一次调度会为生成单独排队。
+        if ($publishOnly) {
+            return ['article_id' => null, 'topic_id' => null, 'title' => '', 'message' => '没有到期的专题', 'meta' => ['content_type' => 'topic', 'action' => 'noop', 'reason' => 'nothing_due']];
         }
         $existing = TopicBuildRun::query()->where('task_run_id', $context->taskRunId)->first();
         if (! $existing) {
