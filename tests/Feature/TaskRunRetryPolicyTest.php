@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Exceptions\TaskRunDeferredException;
 use App\Jobs\ProcessGeoFlowTaskJob;
+use App\Models\AiModel;
 use App\Models\Article;
 use App\Models\Task;
 use App\Models\TaskRun;
@@ -147,6 +148,35 @@ class TaskRunRetryPolicyTest extends TestCase
         $this->assertTrue($task->refresh()->next_run_at->isFuture());
     }
 
+    public function test_a_run_waiting_behind_a_long_generation_is_redelivered_but_executed_once(): void
+    {
+        [$task, $run] = $this->queuedTask();
+        Http::fake(['*' => Http::response($this->chatCompletion())]);
+        $queue = app(JobQueueService::class);
+
+        // 唯一的 worker 一直忙，消息仍在 Redis 中，投递时间两次超过 720 秒。
+        foreach ([1, 2] as $_) {
+            $this->travel(13)->minutes();
+            $queue->recoverStaleJobs();
+        }
+
+        $run->refresh();
+        $this->assertSame('pending', $run->status);
+        $this->assertSame(0, (int) $run->meta['attempt_count']);
+        $this->assertArrayNotHasKey('recovery_count', $run->meta);
+        $this->assertNull($task->refresh()->last_error_at);
+        Queue::assertPushed(ProcessGeoFlowTaskJob::class, 3);
+
+        foreach ([1, 2, 3] as $_) {
+            $this->process($run);
+        }
+
+        Http::assertSentCount(1);
+        $this->assertSame('completed', $run->refresh()->status);
+        $this->assertSame(1, Article::query()->count());
+        $this->assertNull($task->refresh()->last_error_at);
+    }
+
     public function test_concurrent_runs_do_not_generate_the_same_title(): void
     {
         $admin = $this->executionAdmin('title-admin');
@@ -242,6 +272,43 @@ class TaskRunRetryPolicyTest extends TestCase
         // 后台编辑任务使用查询构造器更新，不触发模型事件。
         Task::query()->whereKey($task->id)->update(['ai_model_id' => $this->chatModel($task->modelAccessAdmin()->firstOrFail(), 'second-model')->id]);
         $this->artisan('geoflow:schedule-tasks')->expectsOutputToContain('queued=1')->assertSuccessful();
+    }
+
+    public function test_publishing_does_not_erase_an_unresolved_generation_error(): void
+    {
+        [$task, $run] = $this->queuedTask();
+        $queue = app(JobQueueService::class);
+        $claimed = $queue->claimPendingJobById((int) $run->id, 'worker');
+        $this->assertIsArray($claimed);
+        $queue->failForPermanentAiProviderError((int) $run->id, (int) $task->id, 'ai_provider_request_rejected', 1, null, $run->refresh()->execution_lease_token);
+        $task->refresh();
+        $failedAt = $task->last_error_at;
+        $this->dueDraft($task, 'due-while-generation-fails');
+        $task->update(['next_publish_at' => now()->subSecond()]);
+
+        $publish = $this->taskRun($queue->enqueueTaskJob((int) $task->id, JobQueueService::JOB_TYPE_PUBLISH));
+        $this->process($publish);
+
+        $this->assertSame('completed', $publish->refresh()->status);
+        $task->refresh();
+        $this->assertSame('ai_provider_request_rejected', $task->last_error_message);
+        $this->assertTrue($task->last_error_at?->equalTo($failedAt) ?? false);
+        $this->assertTrue($task->next_run_at->isFuture());
+        AiModel::query()->findOrFail($task->ai_model_id)->update(['api_key' => app(ApiKeyCrypto::class)->encrypt('repaired')]);
+        $this->assertFalse($task->refresh()->next_run_at->isFuture(), 'Repairing the key must still end the cooldown.');
+    }
+
+    public function test_a_later_successful_publish_clears_a_publish_error(): void
+    {
+        [$task] = $this->queuedTask();
+        $queue = app(JobQueueService::class);
+        $task->update(['last_error_at' => now(), 'last_error_message' => 'publish failed']);
+        $this->dueDraft($task, 'published-on-second-try');
+        $task->update(['next_publish_at' => now()->subSecond()]);
+
+        $this->process($this->taskRun($queue->enqueueTaskJob((int) $task->id, JobQueueService::JOB_TYPE_PUBLISH)));
+
+        $this->assertNull($task->refresh()->last_error_at);
     }
 
     public function test_repairing_the_model_clears_its_rate_limit_state(): void

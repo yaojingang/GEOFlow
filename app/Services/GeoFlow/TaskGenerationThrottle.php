@@ -45,6 +45,23 @@ final class TaskGenerationThrottle
         return max(0, (int) ($this->state($modelId)['cooldown_until'] ?? 0) - now()->getTimestamp());
     }
 
+    /**
+     * 正在冷却的模型排到最后，其余顺序不变。
+     *
+     * @param  list<int>  $modelIds
+     * @return list<int>
+     */
+    public function availableFirst(array $modelIds): array
+    {
+        $cooling = [];
+        foreach ($modelIds as $modelId) {
+            $cooling[$modelId] = $this->cooldownSeconds($modelId) > 0;
+        }
+        usort($modelIds, static fn (int $a, int $b): int => $cooling[$a] <=> $cooling[$b]);
+
+        return $modelIds;
+    }
+
     /** @return int 建议的等待秒数 */
     public function recordThrottled(int $modelId, ?int $retryAfterSeconds = null): int
     {

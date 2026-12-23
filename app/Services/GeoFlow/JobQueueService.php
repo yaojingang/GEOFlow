@@ -412,11 +412,13 @@ class JobQueueService
                 'execution_lease_token' => null,
             ])->save();
 
+            $generationError = $this->unresolvedGenerationError($run, $meta);
             Task::query()->whereKey($taskId)->update([
                 'last_run_at' => now(),
                 'last_success_at' => now(),
-                'last_error_at' => null,
-                'last_error_message' => '',
+                ...($generationError === null
+                    ? ['last_error_at' => null, 'last_error_message' => '']
+                    : ['last_error_message' => $generationError]),
                 'updated_at' => now(),
             ]);
 
@@ -836,6 +838,44 @@ class JobQueueService
 
         $this->broadcastOverviewUpdate();
         $this->releaseSlot();
+    }
+
+    /**
+     * 专题到期、而该任务的生成仍在等待名额时，把这条执行改为在发布通道立即执行。
+     *
+     * 名额可能因限流、额度或积压等待数小时，发布不需要模型，不应一起等待。
+     * 发布通道的专题执行只发布、不生成，因此不会绕过并发上限。
+     */
+    public function publishInsteadOfWaitingTopicGeneration(Task $task): bool
+    {
+        $waiting = TaskRun::query()
+            ->where('task_id', (int) $task->getKey())
+            ->where('status', 'pending')
+            ->where('lane', TaskQueueLane::GENERATION)
+            ->whereNull('dispatched_at');
+        if (! $waiting->exists() || app(TopicTaskService::class)->dueRun($task) === null) {
+            return false;
+        }
+
+        $moved = DB::transaction(function () use ($waiting): bool {
+            $run = $waiting->lockForUpdate()->first();
+            if (! $run instanceof TaskRun) {
+                return false;
+            }
+            $meta = $this->normalizeMeta($run->meta);
+            unset($meta['deferred_since']);
+
+            return $run->forceFill([
+                ...$this->waitingState($run, now()),
+                'lane' => TaskQueueLane::CONTROL,
+                'meta' => array_merge($meta, ['available_at' => now()->toDateTimeString()]),
+            ])->save();
+        });
+        if ($moved) {
+            $this->dispatchReadyRuns();
+        }
+
+        return $moved;
     }
 
     /**
@@ -1269,6 +1309,35 @@ class JobQueueService
         ];
     }
 
+    /**
+     * 发布成功不代表生成已恢复。生成仍处于失败状态时返回其错误信息，任务页继续显示，
+     * 修复模型后也能据此结束冷却。
+     *
+     * @param  array<string,mixed>  $meta
+     */
+    private function unresolvedGenerationError(TaskRun $run, array $meta): ?string
+    {
+        $publishedOnly = $run->lane === TaskQueueLane::CONTROL
+            || in_array($meta['action'] ?? null, ['publish_draft', 'await_ai_quality'], true);
+        if (! $publishedOnly) {
+            return null;
+        }
+
+        $latest = TaskRun::query()
+            ->where('task_id', (int) $run->task_id)
+            ->whereKeyNot((int) $run->getKey())
+            ->where('lane', TaskQueueLane::GENERATION)
+            ->where(static fn (Builder $query): Builder => $query
+                ->where('status', 'completed')
+                ->orWhere(static fn (Builder $failed): Builder => $failed
+                    ->whereIn('status', ['failed', 'pending', 'running'])
+                    ->where('error_message', '!=', '')))
+            ->orderByDesc('id')
+            ->first(['id', 'status', 'error_message']);
+
+        return $latest === null || $latest->status === 'completed' ? null : (string) $latest->error_message;
+    }
+
     /** 指数退避，附加最多四分之一的随机抖动，避免同批失败在同一时刻重试。 */
     private function backoffSeconds(int $baseSeconds, int $failures): int
     {
@@ -1423,7 +1492,7 @@ class JobQueueService
             return ['requested_model_required' => false, 'quality_model_id' => null];
         }
         if ($task?->content_type === 'topic') {
-            return ['requested_model_required' => app(TopicTaskService::class)->dueRun($task) === null, 'quality_model_id' => null];
+            return ['requested_model_required' => $run->lane !== TaskQueueLane::CONTROL && app(TopicTaskService::class)->dueRun($task) === null, 'quality_model_id' => null];
         }
         $meta = $this->normalizeMeta($run->meta);
         $publishOnly = ($meta['job_type'] ?? null) === self::JOB_TYPE_PUBLISH;

@@ -358,14 +358,14 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm \
 | 变量 | 默认 | 作用 |
 | --- | --- | --- |
 | `GEOFLOW_TASK_GENERATION_CONCURRENCY` | `2` | 同时生成的文章数，也是 `generation-queue` 的副本数 |
-| `GEOFLOW_TASK_GENERATION_MODEL_CONCURRENCY` | `2` | 单个 AI 模型的同时生成数，不要超过供应商允许的并发 |
+| `GEOFLOW_TASK_GENERATION_MODEL_CONCURRENCY` | `2` | 单个 AI 模型的同时生成数，最大 32，不要超过供应商允许的并发 |
 | `GEOFLOW_TASK_RETRY_MAX_SECONDS` | `1800` | 普通失败的最长重试间隔 |
 | `GEOFLOW_TASK_THROTTLE_MAX_WAIT_SECONDS` | `21600` | 持续限流时的最长等待，超过后按失败处理 |
 | `GENERATION_QUEUE_CONTAINER_MEMORY_LIMIT` | `384m` | 每个 `generation-queue` 副本的内存上限 |
 
 调整并发后执行 `$COMPOSE_PROD up -d`，使副本数和准入上限同时生效。内存紧张的服务器可设为 `1`。
 
-从没有 `generation-queue` 的版本升级时，不修改启动命令也能继续运行：系统检测不到该服务时，生成任务自动交给原有 `queue` 执行，同一时刻仍只生成一篇，发布最多等待这一篇完成。启动 `generation-queue` 后约 30 秒内自动切换，排队中的任务不需要重新提交。
+从没有 `generation-queue` 的版本升级时，不修改启动命令也能继续运行：系统检测不到该服务时，生成任务自动交给原有 `queue` 执行，同一时刻仍只生成一篇，发布最多等待这一篇完成。启动 `generation-queue` 后约 30 秒内自动切换，排队中的任务不需要重新提交。停用 `generation-queue` 后，约 18 分钟内自动改由 `queue` 处理，遗留的消息会一并移过去。
 
 ## 7. 回滚与更新
 
@@ -376,6 +376,13 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm \
 - 切回目标 commit / tag
 - 先确认目标版本与当前数据库 schema 兼容
 - 使用与 3.1 节相同的停机排空边界重建并启动目标版本
+- 目标版本没有 `generation-queue` 时，用目标版本执行一次下面的命令，处理留在 `geoflow-generation` 中的专题批次、专题生成和企业知识草稿。旧版本不消费这个队列，不执行时它们会一直停在排队状态
+
+```bash
+$COMPOSE_PROD run --rm --no-deps queue php artisan queue:work redis --queue=geoflow-generation --stop-when-empty --tries=1 --timeout=930
+```
+
+文章任务不受影响：旧版本会在 12 分钟内自动补投等待中的执行。
 
 ## 8. 原理说明
 

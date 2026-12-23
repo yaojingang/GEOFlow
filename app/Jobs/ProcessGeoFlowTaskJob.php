@@ -13,6 +13,7 @@ use App\Models\WorkerHeartbeat;
 use App\Services\GeoFlow\AiExecutionContextFactory;
 use App\Services\GeoFlow\JobQueueService;
 use App\Services\GeoFlow\WorkerExecutionService;
+use App\Support\GeoFlow\TaskQueueLane;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Arr;
@@ -300,7 +301,8 @@ class ProcessGeoFlowTaskJob implements ShouldQueue
         $meta = is_array($run?->meta) ? $run->meta : [];
 
         return match (true) {
-            ($meta['job_type'] ?? null) === JobQueueService::JOB_TYPE_PUBLISH => WorkerExecutionService::MODE_PUBLISH,
+            ($meta['job_type'] ?? null) === JobQueueService::JOB_TYPE_PUBLISH,
+            ($meta['job_type'] ?? null) === 'generate_topic' && $run?->lane === TaskQueueLane::CONTROL => WorkerExecutionService::MODE_PUBLISH,
             in_array($meta['payload']['source'] ?? null, JobQueueService::GENERATE_ONLY_SOURCES, true) => WorkerExecutionService::MODE_GENERATE,
             default => WorkerExecutionService::MODE_AUTO,
         };

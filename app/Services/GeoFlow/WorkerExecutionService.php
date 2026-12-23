@@ -50,7 +50,7 @@ class WorkerExecutionService
     /** 先发布到期草稿，没有可发布内容时再生成；用于手动和 API 触发。 */
     public const MODE_AUTO = 'auto';
 
-    /** 只发布到期草稿，在快速通道执行。 */
+    /** 只发布到期草稿或专题，在快速通道执行。 */
     public const MODE_PUBLISH = 'publish';
 
     /** 只生成草稿，发布由快速通道负责。 */
@@ -118,7 +118,7 @@ class WorkerExecutionService
         }
 
         if ($task->content_type === 'topic') {
-            return $this->topicTaskRunner->execute($task, $executionContext);
+            return $this->topicTaskRunner->execute($task, $executionContext, $mode === self::MODE_PUBLISH);
         }
 
         if ($task->content_type === CitySubsiteSyncTaskService::CONTENT_TYPE) {
