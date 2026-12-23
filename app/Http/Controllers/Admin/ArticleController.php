@@ -1055,9 +1055,10 @@ class ArticleController extends Controller
         $assessment = app(ArticleAiQualityReleaseService::class)->assess($article);
         $ledger = app(ArticleAiQualityReleaseLedger::class);
         $previous = $ledger->previous($article);
+        $hostedOnly = $ledger->isHostedArticle($article) && ! ($admin instanceof Admin && $admin->canManageProtectedWorkflows());
         $mayRelease = $admin instanceof Admin
             && $admin->hasPermission('articles.manage')
-            && ($admin->canManageProtectedWorkflows() || ! $ledger->isHostedTask($article));
+            && ! $hostedOnly;
 
         return [
             'workflow' => $workflow,
@@ -1066,6 +1067,7 @@ class ArticleController extends Controller
             'workflow_version' => (int) $article->workflow_version,
             'check_id' => (int) $assessment['check']?->id,
             'release_refused' => $assessment['refused'],
+            'release_hosted_only' => $hostedOnly,
             'can_release' => $mayRelease && ($assessment['permission'] === null || $admin->hasPermission($assessment['permission'])),
             'previous_reason' => $workflow['quality_release'] === null ? (string) $previous?->reason : '',
             'judge_is_writer' => $article->latestAiQualityCheck !== null && $article->task !== null

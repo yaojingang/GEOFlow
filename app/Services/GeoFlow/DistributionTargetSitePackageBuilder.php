@@ -2528,9 +2528,75 @@ function imageAssetExtension(string $content): string
     }
 
     $isSvg = preg_match('/^\s*(?:<\?xml[^>]*\?>\s*)?(?:(?:<!--.*?-->|<!DOCTYPE\s+svg[^>\[]*>)\s*)*<svg[\s>]/is', $content) === 1;
-    $hasActiveContent = preg_match('/<\?(?!xml\s)|<script\b|<foreignObject\b|[\s"\'\/]on[a-z]+\s*=|javascript:/i', $content) !== 0;
 
-    return $isSvg && ! $hasActiveContent ? 'svg' : '';
+    return $isSvg && isPassiveSvg($content) ? 'svg' : '';
+}
+
+// SVG 会在站点自己的域名下打开，只接受静态图形。按解析后的结构逐项核对白名单，避免命名空间前缀或实体编码绕过文本匹配。
+function isPassiveSvg(string $content): bool
+{
+    if (! class_exists('DOMDocument') || preg_match('/<\?(?!xml\s)/i', $content) !== 0) {
+        return false;
+    }
+    $document = new DOMDocument();
+    $previous = libxml_use_internal_errors(true);
+    $loaded = $document->loadXML($content, LIBXML_NONET);
+    libxml_clear_errors();
+    libxml_use_internal_errors($previous);
+    if (! $loaded || ($document->doctype !== null && (string) $document->doctype->internalSubset !== '')) {
+        return false;
+    }
+
+    $elements = array_flip([
+        'svg', 'g', 'defs', 'symbol', 'use', 'title', 'desc', 'metadata', 'style', 'switch', 'view',
+        'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'image', 'text', 'tspan', 'textPath',
+        'linearGradient', 'radialGradient', 'stop', 'pattern', 'clipPath', 'mask', 'marker', 'filter',
+        'feBlend', 'feColorMatrix', 'feComponentTransfer', 'feComposite', 'feConvolveMatrix', 'feDiffuseLighting',
+        'feDisplacementMap', 'feDistantLight', 'feDropShadow', 'feFlood', 'feFuncA', 'feFuncB', 'feFuncG', 'feFuncR',
+        'feGaussianBlur', 'feImage', 'feMerge', 'feMergeNode', 'feMorphology', 'feOffset', 'fePointLight',
+        'feSpecularLighting', 'feSpotLight', 'feTile', 'feTurbulence',
+    ]);
+    // 制图软件写入的说明信息，浏览器不会执行。
+    $inertNamespaces = array_flip([
+        'http://www.w3.org/1999/02/22-rdf-syntax-ns#', 'http://purl.org/dc/elements/1.1/',
+        'http://creativecommons.org/ns#', 'http://web.resource.org/cc/',
+        'http://www.inkscape.org/namespaces/inkscape', 'http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd',
+        'http://www.bohemiancoding.com/sketch/ns',
+    ]);
+    foreach ((new DOMXPath($document))->query('//node()') as $node) {
+        if ($node instanceof DOMProcessingInstruction) {
+            return false;
+        }
+        if (! $node instanceof DOMElement) {
+            continue;
+        }
+        if ($node->namespaceURI !== 'http://www.w3.org/2000/svg') {
+            if (! isset($inertNamespaces[(string) $node->namespaceURI])) {
+                return false;
+            }
+        } elseif (! isset($elements[$node->localName])) {
+            return false;
+        }
+        if ($node->localName === 'style' && hasActiveSvgStyle($node->textContent)) {
+            return false;
+        }
+        foreach ($node->attributes as $attribute) {
+            $name = strtolower($attribute->localName);
+            $value = (string) preg_replace('/[\x00-\x20]+/', '', $attribute->value);
+            if (str_starts_with($name, 'on')
+                || (in_array($name, ['href', 'src', 'base'], true) && preg_match('/^(?:#|https?:\/\/|data:image\/(?:png|jpe?g|gif|webp)[;,])/i', $value) !== 1)
+                || ($name === 'style' && hasActiveSvgStyle($value))) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+function hasActiveSvgStyle(string $css): bool
+{
+    return preg_match('/@import|javascript:|expression\s*\(|-moz-binding|\\\\/i', $css) !== 0;
 }
 
 function safeAssetFileName(string $value, string $extension): string

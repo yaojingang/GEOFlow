@@ -407,7 +407,7 @@ class ArticleGeoFlowService
                     'reason_code' => 'quality_decision_permission_required',
                 ]);
             }
-            if (app(ArticleAiQualityReleaseLedger::class)->isHostedTask($article) && ! $admin->canManageProtectedWorkflows()) {
+            if (app(ArticleAiQualityReleaseLedger::class)->isHostedArticle($article) && ! $admin->canManageProtectedWorkflows()) {
                 throw new ApiException('forbidden', '当前账号无权放行托管任务文章', 403, [
                     'reason_code' => 'hosted_quality_decision_permission_required',
                 ]);

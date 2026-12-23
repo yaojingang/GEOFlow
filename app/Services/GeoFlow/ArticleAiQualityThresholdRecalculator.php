@@ -10,13 +10,16 @@ use Illuminate\Support\Str;
 
 class ArticleAiQualityThresholdRecalculator
 {
-    /** @return list<int> Articles whose complete result was safely reused. */
-    public function forTask(int $taskId): array
+    /**
+     * @param  bool  $mayLiftRefusal  调整分数线的人是否有权解除禁止发布的结论；无权时这类文章改为重新质检
+     * @return list<int> Articles whose complete result was safely reused.
+     */
+    public function forTask(int $taskId, bool $mayLiftRefusal = false): array
     {
         $reused = [];
         foreach (Article::query()->where('task_id', $taskId)->where('status', '!=', 'published')->lazyById(100) as $candidate) {
             try {
-                $success = DB::transaction(function () use ($taskId, $candidate): bool {
+                $success = DB::transaction(function () use ($taskId, $candidate, $mayLiftRefusal): bool {
                     $task = Task::query()->whereKey($taskId)->lockForUpdate()->first();
                     $article = Article::query()->whereKey($candidate->id)->lockForUpdate()->first();
                     if (! $task || ! $article || (int) $article->task_id !== $taskId) {
@@ -62,6 +65,11 @@ class ArticleAiQualityThresholdRecalculator
                     if ($score['decision'] === 'passed' && $gateReasons !== []) {
                         $score['decision'] = 'needs_review';
                     }
+                    $ledger = app(ArticleAiQualityReleaseLedger::class);
+                    $lifted = $score['decision'] !== 'blocked' && $ledger->standingRefusal($article) !== null;
+                    if ($lifted && ! $mayLiftRefusal) {
+                        return false;
+                    }
                     $meta = (array) $source->execution_meta;
                     $meta['policy_snapshot'] = $resolver->snapshot($policy);
                     $meta['score_policy'] = ['version' => ArticleAiQualityScorePolicy::VERSION, 'adjustments' => $score['score_adjustments'] ?? []];
@@ -72,7 +80,7 @@ class ArticleAiQualityThresholdRecalculator
                         (string) ($basis['strategy_version'] ?? ''), (array) ($basis['execution_options'] ?? []),
                     );
                     $meta['retrieval_basis'] = $newBasis->toArray();
-                    $meta['threshold_recalculation'] = ['source_check_id' => (int) $source->id, 'at' => now()->toIso8601String()];
+                    $meta['threshold_recalculation'] = ['source_check_id' => (int) $source->id, 'at' => now()->toIso8601String(), 'lifts_refusal' => $lifted];
                     $meta['workflow_fence'] = app(ArticlePublicationEligibilityService::class)->fence(
                         $article, $article->publication_intent === 'immediate' ? 'manual' : 'automatic',
                     );

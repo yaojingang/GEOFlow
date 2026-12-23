@@ -777,7 +777,10 @@ class TaskLifecycleService
         });
 
         if ($qualityConfigurationChanged) {
-            $recalculated = $thresholdsOnlyChanged ? app(ArticleAiQualityThresholdRecalculator::class)->forTask($taskId) : [];
+            $recalculated = $thresholdsOnlyChanged ? app(ArticleAiQualityThresholdRecalculator::class)->forTask(
+                $taskId,
+                (bool) $accessAdmin?->hasPermission(ArticleAiQualityReleaseService::REFUSED_PERMISSION),
+            ) : [];
             $this->articleAiQualityInvalidationService->invalidateTask(
                 $taskId,
                 '任务质检配置或知识依据已更新',

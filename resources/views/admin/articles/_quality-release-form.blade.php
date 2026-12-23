@@ -6,7 +6,7 @@
 <div id="quality-release" data-quality-release-form data-release-level="{{ $publicationFlow['release_level'] }}" class="rounded-lg border {{ $elevatedRelease ? 'border-amber-300' : 'border-blue-200' }} bg-white p-4">
     <h4 class="text-sm font-semibold text-gray-900">{{ $elevatedRelease ? __('article_quality_flow.release.'.$releaseCopy.'_heading') : __('admin.articles.ai_quality.override_title') }}</h4>
     @if(! $publicationFlow['can_release'])
-        <p class="mt-1 text-sm leading-6 text-gray-600">{{ __('article_quality_flow.release.'.($publicationFlow['release_refused'] ? 'refused_no_permission' : 'no_permission')) }}</p>
+        <p class="mt-1 text-sm leading-6 text-gray-600">{{ __('article_quality_flow.release.'.($publicationFlow['release_refused'] ? 'refused_no_permission' : ($publicationFlow['release_hosted_only'] ? 'hosted_no_permission' : 'no_permission'))) }}</p>
     @else
         <p class="mt-1 text-xs leading-5 text-gray-500">{{ $elevatedRelease ? __('article_quality_flow.release.'.$releaseCopy.'_help', ['blocker' => $blockerLabel]) : __('article_quality_flow.release.help') }}</p>
         <input form="article-ai-quality-override-form" type="hidden" name="workflow_version" value="{{ $publicationFlow['workflow_version'] }}">

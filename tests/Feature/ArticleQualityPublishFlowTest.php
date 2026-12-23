@@ -15,6 +15,8 @@ use App\Models\ArticleAiQualityRelease;
 use App\Models\Author;
 use App\Models\Category;
 use App\Models\DistributionChannel;
+use App\Models\HostedSiteArticleAssignment;
+use App\Models\HostedSiteProfile;
 use App\Models\KnowledgeBase;
 use App\Models\Prompt;
 use App\Models\SensitiveWord;
@@ -27,11 +29,14 @@ use App\Services\GeoFlow\ArticleAiQualityInspectionService;
 use App\Services\GeoFlow\ArticleAiQualityPolicyResolver;
 use App\Services\GeoFlow\ArticleAiQualityReleaseLedger;
 use App\Services\GeoFlow\ArticleAiQualityReleaseService;
+use App\Services\GeoFlow\ArticleAiQualitySampleBuilder;
+use App\Services\GeoFlow\ArticleAiQualityScorer;
 use App\Services\GeoFlow\ArticleAiQualityVersionPolicy;
 use App\Services\GeoFlow\ArticlePublicationEligibilityService;
 use App\Services\GeoFlow\ArticlePublicationExitMatrix;
 use App\Services\GeoFlow\ArticleRiskScanner;
 use App\Services\GeoFlow\ArticleWorkflowTransitionService;
+use App\Services\GeoFlow\TaskLifecycleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -240,6 +245,221 @@ class ArticleQualityPublishFlowTest extends TestCase
 
         $this->release($this->admin('super_admin'), $article, $payload)->assertSessionHasNoErrors();
         $this->assertSame('published', $article->fresh()->status);
+    }
+
+    /** 每条都是普通账号能自行完成的操作，做完后被禁止的正文仍然不能发布。 */
+    public static function refusalBypasses(): array
+    {
+        return array_map(static fn (string $case): array => [$case], array_combine($cases = [
+            'staff turns inspection off', 'article moves to a task without inspection', 'staff lowers the thresholds',
+            'recheck under lowered thresholds', 'recalculated result from before the upgrade', 'sampled recheck passes',
+            'reviewer confirms a recalculated result',
+        ], $cases));
+    }
+
+    #[DataProvider('refusalBypasses')]
+    public function test_a_refused_text_cannot_be_published_by_changing_its_surroundings(string $case): void
+    {
+        $article = $this->article(['publication_intent' => 'scheduled'], ['status' => 'paused', 'ai_quality_timeout_sampling_enabled' => true, 'ai_quality_manual_override_min_score' => 75]);
+        $staff = $this->member($article, 'staff');
+        $refused = $this->check($article, $this->scored(85, 75));
+        $this->assertSame(['blocked', 70], [$refused->decision, (int) $refused->score]);
+        $task = $article->task;
+        $lower = ['ai_quality_pass_score' => 65, 'ai_quality_manual_override_min_score' => 50];
+        match ($case) {
+            'staff turns inspection off' => app(TaskLifecycleService::class)->updateTask($task->id, ['ai_quality_enabled' => 0], false, $staff->id),
+            'article moves to a task without inspection' => $this->moveToTaskWithoutInspection($article),
+            'staff lowers the thresholds' => app(TaskLifecycleService::class)->updateTask($task->id, $lower, false, $staff->id),
+            'recheck under lowered thresholds' => $task->update($lower) && $this->check($article, $this->scored(65, 50), true),
+            'recalculated result from before the upgrade' => $task->update($lower) && $this->recalculated($article, $refused, $this->scored(65, 50)),
+            'sampled recheck passes' => $this->check($article, $this->sampledPass(), true),
+            'reviewer confirms a recalculated result' => $task->update(['ai_quality_manual_override_min_score' => 60])
+                && $this->recalculated($article, $refused, $this->scored(85, 60))->update(['is_overridden' => true]),
+        };
+
+        foreach (['worker_publish', 'ai_quality_passed', 'distribution_enqueue', 'manual_publish'] as $trigger) {
+            try {
+                app(ArticleAiQualityGate::class)->check($article->fresh(), $trigger, $staff->id);
+                $this->fail($trigger.' must not publish a refused text');
+            } catch (ArticleAiQualityGateException $exception) {
+                $this->assertNotSame('', $exception->getMessage());
+            }
+        }
+        $workflow = app(ArticlePublicationEligibilityService::class)->evaluate($article->fresh());
+        $this->assertTrue($workflow['quality_refused']);
+        $this->assertFalse($workflow['can_publish']);
+        $payload = ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1, 'publish_after_release' => 1];
+        foreach ([$staff, $this->admin()] as $account) {
+            $this->release($account, $article, $payload)->assertSessionHasErrors();
+            session()->flush();
+        }
+        $this->assertSame([0, 'draft'], [ArticleAiQualityRelease::query()->count(), $article->fresh()->status]);
+        if ($case === 'staff lowers the thresholds') {
+            $this->check($article, ['decision' => 'passed', 'score' => 90], true);
+            app(ArticleWorkflowTransitionService::class)->humanAction($article->fresh(), 'publish', $staff->id);
+            $this->assertSame('published', $article->fresh()->status, '达到原放行线的完整重检可以解除禁止');
+
+            return;
+        }
+
+        if (in_array($case, ['staff turns inspection off', 'recalculated result from before the upgrade'], true)) {
+            $this->actingAs($staff, 'admin')->get(route('admin.articles.edit', ['articleId' => $article->id]))->assertOk()
+                ->assertSee('data-blocking-reason="ai_quality_blocked"', false)->assertSee(__('article_quality_flow.release.refused_no_permission'));
+        }
+        $this->release($this->admin('super_admin'), $article, $payload)->assertSessionHasNoErrors();
+        $this->assertSame('published', $article->fresh()->status);
+        $this->assertTrue(ArticleAiQualityRelease::query()->sole()->acknowledged['refused']);
+        app(ArticleAiQualityGate::class)->check($article->fresh(), 'distribution_enqueue');
+    }
+
+    public function test_staff_cannot_publish_a_refused_text_after_switching_inspection_off_through_the_page_and_the_api(): void
+    {
+        $article = $this->article([], ['status' => 'paused']);
+        $staff = $this->member($article, 'staff');
+        $this->check($article, ['decision' => 'blocked', 'score' => 30]);
+        $article->task->update(['ai_quality_enabled' => false]);
+
+        $this->actingAs($staff, 'admin')->postJson(route('admin.articles.batch.update-status'), ['article_ids' => [$article->id], 'new_status' => 'published']);
+        $this->assertSame('draft', $article->fresh()->status);
+        $this->withToken($this->admin()->createToken('publish', ['articles:publish'])->plainTextToken)
+            ->postJson("/api/v1/articles/{$article->id}/publish", [], ['X-Idempotency-Key' => 'inspection-off'])->assertStatus(409);
+        $this->assertSame('draft', $article->fresh()->status);
+
+        $this->save($staff, $article, ['content' => '已删除问题表述并重写的正文。'])->assertSessionHasNoErrors();
+        app(ArticleWorkflowTransitionService::class)->humanAction($article->fresh(), 'publish', $staff->id);
+        $this->assertSame('published', $article->fresh()->status);
+    }
+
+    public function test_an_article_published_before_the_upgrade_keeps_its_deliveries_when_inspection_is_off(): void
+    {
+        $article = $this->article(['status' => 'published', 'published_at' => now(), 'publication_intent' => 'none']);
+        $this->check($article, ['decision' => 'blocked', 'score' => 30]);
+        $article->task->update(['ai_quality_enabled' => false]);
+
+        foreach (['distribution_enqueue', 'distribution_send', 'published_content_update'] as $trigger) {
+            $this->assertNull(app(ArticleAiQualityGate::class)->check($article->fresh(), $trigger));
+        }
+        $this->assertFalse(app(ArticlePublicationEligibilityService::class)->evaluate($article->fresh())['quality_refused']);
+    }
+
+    public function test_a_super_administrator_can_lift_score_refusals_by_lowering_the_threshold(): void
+    {
+        $article = $this->article([], ['status' => 'paused', 'ai_quality_manual_override_min_score' => 75]);
+        $this->check($article, $this->scored(85, 75));
+
+        app(TaskLifecycleService::class)->updateTask($article->task_id, ['ai_quality_manual_override_min_score' => 60], true, $this->admin('super_admin')->id);
+
+        $latest = $article->fresh()->latestAiQualityCheck;
+        $this->assertSame(['completed', 'needs_review', true], [$latest->status, $latest->decision, $latest->execution_meta['threshold_recalculation']['lifts_refusal']]);
+        $this->assertNull(app(ArticleAiQualityReleaseLedger::class)->standingRefusal($article->fresh()));
+        $this->release($this->member($article, 'staff'), $article, ['publish_after_release' => 1])->assertSessionHasNoErrors();
+        $this->assertSame('published', $article->fresh()->status);
+    }
+
+    public function test_a_temporary_threshold_increase_does_not_leave_a_reviewable_text_refused(): void
+    {
+        $article = $this->article();
+        $check = $this->check($article, $this->scored(85, 70));
+        $this->assertSame('needs_review', $check->decision);
+        $ledger = app(ArticleAiQualityReleaseLedger::class);
+
+        $raised = $this->recalculated($article, $check, $this->scored(85, 75));
+        $this->assertSame($raised->id, $ledger->standingRefusal($article->fresh())?->id);
+        $this->recalculated($article, $raised, $this->scored(85, 70));
+
+        $this->assertNull($ledger->standingRefusal($article->fresh()));
+    }
+
+    public function test_a_publish_attempt_does_not_erase_a_sampled_refusal(): void
+    {
+        $admin = $this->admin();
+        $article = $this->article([], ['ai_quality_timeout_sampling_enabled' => true]);
+        $refused = $this->check($article, ['decision' => 'blocked', 'score' => 30, 'inspection_scope' => 'fallback_sampled', 'gate_reasons' => ['confirmed_hard_blocker']]);
+        try {
+            app(ArticleWorkflowTransitionService::class)->humanAction($article->fresh(), 'publish', $admin->id);
+        } catch (ArticleAiQualityGateException) {
+            // 触发一次全文重检即可，具体提示不在本用例范围内。
+        }
+        $this->assertSame(['stale', 'blocked'], [$refused->fresh()->status, $refused->fresh()->decision]);
+        $article->fresh()->latestAiQualityCheck->forceFill(['status' => 'failed', 'decision' => 'error', 'active_dedupe_key' => null, 'finished_at' => now()])->save();
+
+        $this->release($admin, $article, ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1, 'publish_after_release' => 1])->assertSessionHasErrors();
+
+        $this->assertSame([0, 'draft'], [ArticleAiQualityRelease::query()->count(), $article->fresh()->status]);
+    }
+
+    public function test_a_refusal_is_remembered_no_matter_how_many_other_versions_were_inspected(): void
+    {
+        $admin = $this->admin();
+        $article = $this->article();
+        $original = $article->content;
+        $refused = $this->check($article, ['decision' => 'blocked', 'score' => 30]);
+        $article->update(['content' => '另一份正文。']);
+        foreach (range(1, 21) as $ignored) {
+            $this->check($article, ['decision' => 'needs_review', 'score' => 78], true);
+        }
+        $article->update(['content' => $original]);
+        $this->check($article, ['status' => 'failed', 'decision' => 'error', 'score' => null], true);
+
+        $this->assertSame($refused->id, app(ArticleAiQualityReleaseLedger::class)->standingRefusal($article->fresh())?->id);
+        $this->release($admin, $article, ['ai_quality_release_elevated' => 1, 'ai_quality_release_acknowledge' => 1])->assertSessionHasErrors();
+    }
+
+    public function test_a_reviewer_confirmation_lets_the_schedule_continue_but_never_for_a_refused_text(): void
+    {
+        $article = $this->article(['publication_intent' => 'scheduled']);
+        $staff = $this->member($article, 'staff');
+        $check = $this->check($article, ['decision' => 'needs_review', 'score' => 78]);
+        $this->release($staff, $article)->assertSessionHasNoErrors();
+        $this->assertSame($check->id, app(ArticleAiQualityGate::class)->check($article->fresh(), 'worker_publish')?->id);
+
+        $this->check($article, ['decision' => 'blocked', 'score' => 30, 'gate_reasons' => ['confirmed_hard_blocker']], true);
+        $this->expectException(ArticleAiQualityGateException::class);
+        app(ArticleAiQualityGate::class)->check($article->fresh(), 'worker_publish');
+    }
+
+    public function test_an_earlier_reviewer_release_is_not_reused_on_an_outdated_result(): void
+    {
+        $admin = $this->admin();
+        $article = $this->article();
+        $this->check($article, ['decision' => 'needs_review', 'score' => 78]);
+        $this->release($admin, $article)->assertSessionHasNoErrors();
+        $this->save($admin, $article, ['content' => '改写后的待检查正文。'])->assertSessionHasNoErrors();
+        $this->check($article, ['decision' => 'needs_review', 'score' => 78]);
+        KnowledgeBase::query()->firstOrFail()->update(['content' => '更新后的核验依据。']);
+        $article->task->update(['ai_quality_pass_score' => 90]);
+
+        try {
+            app(ArticleWorkflowTransitionService::class)->humanAction($article->fresh(), 'publish', $admin->id);
+        } catch (ArticleAiQualityGateException) {
+            // 依据变化后应重新质检，具体提示不在本用例范围内。
+        }
+
+        $this->assertSame([1, 'draft'], [ArticleAiQualityRelease::query()->count(), $article->fresh()->status]);
+    }
+
+    public function test_an_article_assigned_to_a_hosted_site_is_released_only_by_a_super_administrator(): void
+    {
+        $article = $this->article();
+        $channel = DistributionChannel::query()->create([
+            'name' => '托管站', 'domain' => 'https://assigned.example.test', 'endpoint_url' => 'https://assigned.example.test',
+            'channel_type' => DistributionChannel::TYPE_HOSTED_SITE, 'status' => 'active',
+        ]);
+        $profile = HostedSiteProfile::query()->create(['distribution_channel_id' => $channel->id, 'hostname' => 'assigned.example.test', 'root_domain' => 'example.test', 'site_name' => '托管站']);
+        HostedSiteArticleAssignment::query()->create([
+            'article_id' => $article->id, 'hosted_site_profile_id' => $profile->id, 'content_fingerprint' => hash('sha256', 'x'),
+            'capacity_date' => now()->toDateString(), 'assigned_at' => now(),
+        ]);
+        $this->check($article, ['decision' => 'needs_review', 'score' => 78]);
+        $admin = $this->admin();
+
+        $this->actingAs($admin, 'admin')->get(route('admin.articles.edit', ['articleId' => $article->id]))
+            ->assertOk()->assertSee(__('article_quality_flow.release.hosted_no_permission'));
+        $this->release($admin, $article)->assertSessionHasErrors();
+        $this->assertFalse((bool) $article->fresh()->latestAiQualityCheck->is_overridden);
+
+        $this->release($this->admin('super_admin'), $article)->assertSessionHasNoErrors();
+        $this->assertTrue((bool) $article->fresh()->latestAiQualityCheck->is_overridden);
     }
 
     public function test_an_administrator_can_release_an_edited_text_whose_inspection_failed(): void
@@ -859,6 +1079,52 @@ class ArticleQualityPublishFlowTest extends TestCase
         ])->save();
 
         return $check->fresh();
+    }
+
+    /** @return array<string, mixed> 四个已核实的高级别问题，得分 70，结论只随分数线变化 */
+    private function scored(int $passScore, int $overrideMinimum): array
+    {
+        $issues = array_map(static fn (int $index): array => [
+            'code' => 'ad_false_or_misleading', 'severity' => 'high', 'field' => 'content', 'quote' => '待检查正文'.$index,
+            'legal_refs' => ['L1'], 'knowledge_refs' => [], 'quote_verified' => true, 'references_valid' => true,
+        ], range(1, 4));
+        $score = app(ArticleAiQualityScorer::class)->score(
+            ['issues' => $issues, 'uncertainties' => [], 'knowledge_coverage' => 'sufficient', 'truncated_issue_count' => 0], $passScore, $overrideMinimum,
+        );
+
+        return array_intersect_key($score, array_flip(['decision', 'score', 'issues', 'uncertainties', 'dimension_scores', 'gate_reasons']))
+            + ['knowledge_coverage' => 'sufficient', 'truncated_issue_count' => 0, 'scoring_version' => 'v1', 'pass_score' => $passScore, 'manual_override_min_score' => $overrideMinimum];
+    }
+
+    /** @param array<string, mixed> $state */
+    private function recalculated(Article $article, ArticleAiQualityCheck $source, array $state): ArticleAiQualityCheck
+    {
+        $check = $this->check($article, $state, true);
+        $check->forceFill(['execution_meta' => ['threshold_recalculation' => ['source_check_id' => $source->id]] + (array) $check->execution_meta])->save();
+
+        return $check;
+    }
+
+    /** @return array<string, mixed> */
+    private function sampledPass(): array
+    {
+        return ['inspection_scope' => 'fallback_sampled', 'coverage_meta' => [
+            'algorithm_version' => ArticleAiQualitySampleBuilder::ALGORITHM_VERSION, 'checked_chars' => 6, 'total_chars' => 6,
+            'mandatory_claims_total' => 0, 'mandatory_claims_covered' => 0, 'mandatory_overflow' => false,
+            'regions_covered' => ['front', 'middle', 'back'], 'safe_for_auto_release' => true,
+        ]];
+    }
+
+    private function moveToTaskWithoutInspection(Article $article): void
+    {
+        $task = Task::query()->create([
+            'name' => '未开启质检', 'status' => 'active', 'schedule_enabled' => 1, 'need_review' => 0, 'ai_quality_enabled' => false,
+            'ai_model_id' => $article->task->ai_model_id, 'project_id' => $article->task->fresh()->project_id,
+        ]);
+        $this->withToken($this->admin()->createToken('move', ['articles:write', 'articles:publish'])->plainTextToken)->patchJson("/api/v1/articles/{$article->id}", [
+            'task_id' => $task->id, 'config_version' => max(1, (int) $article->fresh()->ai_quality_policy_version),
+        ], ['X-Idempotency-Key' => 'move-task'])->assertOk();
+        $this->assertSame($task->id, $article->fresh()->task_id);
     }
 
     /** @return array<string, mixed> */

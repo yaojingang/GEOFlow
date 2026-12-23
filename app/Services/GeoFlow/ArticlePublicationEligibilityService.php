@@ -139,7 +139,7 @@ class ArticlePublicationEligibilityService
      */
     public function capabilityOutageHoldsPublication(Article $article): bool
     {
-        return $this->releaseLedger->isHostedTask($article);
+        return $this->releaseLedger->isHostedArticle($article);
     }
 
     public function optimizationCapabilityAvailable(): bool
@@ -215,9 +215,13 @@ class ArticlePublicationEligibilityService
         $release = null;
         $refused = false;
         $notices = [];
-        if ($policy['required'] ?? false) {
+        $required = (bool) ($policy['required'] ?? false);
+        $refusal = $check && ($required || $article->status !== 'published') ? $this->releaseLedger->standingRefusal($article) : null;
+        if ($required || $refusal) {
             $qualityReasons = [];
-            if (! $check) {
+            if (! $required) {
+                $qualityReasons[] = 'ai_quality_blocked';
+            } elseif (! $check) {
                 $qualityReasons[] = 'ai_quality_queued';
             } elseif (! $this->qualityBasisCurrent($article, $check, $policy)) {
                 $qualityReasons[] = 'ai_quality_stale';
@@ -229,7 +233,11 @@ class ArticlePublicationEligibilityService
             } elseif ($check->decision !== 'passed' && ! ($check->decision === 'needs_review' && $check->is_overridden)) {
                 $qualityReasons[] = 'ai_quality_'.$check->decision;
             }
-            $optimizationReasons = $this->optimizationReasons($article, $check, $policy);
+            // 最新结果看似可用，但同一正文的禁止结论仍未解除。
+            if ($refusal && $qualityReasons === []) {
+                $qualityReasons[] = 'ai_quality_blocked';
+            }
+            $optimizationReasons = $required ? $this->optimizationReasons($article, $check, $policy) : [];
             if ($optimizationReasons === [] && $check?->decision === 'passed' && $this->optimizationBlockReason($article, $check, $policy) !== null) {
                 $notices[] = 'optimization_capability_unavailable';
             }
@@ -238,7 +246,10 @@ class ArticlePublicationEligibilityService
                 $notices[] = 'quality_released';
                 $qualityReasons = $article->publication_intent === 'scheduled' ? ['quality_release_manual_only'] : [];
             }
-            $refused = $qualityReasons !== [] && $release === null && $this->releaseLedger->standingRefusal($article) !== null;
+            $refused = $qualityReasons !== [] && $release === null && $refusal !== null;
+            if ($refused && ! $this->releaseLedger->isRefusal($check)) {
+                $notices[] = 'refusal_stands';
+            }
             $reasons = array_merge($reasons, $qualityReasons);
         }
         if ($article->publication_intent === 'hold') {
@@ -279,7 +290,7 @@ class ArticlePublicationEligibilityService
             'review_required' => $this->manualReviewRequired($article),
             'review_status' => $reviewStatus,
             'risk_status' => $scan?->status,
-            'ai_quality_required' => (bool) ($policy['required'] ?? false),
+            'ai_quality_required' => $required,
             'ai_quality_status' => $check?->status,
             'ai_quality_decision' => $check?->decision,
             'publication_intent' => $article->publication_intent,

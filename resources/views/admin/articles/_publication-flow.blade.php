@@ -29,6 +29,9 @@
     @if(in_array('optimization_capability_unavailable', $workflow['notices'], true))
         <p class="mt-3 text-sm text-amber-700">{{ __('article_quality_flow.notices.optimization_capability_unavailable') }}</p>
     @endif
+    @if(in_array('refusal_stands', $workflow['notices'], true))
+        <p data-refusal-stands class="mt-3 text-sm text-amber-700">{{ __('article_quality_flow.notices.refusal_stands') }}</p>
+    @endif
     @if($publicationFlow['judge_is_writer'])
         <p class="mt-3 text-xs text-gray-500">{{ __('article_quality_flow.notices.judge_is_writer') }}</p>
     @endif

@@ -12,6 +12,7 @@ use App\Models\Article;
 use App\Models\Author;
 use App\Models\Category;
 use App\Models\DistributionChannel;
+use App\Models\HostedSiteProfile;
 use App\Models\Task;
 use App\Models\TaskRun;
 use App\Models\Title;
@@ -19,6 +20,7 @@ use App\Models\TitleLibrary;
 use App\Services\Admin\ProjectService;
 use App\Services\AiWorkspace\Harness\AiButlerInteractionService;
 use App\Services\AiWorkspace\Harness\HarnessRequestSigner;
+use App\Services\Topics\TopicService;
 use App\Support\GeoFlow\ApiKeyCrypto;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -262,6 +264,33 @@ final class HarnessPhase2WorkflowTest extends TestCase
         $this->invokeCapability($admin, 'geoflow_articles', 'update', ['article_id' => $own->id, 'data' => ['content' => '普通文章可以修改']])->assertOk();
         $this->invokeCapability($root, 'geoflow_articles', 'update', ['article_id' => $article->id, 'data' => ['content' => '超级管理员可以修改']])->assertOk();
         $this->assertSame('超级管理员可以修改', $article->fresh()->content);
+    }
+
+    public function test_the_butler_opens_topics_only_for_sites_the_account_can_access(): void
+    {
+        config(['geoflow.hosted_sites.enabled' => true]);
+        $root = $this->createAdmin('p2_topic_root', AdminRole::SuperAdmin);
+        $admin = $this->createAdmin('p2_topic_admin', AdminRole::Admin);
+        $channel = DistributionChannel::query()->create([
+            'name' => '托管站', 'domain' => 'https://topics.example.test', 'endpoint_url' => 'https://topics.example.test',
+            'channel_type' => DistributionChannel::TYPE_HOSTED_SITE, 'status' => 'active',
+        ]);
+        $profile = HostedSiteProfile::query()->create([
+            'distribution_channel_id' => $channel->id, 'hostname' => 'topics.example.test', 'root_domain' => 'example.test', 'serving_status' => 'online',
+        ]);
+        $hosted = app(TopicService::class)->create('hosted:'.$profile->id, ['title' => '托管站专题']);
+        $primary = app(TopicService::class)->create('primary', ['title' => '主站专题']);
+        $before = $hosted->fresh()->getAttributes();
+
+        foreach (['detail', 'publish', 'withdraw'] as $action) {
+            $this->invokeCapability($admin, 'geoflow_topics', $action, ['topic_id' => $hosted->id])->assertNotFound();
+        }
+        $this->assertSame($before, $hosted->fresh()->getAttributes());
+        $titles = fn (Admin $actor): array => collect($this->invokeCapability($actor, 'geoflow_topics', 'list')->assertOk()->json('data.items'))->pluck('title')->sort()->values()->all();
+        $this->assertSame(['主站专题'], $titles($admin));
+        $this->assertCount(2, $titles($root));
+        $this->invokeCapability($admin, 'geoflow_topics', 'detail', ['topic_id' => $primary->id])->assertOk();
+        $this->invokeCapability($root, 'geoflow_topics', 'withdraw', ['topic_id' => $hosted->id])->assertOk();
     }
 
     private function runnableTask(Admin $admin): Task

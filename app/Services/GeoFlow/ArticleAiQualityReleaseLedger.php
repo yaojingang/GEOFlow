@@ -6,15 +6,17 @@ use App\Models\Admin;
 use App\Models\Article;
 use App\Models\ArticleAiQualityCheck;
 use App\Models\ArticleAiQualityRelease;
-use App\Models\DistributionChannel;
 use App\Models\Task;
 use App\Support\GeoFlow\ArticleContentIdentity;
-use Illuminate\Support\Collection;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\LazyCollection;
 
 /**
  * 人工放行台账：记录、匹配和撤销。
  *
- * 放行只对放行时的正文有效，只能由人工发布动作使用；自动发布始终按质检结果本身判断。
+ * 放行只对放行时的正文有效，只能由人工发布动作使用，自动发布不会读取台账。
+ * 需复核且不低于放行线的结论由审核人确认后，会同时标记在质检结果上，计划发布可以照常继续。
  */
 class ArticleAiQualityReleaseLedger
 {
@@ -34,8 +36,12 @@ class ArticleAiQualityReleaseLedger
 
     public function __construct(private readonly AiQualityAuditService $auditService) {}
 
-    /** 门禁入口：返回可用于本次触发的放行单，自动触发永远返回 null。 */
-    public function honour(Article $article, ?ArticleAiQualityCheck $latest, string $trigger, ?int $adminId = null): ?ArticleAiQualityRelease
+    /**
+     * 门禁入口：返回可用于本次触发的放行单，自动触发永远返回 null。
+     *
+     * @param  Closure(): bool  $basisCurrent  最新质检结果的依据是否仍然有效，仅在沿用旧放行时需要判断
+     */
+    public function honour(Article $article, ?ArticleAiQualityCheck $latest, string $trigger, ?int $adminId, Closure $basisCurrent): ?ArticleAiQualityRelease
     {
         if (in_array($trigger, self::DELIVERY_TRIGGERS, true)) {
             $release = $this->usable($article, $latest);
@@ -45,7 +51,7 @@ class ArticleAiQualityReleaseLedger
         if (! in_array($trigger, self::HUMAN_TRIGGERS, true)) {
             return null;
         }
-        $release = $this->usable($article, $latest) ?? $this->carryForward($article, $latest, $adminId);
+        $release = $this->usable($article, $latest) ?? $this->carryForward($article, $latest, $adminId, $basisCurrent);
         if ($release && $release->used_at === null) {
             $release->forceFill(['used_at' => now()])->save();
         }
@@ -153,31 +159,45 @@ class ArticleAiQualityReleaseLedger
     /**
      * 当前正文尚未被推翻的禁止发布结论。
      *
-     * 重检排队、失败、超时、依据过期或抽样结果都不能推翻它，只有同一正文新的完整质检结论可以。
+     * 只有同一正文新的完整质检可以推翻它，且得分要达到当时的放行线，所以事后调低分数线、关闭质检或更换任务都不起作用。
+     * 重检排队、失败、超时、依据过期、抽样结果，以及仅按新分数线重算的结果也不能推翻它，除非分数线由超级管理员调整。
      */
     public function standingRefusal(Article $article): ?ArticleAiQualityCheck
     {
+        $refused = $this->conclusionQuery($article)->where(static fn (Builder $query) => $query
+            ->where('decision', 'blocked')
+            ->orWhere(static fn (Builder $low) => $low->where('decision', 'needs_review')->whereColumn('score', '<', 'manual_override_min_score')));
+        if (! $refused->exists()) {
+            return null;
+        }
+        $reinspectedScore = null;
+        $newest = true;
         foreach ($this->conclusions($article) as $check) {
+            $recalculation = data_get($check->execution_meta, 'threshold_recalculation');
             if ($this->isRefusal($check)) {
-                return $check;
+                // 重算得出的禁止结论只代表当时的分数线，之后分数线恢复时以原质检结论为准。
+                if (($recalculation === null || $newest)
+                    && ($reinspectedScore === null || $reinspectedScore < (int) $check->manual_override_min_score)) {
+                    return $check;
+                }
+            } elseif ($recalculation !== null) {
+                if (data_get($recalculation, 'lifts_refusal') === true) {
+                    return null;
+                }
+            } elseif ((string) $check->inspection_scope !== 'fallback_sampled') {
+                $reinspectedScore = max($reinspectedScore ?? 0, (int) $check->score);
             }
-            if ((string) $check->inspection_scope !== 'fallback_sampled') {
-                return null;
-            }
+            $newest = false;
         }
 
         return null;
     }
 
-    public function isHostedTask(Article $article): bool
+    /** 托管站文章：所属任务面向托管站，或文章已单独分配给托管站。 */
+    public function isHostedArticle(Article $article): bool
     {
-        return (int) $article->task_id > 0 && Task::query()
-            ->whereKey((int) $article->task_id)
-            ->whereHas('distributionChannels', static fn ($query) => $query->where(
-                'channel_type',
-                DistributionChannel::TYPE_HOSTED_SITE,
-            ))
-            ->exists();
+        return ((int) $article->task_id > 0 && Task::withTrashed()->whereKey((int) $article->task_id)->forHostedSite()->exists())
+            || $article->hostedSiteAssignment()->exists();
     }
 
     /**
@@ -187,8 +207,7 @@ class ArticleAiQualityReleaseLedger
     private function covers(ArticleAiQualityRelease $release, Article $article, ?ArticleAiQualityCheck $latest): bool
     {
         $seenCheckId = (int) $release->article_ai_quality_check_id;
-        $refusal = $this->standingRefusal($article);
-        if ($refusal && (int) $refusal->id > $seenCheckId && data_get($release->acknowledged, 'refused') !== true) {
+        if (data_get($release->acknowledged, 'refused') !== true && $this->standingRefusal($article) !== null) {
             return false;
         }
         $concluded = $latest && (string) $latest->status === 'completed' && in_array((string) $latest->decision, self::CONCLUSIONS, true);
@@ -203,22 +222,27 @@ class ArticleAiQualityReleaseLedger
         return $this->introducesNothingNew($release, $latest, contentUnchanged: true);
     }
 
-    /** @return Collection<int, ArticleAiQualityCheck> 同一正文已得出的结论，新的在前；过期的结论仍保留当时的判定。 */
-    private function conclusions(Article $article): Collection
+    /** @return LazyCollection<int, ArticleAiQualityCheck> 同一正文已得出的结论，新的在前；过期的结论仍保留当时的判定。 */
+    private function conclusions(Article $article): LazyCollection
+    {
+        $hash = ArticleContentIdentity::hash($article);
+
+        return $this->conclusionQuery($article)
+            ->lazyByIdDesc(20)
+            ->filter(static fn (ArticleAiQualityCheck $check): bool => hash_equals($hash, ArticleContentIdentity::hash((array) $check->article_snapshot)));
+    }
+
+    /** @return Builder<ArticleAiQualityCheck> */
+    private function conclusionQuery(Article $article): Builder
     {
         return ArticleAiQualityCheck::query()
             ->where('article_id', (int) $article->id)
             ->where('gate_applied', true)
-            ->whereIn('decision', self::CONCLUSIONS)
-            ->latest('id')
-            ->limit(20)
-            ->get()
-            ->filter(static fn (ArticleAiQualityCheck $check): bool => ArticleContentIdentity::same($article, (array) $check->article_snapshot))
-            ->values();
+            ->whereIn('decision', self::CONCLUSIONS);
     }
 
     /** 正文修改并重检后，剩余问题都已被确认过时，本次点击发布的人可沿用原审核级放行，并单独留痕。 */
-    private function carryForward(Article $article, ?ArticleAiQualityCheck $latest, ?int $adminId): ?ArticleAiQualityRelease
+    private function carryForward(Article $article, ?ArticleAiQualityCheck $latest, ?int $adminId, Closure $basisCurrent): ?ArticleAiQualityRelease
     {
         $admin = $adminId ? Admin::query()->find($adminId) : null;
         if (! $admin || ! $latest || ! $this->withinReviewerReach($latest)
@@ -232,7 +256,9 @@ class ArticleAiQualityReleaseLedger
             || (int) $previous->task_id !== (int) $article->task_id
             || ! $this->introducesNothingNew($previous, $latest, contentUnchanged: false)
             || ! $admin->hasPermission('articles.manage')
-            || ($this->isHostedTask($article) && ! $admin->canManageProtectedWorkflows())) {
+            || ($this->isHostedArticle($article) && ! $admin->canManageProtectedWorkflows())
+            || $this->standingRefusal($article) !== null
+            || ! $basisCurrent()) {
             return null;
         }
 

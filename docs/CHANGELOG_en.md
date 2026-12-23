@@ -19,13 +19,14 @@ This document tracks user-facing updates in the public repository. For future Gi
 
 - Add a publishing progress panel to the article editor that explains what is blocking, what to do next, and who can do it. Every blocking state has an exit.
 - Add human releases: article managers release results that need review, administrators release failed, timed-out, or unavailable inspections, and only super administrators release refused articles. A release needs a reason, is bound to the current text, leaves an audit record, and does not change automatic publishing standards.
+- Keep a refusal in force when inspection is switched off, the article moves to another task, or an ordinary account lowers the score thresholds. Lifting it takes an edit, a full recheck that passes, or a super administrator.
 - Keep the inspection and approval when only whitespace or line endings change. Publishing after editing an approved article keeps the edit and continues once it is approved again.
 - Move the decision policy to `score-release-2`: a serious issue needs a quote from the article and valid evidence to refuse publishing, and missing evidence goes to human review. Earlier results stay valid without a bulk recheck.
 - When automatic optimization is switched off system-wide, passed articles can be published by hand, and those that reach the task's target score can publish automatically, except on hosted sites. See the [inspection runbook (Chinese)](ai-quality-inspection-runbook.md).
 
 #### Security and dependencies
 
-- Strengthen project isolation for city subsites, tasks, and the AI Butler, limit hosted-site work in the AI Butler to super administrators, and fix starting and enqueueing tasks from the AI Butler.
+- Strengthen project isolation for city subsites, tasks, and the AI Butler, limit hosted-site article and task work in the AI Butler to super administrators, open topics there by site access, and fix starting and enqueueing tasks from the AI Butler.
 - Strengthen login, password, and token protection: uniform login failure messages, rate limits on password checks, and immediate revocation of old tokens after a password change.
 - Strengthen upload and signature checks in target-site packages. Download and redeploy the package on every existing target site.
 - Generate separate database and Reverb secrets for new one-click installations, and expose only browser Reverb connections through Nginx. Manual deployments need `REVERB_BROADCAST_HOST`, `REVERB_BROADCAST_PORT`, and `REVERB_BROADCAST_SCHEME`.

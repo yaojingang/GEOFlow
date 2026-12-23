@@ -6,7 +6,6 @@ use App\Data\Admin\ProjectScope;
 use App\Models\Admin;
 use App\Models\Article;
 use App\Models\ArticleAiOptimizationRun;
-use App\Models\DistributionChannel;
 use App\Models\KnowledgeBase;
 use App\Models\Project;
 use App\Models\Task;
@@ -17,6 +16,7 @@ use App\Services\Admin\ProjectContextResolver;
 use App\Services\Admin\ProjectScopedQueryService;
 use App\Services\Admin\ProjectService;
 use App\Services\GeoFlow\ArticleAiOptimizationCoordinator;
+use App\Services\GeoFlow\ArticleAiQualityReleaseLedger;
 use App\Services\GeoFlow\ArticleGeoFlowService;
 use App\Services\GeoFlow\KnowledgeChunkSyncCoordinator;
 use App\Services\GeoFlow\MaterialLibraryService;
@@ -699,6 +699,11 @@ final readonly class Phase2ContentCapabilities
                 if ($projectScope->shouldFilterQueries()) {
                     $query->whereIn('site_key', $projectScope->siteKeys ?: ['__none__']);
                 }
+                if (! $admin->canManageProtectedWorkflows()) {
+                    $resolver = app(ProjectContextResolver::class);
+                    $query->whereIn('site_key', Topic::query()->distinct()->pluck('site_key')
+                        ->filter(static fn (string $siteKey): bool => $resolver->canAccessSiteKey($admin, $siteKey))->values());
+                }
 
                 return [
                     'ok' => true,
@@ -710,7 +715,7 @@ final readonly class Phase2ContentCapabilities
             })(),
             'detail' => (function () use ($admin, $projectScope, $arguments): array {
                 $this->requirePermission($admin, 'topics.view');
-                $topic = $this->assertTopicInScope((int) ($arguments['topic_id'] ?? 0), $projectScope);
+                $topic = $this->assertTopicInScope($admin, (int) ($arguments['topic_id'] ?? 0), $projectScope);
 
                 return [
                     'ok' => true,
@@ -722,7 +727,7 @@ final readonly class Phase2ContentCapabilities
             })(),
             'publish' => (function () use ($admin, $projectScope, $arguments): array {
                 $this->requirePermission($admin, 'topics.manage');
-                $topic = $this->assertTopicInScope((int) ($arguments['topic_id'] ?? 0), $projectScope);
+                $topic = $this->assertTopicInScope($admin, (int) ($arguments['topic_id'] ?? 0), $projectScope);
                 $expectedVersion = (int) ($arguments['expected_version'] ?? $topic->draft_version ?? 1);
                 $revision = $this->topics->publish($topic, $expectedVersion, (int) $admin->getKey());
 
@@ -736,7 +741,7 @@ final readonly class Phase2ContentCapabilities
             })(),
             'withdraw' => (function () use ($admin, $projectScope, $arguments): array {
                 $this->requirePermission($admin, 'topics.manage');
-                $topic = $this->assertTopicInScope((int) ($arguments['topic_id'] ?? 0), $projectScope);
+                $topic = $this->assertTopicInScope($admin, (int) ($arguments['topic_id'] ?? 0), $projectScope);
                 $updated = $this->topics->withdraw($topic, (int) $admin->getKey());
 
                 return [
@@ -992,42 +997,31 @@ final readonly class Phase2ContentCapabilities
         return $article;
     }
 
-    private function assertTopicInScope(int $topicId, ProjectScope $projectScope): Topic
+    /** 与后台专题页同一口径：除项目范围外，还要求账号可以访问专题所属站点。 */
+    private function assertTopicInScope(Admin $admin, int $topicId, ProjectScope $projectScope): Topic
     {
         $query = Topic::query()->whereKey($topicId);
         if ($projectScope->shouldFilterQueries()) {
             $query->whereIn('site_key', $projectScope->siteKeys ?: ['__none__']);
         }
         $topic = $query->first();
-        if (! $topic instanceof Topic) {
+        if (! $topic instanceof Topic || ! app(ProjectContextResolver::class)->canAccessSiteKey($admin, (string) $topic->site_key)) {
             throw new HttpException(404, '未找到目标专题或无权访问该项目下的专题。');
         }
 
         return $topic;
     }
 
-    /** 与后台任务页同一口径：关联托管站渠道，或面向非主站的专题任务。 */
-    private function isHostedTask(int $taskId): bool
-    {
-        return $taskId > 0 && Task::withTrashed()
-            ->whereKey($taskId)
-            ->where(static fn ($query) => $query
-                ->whereHas('distributionChannels', static fn ($channels) => $channels->where('channel_type', DistributionChannel::TYPE_HOSTED_SITE))
-                ->orWhere(static fn ($topics) => $topics->where('content_type', 'topic')->where('target_site_key', '!=', 'primary')))
-            ->exists();
-    }
-
     private function assertHostedTaskPrivilege(Admin $admin, Task $task): void
     {
-        if (! $admin->canManageProtectedWorkflows() && $this->isHostedTask((int) $task->getKey())) {
+        if (! $admin->canManageProtectedWorkflows() && Task::withTrashed()->whereKey($task->getKey())->forHostedSite()->exists()) {
             throw new AuthorizationException('Hosted-site tasks can only be modified by super_admin.');
         }
     }
 
     private function assertHostedArticlePrivilege(Admin $admin, Article $article): void
     {
-        if (! $admin->canManageProtectedWorkflows()
-            && ($this->isHostedTask((int) $article->task_id) || $article->hostedSiteAssignment()->exists())) {
+        if (! $admin->canManageProtectedWorkflows() && app(ArticleAiQualityReleaseLedger::class)->isHostedArticle($article)) {
             throw new AuthorizationException('Hosted-site articles can only be modified by super_admin.');
         }
     }

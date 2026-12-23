@@ -173,7 +173,10 @@ class ArticleAiQualityGate
             $article->setRelation('task', $task);
         }
         $policy = $this->policyResolver->resolve($article);
-        if (! ($policy['required'] ?? false)) {
+        $required = (bool) ($policy['required'] ?? false);
+        $refusal = $this->releaseLedger->standingRefusal($article);
+        // 关闭质检或更换任务不会撤销已有的禁止结论；此前已经发布的文章不受影响。
+        if (! $required && ($refusal === null || (string) $article->status === 'published')) {
             return null;
         }
         $check = ArticleAiQualityCheck::query()
@@ -182,9 +185,13 @@ class ArticleAiQualityGate
             ->latest('id')
             ->lockForUpdate()
             ->first();
-        // 人工放行只服务于人工发布及其后续交付，自动发布不会进入这里。
-        if ($this->releaseLedger->honour($article, $check, $trigger, $adminId)) {
+        // 放行台账只服务于人工发布及其后续交付，自动发布不会进入这里。
+        $basisCurrent = fn (): bool => $check !== null && $this->publicationEligibility->qualityBasisCurrent($article, $check, $policy);
+        if ($this->releaseLedger->honour($article, $check, $trigger, $adminId, $basisCurrent)) {
             return $check;
+        }
+        if (! $required) {
+            throw $this->refusedException($refusal);
         }
         $optimization = ArticleAiOptimizationRun::query()
             ->where('article_id', (int) $article->id)
@@ -326,7 +333,6 @@ class ArticleAiQualityGate
                 ->where('inspection_scope', 'fallback_sampled')
                 ->update([
                     'status' => 'stale',
-                    'decision' => null,
                     'active_dedupe_key' => null,
                     'error_code' => 'sampling_policy_disabled',
                     'error_message' => '抽样质检授权或覆盖条件已失效，需要执行全文质检。',
@@ -357,6 +363,11 @@ class ArticleAiQualityGate
                     $resumed->sourceCheck,
                 );
             }
+        }
+
+        // 最新结果可能只是抽样、按新分数线重算，或沿用旧的确认标记，都不能替代对禁止结论的处理。
+        if ($refusal !== null && ! $this->releaseLedger->isRefusal($check)) {
+            throw $this->refusedException($check);
         }
 
         if ($check->decision === 'passed') {
@@ -424,6 +435,15 @@ class ArticleAiQualityGate
             $check->decision === 'blocked'
                 ? 'AI 质检发现严重问题，文章禁止发布。'
                 : 'AI 质检未通过，文章需要人工审核。',
+            $check,
+        );
+    }
+
+    private function refusedException(?ArticleAiQualityCheck $check): ArticleAiQualityGateException
+    {
+        return new ArticleAiQualityGateException(
+            'article_ai_quality_blocked',
+            '当前正文已被 AI 质检判定禁止发布，请修改正文，或由超级管理员放行。',
             $check,
         );
     }

@@ -90,6 +90,43 @@ class DistributionTargetAgentSecurityTest extends TestCase
         $this->assertSame(['exported.svg', 'logo.svg', 'photo-php.png', 'photo.png'], $files);
     }
 
+    public function test_vector_images_are_accepted_only_when_every_parsed_part_is_passive(): void
+    {
+        $svg = static fn (string $body, string $attributes = ''): string => '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '.$attributes.'>'.$body.'</svg>';
+        $rejected = [
+            'prefixed-script' => $svg('<s:script>1</s:script>', 'xmlns:s="http://www.w3.org/2000/svg"'),
+            'xhtml-script' => $svg('<h:script>1</h:script>', 'xmlns:h="http://www.w3.org/1999/xhtml"'),
+            'metadata-script' => $svg('<metadata><h:script xmlns:h="http://www.w3.org/1999/xhtml">1</h:script></metadata>'),
+            'entity-href' => $svg('<use xlink:href="java&#115;cript:1"/>'),
+            'spaced-href' => $svg('<use href="java&#10;script:1"/>'),
+            'data-document' => $svg('<image href="data:image/svg+xml;base64,PHN2Zy8+"/>'),
+            'link' => $svg('<a href="https://example.test"><rect/></a>'),
+            'animated-link' => $svg('<rect><set attributeName="href" to="javascript:1"/></rect>'),
+            'event' => $svg('<rect onclick="1"/>'),
+            'foreign' => $svg('<foreignObject/>'),
+            'stylesheet' => '<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="https://example.test/x.xsl"?>'.$svg('<g/>'),
+            'css-import' => $svg('<style>@import url(https://example.test/x.css);</style>'),
+            'broken' => '<svg xmlns="http://www.w3.org/2000/svg"><g></svg>',
+        ];
+        $accepted = [
+            'gradient' => $svg('<defs><linearGradient id="a"><stop offset="0" stop-color="#fff"/></linearGradient></defs><style>.b{fill:url(#a)}</style><path class="b" d="M0 0h1v1z"/>'),
+            'reused' => $svg('<defs><path id="a" d="M0 0h1v1z"/></defs><use xlink:href="#a"/>'),
+            'embedded' => $svg('<image href="data:image/png;base64,'.self::PNG.'"/>'),
+            'editor' => $svg('<i:namedview/><metadata><r:RDF><r:Description r:about=""/></r:RDF></metadata><g i:label="x"/>',
+                'xmlns:i="http://www.inkscape.org/namespaces/inkscape" xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"'),
+        ];
+        $images = [];
+        foreach ($rejected + $accepted as $name => $content) {
+            $images[] = $this->asset('/storage/'.$name.'.svg', $name.'.svg', $content);
+        }
+
+        $response = $this->publish($images);
+
+        $this->assertSame(200, $response->status(), $response->body());
+        $files = array_map(static fn (string $file): string => basename($file, '.svg'), glob($this->extractPath.'/assets/images/*') ?: []);
+        $this->assertEqualsCanonicalizing(array_keys($accepted), $files);
+    }
+
     public function test_a_signed_write_request_is_accepted_only_once(): void
     {
         $body = (string) json_encode(['article' => $this->article()]);
