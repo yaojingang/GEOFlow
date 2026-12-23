@@ -222,6 +222,8 @@ return [
             'connection' => 'redis',
             'queue' => ['geoflow-generation', 'theme-replication'],
             'balance' => false,
+            // Redis 只保留有空闲名额的执行，自动伸缩看不到积压；固定进程数才能用满并发上限。
+            'minProcesses' => max(1, min(64, (int) env('GEOFLOW_TASK_GENERATION_CONCURRENCY', 2))),
             'maxProcesses' => max(1, min(64, (int) env('GEOFLOW_TASK_GENERATION_CONCURRENCY', 2))),
             'maxTime' => 3600,
             'maxJobs' => 100,
