@@ -198,9 +198,12 @@ class ArticleWorkflowTransitionService
 
                     return $locked->refresh();
                 }
+                $this->keepDeliveredState($before, $locked);
 
                 return $exception;
             } catch (ArticleRiskGateException $exception) {
+                $this->keepDeliveredState($before, $locked);
+
                 return $exception;
             }
             $state = ArticleWorkflow::normalizeForPublishScope([
@@ -230,6 +233,14 @@ class ArticleWorkflowTransitionService
         }
 
         return $result;
+    }
+
+    /** 仅分发的文章交付后再次点击发布被拒绝时，保留原来的已发布状态，不影响已有的交付。 */
+    private function keepDeliveredState(Article $before, Article $locked): void
+    {
+        if ($this->releaseLedger->isPublished($before)) {
+            $locked->update(['publication_intent' => $before->publication_intent]);
+        }
     }
 
     /**

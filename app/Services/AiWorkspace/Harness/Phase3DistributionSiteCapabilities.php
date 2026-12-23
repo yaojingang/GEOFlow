@@ -136,10 +136,6 @@ final readonly class Phase3DistributionSiteCapabilities
                 if (isset($arguments['status']) && is_string($arguments['status']) && ! in_array($arguments['status'], ['draft', 'published', 'hidden'], true)) {
                     throw new InvalidArgumentException('Subsite article status must be draft, published, or hidden.');
                 }
-                if (($arguments['status'] ?? null) === CitySubsiteArticle::STATUS_PUBLISHED && $row->status !== CitySubsiteArticle::STATUS_PUBLISHED
-                    && $row->article !== null && app(ArticleAiQualityReleaseLedger::class)->barsDisplay($row->article)) {
-                    throw new AuthorizationException(__('article_quality_flow.errors.refused_forbidden'));
-                }
                 $updates = array_filter([
                     'custom_title' => array_key_exists('custom_title', $arguments) ? (string) $arguments['custom_title'] : null,
                     'custom_excerpt' => array_key_exists('custom_excerpt', $arguments) ? (string) $arguments['custom_excerpt'] : null,
@@ -147,7 +143,13 @@ final readonly class Phase3DistributionSiteCapabilities
                     'custom_meta_description' => array_key_exists('custom_meta_description', $arguments) ? (string) $arguments['custom_meta_description'] : null,
                     'status' => isset($arguments['status']) && is_string($arguments['status']) ? $arguments['status'] : null,
                 ], static fn (mixed $v): bool => $v !== null);
-                $row->forceFill($updates)->save();
+                DB::transaction(static function () use ($row, $updates): void {
+                    if (($updates['status'] ?? null) === CitySubsiteArticle::STATUS_PUBLISHED
+                        && app(ArticleAiQualityReleaseLedger::class)->barsCitySubsiteDisplay($row)) {
+                        throw new AuthorizationException(__('article_quality_flow.errors.refused_forbidden'));
+                    }
+                    $row->forceFill($updates)->save();
+                });
 
                 return [
                     'ok' => true,

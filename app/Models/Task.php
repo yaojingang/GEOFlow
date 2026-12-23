@@ -239,6 +239,7 @@ class Task extends Model
             'ai_quality_model_id' => 'integer',
             'ai_quality_pass_score' => 'integer',
             'ai_quality_manual_override_min_score' => 'integer',
+            'ai_quality_authorized_release_line' => 'integer',
             'model_access_admin_id' => 'integer',
             'model_access_policy_version' => 'integer',
         ];

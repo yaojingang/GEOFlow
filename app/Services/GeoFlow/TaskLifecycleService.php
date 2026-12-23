@@ -500,9 +500,9 @@ class TaskLifecycleService
         $samplingWasDisabled = false;
         $preserveWorkflowArticleIds = [];
         $thresholdsOnlyChanged = false;
-        $releaseLineChanged = false;
+        $lineAuthorized = false;
 
-        DB::transaction(function () use (&$thresholdsOnlyChanged, &$releaseLineChanged, &$qualityConfigurationChanged, &$qualityControlConfigurationChanged, &$optimizationLevelChanged, &$optimizationWasDisabled, &$samplingWasDisabled, &$preserveWorkflowArticleIds, $normalized, $knowledgeBaseIdsProvided, $knowledgeBaseIds, $status, $taskId, $canManageHostedTask, $auditAdminId, $apiTokenId, $qualityConfigurationRequested, $expectedQualityVersion, $accessAdmin): void {
+        DB::transaction(function () use (&$thresholdsOnlyChanged, &$lineAuthorized, &$qualityConfigurationChanged, &$qualityControlConfigurationChanged, &$optimizationLevelChanged, &$optimizationWasDisabled, &$samplingWasDisabled, &$preserveWorkflowArticleIds, $normalized, $knowledgeBaseIdsProvided, $knowledgeBaseIds, $status, $taskId, $canManageHostedTask, $auditAdminId, $apiTokenId, $qualityConfigurationRequested, $expectedQualityVersion, $accessAdmin): void {
             $current = Task::query()
                 ->whereKey($taskId)
                 ->lockForUpdate()
@@ -528,6 +528,7 @@ class TaskLifecycleService
                     'ai_quality_model_id',
                     'ai_quality_pass_score',
                     'ai_quality_manual_override_min_score',
+                    'ai_quality_authorized_release_line',
                     'ai_model_id',
                     'model_selection_mode',
                     'publish_scope',
@@ -647,6 +648,13 @@ class TaskLifecycleService
                 }
             }
             $releaseLineChanged = in_array('ai_quality_manual_override_min_score', $changedQualityFields, true);
+            $lineAuthorized = $releaseLineChanged && $accessAdmin?->hasPermission(ArticleAiQualityReleaseService::REFUSED_PERMISSION);
+            if ($releaseLineChanged) {
+                // 其他账号首次调整时记下原来的放行线，之后以超级管理员的设定为准。
+                $normalized['ai_quality_authorized_release_line'] = $lineAuthorized
+                    ? (int) $normalized['ai_quality_manual_override_min_score']
+                    : (int) ($current->ai_quality_authorized_release_line ?? $current->ai_quality_manual_override_min_score);
+            }
             $thresholdsOnlyChanged = $normalizedCurrentKnowledgeBaseIds === $normalizedEffectiveKnowledgeBaseIds
                 && $changedQualityFields !== []
                 && array_diff($changedQualityFields, ['ai_quality_pass_score', 'ai_quality_manual_override_min_score']) === [];
@@ -779,10 +787,6 @@ class TaskLifecycleService
         });
 
         if ($qualityConfigurationChanged) {
-            $lineAuthorized = $releaseLineChanged && $accessAdmin?->hasPermission(ArticleAiQualityReleaseService::REFUSED_PERMISSION);
-            if ($lineAuthorized) {
-                app(ArticleAiQualityReleaseLedger::class)->adoptReleaseLine($taskId, (int) $normalized['ai_quality_manual_override_min_score']);
-            }
             $recalculated = $thresholdsOnlyChanged
                 ? app(ArticleAiQualityThresholdRecalculator::class)->forTask($taskId, $lineAuthorized) : [];
             $this->articleAiQualityInvalidationService->invalidateTask(

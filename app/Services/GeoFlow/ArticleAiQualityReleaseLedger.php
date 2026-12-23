@@ -47,7 +47,8 @@ class ArticleAiQualityReleaseLedger
         if (in_array($trigger, self::DELIVERY_TRIGGERS, true)) {
             $release = $this->usable($article, $latest);
 
-            return $release?->used_at !== null ? $release : null;
+            // 已经发布的文章没有新的发布动作可以“使用”放行单，放行后直接恢复交付。
+            return $release && ($release->used_at !== null || $this->isPublished($article)) ? $release : null;
         }
         if (! in_array($trigger, self::HUMAN_TRIGGERS, true)) {
             return null;
@@ -109,7 +110,8 @@ class ArticleAiQualityReleaseLedger
             'decision' => $check?->decision,
             'score' => $check?->score,
             'acknowledged' => $this->acknowledgement($check) + [
-                'refused' => $this->standingRefusal($article) !== null,
+                // 只有超级管理员的放行才算处理了禁止结论；其他账号放行已发布文章的技术问题时，旧结论仍然有效。
+                'refused' => $admin->hasPermission(ArticleAiQualityReleaseService::REFUSED_PERMISSION) && $this->standingRefusal($article) !== null,
                 'body_hash' => ArticleContentIdentity::bodyHash($article),
             ],
             'reason' => $reason,
@@ -165,7 +167,7 @@ class ArticleAiQualityReleaseLedger
      *
      * 只有新的完整质检可以推翻它，且得分要达到当时的放行线，所以事后调低分数线、关闭质检、更换任务或只改关键词都不起作用。
      * 重检排队、失败、超时、依据过期、抽样结果，以及仅按新分数线重算的结果也不能推翻它。
-     * 超级管理员调整过放行线的，以其最近一次设定的放行线为准。
+     * 其他账号临时调高分数线期间得出的结论，恢复后重新质检时按超级管理员认可的放行线比较。
      */
     public function standingRefusal(Article $article): ?ArticleAiQualityCheck
     {
@@ -179,9 +181,8 @@ class ArticleAiQualityReleaseLedger
             // 普通账号调整分数线后的重算只代表当时的分数线，不是新的判断。
             $judged = $recalculation === null || data_get($recalculation, 'authorized') === true;
             if ($this->isRefusal($check)) {
-                $line = (int) data_get($check->execution_meta, 'authorized_release_line', $check->manual_override_min_score);
                 if (($judged || ($newest && (int) $check->score < $this->currentReleaseLine($article, $check)))
-                    && ($reinspectedScore === null || $reinspectedScore < $line)) {
+                    && ($reinspectedScore === null || $reinspectedScore < $this->authorizedReleaseLine($check))) {
                     return $check;
                 }
             } elseif ($judged && (string) $check->inspection_scope !== 'fallback_sampled') {
@@ -194,7 +195,7 @@ class ArticleAiQualityReleaseLedger
     }
 
     /**
-     * 本次发布或交付需要超级管理员处理的禁止结论。正文已经发布时不追溯旧结论，只看最新一次质检。
+     * 本次发布或交付需要超级管理员处理的禁止结论。正文已经发布时不追溯旧结论，只看最近一次得出的结论。
      *
      * @param  bool  $required  当前是否要求质检；已发布的文章关闭质检后不受影响
      */
@@ -203,9 +204,12 @@ class ArticleAiQualityReleaseLedger
         if (! $this->isPublished($article)) {
             return $this->standingRefusal($article);
         }
-        $latest = $required ? $article->latestAiQualityCheck : null;
+        if (! $required || ! $this->whereRefused($this->conclusionQuery($article))->exists()) {
+            return null;
+        }
+        $latest = $this->conclusions($article, ArticleContentIdentity::bodyHash(...))->first();
 
-        return $latest && (string) $latest->status === 'completed' && $this->isRefusal($latest) ? $latest : null;
+        return $latest && $this->isRefusal($latest) ? $latest : null;
     }
 
     /** 已通过发布门禁：在主站发布，或仅分发的任务已完成发布（保存为私有，且没有待处理的发布安排）。 */
@@ -215,12 +219,23 @@ class ArticleAiQualityReleaseLedger
             || ((string) $article->status === 'private' && (string) $article->publication_intent === 'none');
     }
 
-    /** 未发布的正文被禁止且没有放行时，不能改从城市分站等入口对外展示。 */
+    /** 正文被禁止且没有放行时，不能从城市分站等入口展示到新的位置。任务是否开启质检不影响判断。 */
     public function barsDisplay(Article $article): bool
     {
-        return ! $this->isPublished($article)
-            && $this->standingRefusal($article) !== null
-            && $this->usable($article, $article->latestAiQualityCheck) === null;
+        $refusal = $this->pendingRefusal($article, true);
+
+        return $refusal !== null && ! $this->refusalReleased($article, $refusal);
+    }
+
+    /** 城市分站的文章记录能否开始展示。会锁定文章，避免检查后正文被改掉；回收站中的文章恢复后会立即展示，同样检查。 */
+    public function barsCitySubsiteDisplay(CitySubsiteArticle $item): bool
+    {
+        if ((string) $item->status === CitySubsiteArticle::STATUS_PUBLISHED) {
+            return false;
+        }
+        $article = Article::withTrashed()->whereKey((int) $item->article_id)->lockForUpdate()->first();
+
+        return $article !== null && $this->barsDisplay($article);
     }
 
     /** 本次操作使被禁止的标题和正文开始对外展示；原本就在展示的正文，以及超级管理员放行过的同一正文除外。 */
@@ -232,26 +247,19 @@ class ArticleAiQualityReleaseLedger
         }
         $refusal = $this->standingRefusal($article);
 
-        return $refusal !== null && ! ArticleAiQualityRelease::query()
+        return $refusal !== null && ! $this->refusalReleased($article, $refusal);
+    }
+
+    /** 超级管理员在该禁止结论之后放行过同一标题和正文。 */
+    private function refusalReleased(Article $article, ArticleAiQualityCheck $refusal): bool
+    {
+        return ArticleAiQualityRelease::query()
             ->where('article_id', (int) $article->id)
             ->where('article_ai_quality_check_id', '>=', (int) $refusal->id)
             ->whereNull('revoked_at')
             ->get(['id', 'acknowledged'])
             ->contains(static fn (ArticleAiQualityRelease $release): bool => data_get($release->acknowledged, 'refused') === true
                 && data_get($release->acknowledged, 'body_hash') === ArticleContentIdentity::bodyHash($article));
-    }
-
-    /** 超级管理员调整任务的放行线后，已有的禁止结论改按新的放行线比较后续质检。 */
-    public function adoptReleaseLine(int $taskId, int $releaseLine): void
-    {
-        $this->whereRefused(ArticleAiQualityCheck::query())
-            ->where('gate_applied', true)
-            ->whereIn('article_id', Article::query()->where('task_id', $taskId)->select('id'))
-            ->lazyById(100)
-            ->each(static function (ArticleAiQualityCheck $check) use ($releaseLine): void {
-                $check->timestamps = false;
-                $check->forceFill(['execution_meta' => array_replace((array) $check->execution_meta, ['authorized_release_line' => $releaseLine])])->save();
-            });
     }
 
     /** 托管站文章：所属任务面向托管站，或文章已单独分配给托管站。 */
@@ -294,6 +302,16 @@ class ArticleAiQualityReleaseLedger
     private function currentReleaseLine(Article $article, ArticleAiQualityCheck $check): int
     {
         return (int) ($article->task->ai_quality_manual_override_min_score ?? $check->manual_override_min_score);
+    }
+
+    /** 重新质检需要达到的放行线：质检时的放行线；其他账号后来调整过的，不高于超级管理员认可的放行线。 */
+    private function authorizedReleaseLine(ArticleAiQualityCheck $check): int
+    {
+        $authorized = $check->task_id
+            ? Task::withTrashed()->whereKey((int) $check->task_id)->value('ai_quality_authorized_release_line')
+            : null;
+
+        return min((int) $check->manual_override_min_score, (int) ($authorized ?? $check->manual_override_min_score));
     }
 
     /**

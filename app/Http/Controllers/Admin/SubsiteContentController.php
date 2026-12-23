@@ -214,10 +214,29 @@ class SubsiteContentController extends Controller
             'custom_meta_description' => ['nullable', 'string', 'max:500'],
             'reset_overrides' => ['nullable', 'boolean'],
         ]);
-        if ($data['status'] === CitySubsiteArticle::STATUS_PUBLISHED && $this->shownForTheFirstTimeWhileRefused($item)) {
+
+        $saved = DB::transaction(function () use ($request, $data, $item): bool {
+            if ($data['status'] === CitySubsiteArticle::STATUS_PUBLISHED && $this->releaseLedger->barsCitySubsiteDisplay($item)) {
+                return false;
+            }
+            $this->saveArticleOverrides($request, $data, $item);
+
+            return true;
+        });
+        if (! $saved) {
             return back()->withInput()->withErrors(__('article_quality_flow.errors.refused_forbidden'));
         }
 
+        $this->recountSubsiteArticles((int) $item->city_subsite_id);
+
+        return redirect()
+            ->route('admin.subsite-contents.index', ['tab' => 'articles', 'subsite_id' => $item->city_subsite_id])
+            ->with('message', '分站文章内容已保存（主站原文不受影响）。');
+    }
+
+    /** @param array<string, mixed> $data */
+    private function saveArticleOverrides(Request $request, array $data, CitySubsiteArticle $item): void
+    {
         if ($request->boolean('reset_overrides')) {
             $item->forceFill([
                 'custom_title' => null,
@@ -240,12 +259,6 @@ class SubsiteContentController extends Controller
                 'published_at' => $data['status'] === CitySubsiteArticle::STATUS_PUBLISHED ? ($item->published_at ?? now()) : $item->published_at,
             ])->save();
         }
-
-        $this->recountSubsiteArticles((int) $item->city_subsite_id);
-
-        return redirect()
-            ->route('admin.subsite-contents.index', ['tab' => 'articles', 'subsite_id' => $item->city_subsite_id])
-            ->with('message', '分站文章内容已保存（主站原文不受影响）。');
     }
 
     public function batchArticles(Request $request): RedirectResponse
@@ -266,15 +279,14 @@ class SubsiteContentController extends Controller
         if ($data['action'] === 'transfer' && ! empty($data['target_subsite_id'])) {
             $this->access->assertSubsite($admin, (int) $data['target_subsite_id']);
         }
-        if ($data['action'] === 'publish' && $items->load('article.task')
-            ->contains(fn (CitySubsiteArticle $item): bool => $this->shownForTheFirstTimeWhileRefused($item))) {
-            return back()->withErrors(__('article_quality_flow.errors.refused_forbidden'));
-        }
 
         $affectedSubsiteIds = $items->pluck('city_subsite_id')->unique()->all();
 
-        DB::transaction(function () use ($data, $items, &$affectedSubsiteIds): void {
+        $saved = DB::transaction(function () use ($data, $items, &$affectedSubsiteIds): bool {
             if ($data['action'] === 'publish') {
+                if ($items->sortBy('article_id')->contains(fn (CitySubsiteArticle $item): bool => $this->releaseLedger->barsCitySubsiteDisplay($item))) {
+                    return false;
+                }
                 CitySubsiteArticle::query()->whereIn('id', $items->pluck('id'))->update([
                     'status' => CitySubsiteArticle::STATUS_PUBLISHED,
                     'published_at' => now(),
@@ -298,21 +310,18 @@ class SubsiteContentController extends Controller
                     }
                 }
             }
+
+            return true;
         });
+        if (! $saved) {
+            return back()->withErrors(__('article_quality_flow.errors.refused_forbidden'));
+        }
 
         foreach (array_unique($affectedSubsiteIds) as $sid) {
             $this->recountSubsiteArticles((int) $sid);
         }
 
         return back()->with('message', sprintf('已完成对 %d 条分站文章的批量操作。', $items->count()));
-    }
-
-    /** 尚未在分站展示的文章，正文被质检禁止且没有放行时不能开始展示。 */
-    private function shownForTheFirstTimeWhileRefused(CitySubsiteArticle $item): bool
-    {
-        return $item->status !== CitySubsiteArticle::STATUS_PUBLISHED
-            && $item->article !== null
-            && $this->releaseLedger->barsDisplay($item->article);
     }
 
     public function manualAssignArticle(Request $request): RedirectResponse
@@ -326,9 +335,6 @@ class SubsiteContentController extends Controller
 
         $this->scopedQuery->assertArticlesAccessible($this->authenticatedAdmin(), [(int) $data['article_id']]);
         $article = Article::query()->findOrFail((int) $data['article_id']);
-        if ($this->releaseLedger->barsDisplay($article)) {
-            return back()->withErrors(__('article_quality_flow.errors.refused_forbidden'));
-        }
         $subsites = $this->resolveSubsitesByAdcodes($data['adcodes']);
         if ($subsites->isEmpty()) {
             return back()->withErrors('所选区域暂无已绑定的城市分站，请先在「分发管理 → 城市分站」绑定城市。');
@@ -337,7 +343,11 @@ class SubsiteContentController extends Controller
         $titleTemplate = trim((string) ($data['title_template'] ?? ''));
         $created = 0;
 
-        DB::transaction(function () use ($article, $subsites, $titleTemplate, &$created): void {
+        $assigned = DB::transaction(function () use ($article, $subsites, $titleTemplate, &$created): bool {
+            // 锁定后再检查，避免检查与分配之间正文被改成禁止发布的内容。
+            if ($this->releaseLedger->barsDisplay(Article::query()->lockForUpdate()->findOrFail((int) $article->id))) {
+                return false;
+            }
             foreach ($subsites as $subsite) {
                 $customTitle = null;
                 if ($titleTemplate !== '') {
@@ -361,7 +371,12 @@ class SubsiteContentController extends Controller
                 ])->save();
                 $created++;
             }
+
+            return true;
         });
+        if (! $assigned) {
+            return back()->withErrors(__('article_quality_flow.errors.refused_forbidden'));
+        }
 
         foreach ($subsites as $subsite) {
             $this->recountSubsiteArticles((int) $subsite->id);

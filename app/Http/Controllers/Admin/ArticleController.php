@@ -936,7 +936,6 @@ class ArticleController extends Controller
                 }
 
                 if ($contentChanged) {
-                    app(ArticleAiQualityGate::class)->assertVisibleTextAllowed($before, $lockedArticle);
                     $lockedArticle = $this->articleWorkflowTransitionService->contentChanged($lockedArticle, $adminId);
                     $this->articleAiQualityInvalidationService->invalidateArticle(
                         $lockedArticle,
@@ -956,6 +955,7 @@ class ArticleController extends Controller
                     $lockedArticle = $this->applyHumanFormActions($lockedArticle, $payload, $adminId, $publishRejectedByReview);
                 } catch (ArticleRiskGateException|ArticleAiQualityGateException $exception) {
                     $article = $lockedArticle;
+                    app(ArticleAiQualityGate::class)->assertVisibleTextAllowed($before, $lockedArticle->refresh());
                     if ($contentChanged && $lockedArticle->status === 'published') {
                         throw $exception;
                     }
@@ -967,6 +967,8 @@ class ArticleController extends Controller
 
                     return $exception;
                 }
+                // 按保存后的状态判断：同时改为草稿的文章已不再展示，可以保存任意正文。
+                app(ArticleAiQualityGate::class)->assertVisibleTextAllowed($before, $lockedArticle);
                 if ($contentChanged && $lockedArticle->status === 'published') {
                     app(ArticlePublicationQualityGate::class)->check($lockedArticle, 'published_content_update', $adminId);
                     $eligibility = app(ArticlePublicationEligibilityService::class);
