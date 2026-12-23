@@ -25,6 +25,10 @@ class TaskRun extends Model
         'meta',
         'started_at',
         'finished_at',
+        'lane',
+        'available_at',
+        'dispatched_at',
+        'wait_reason',
     ];
 
     protected function casts(): array
@@ -36,6 +40,8 @@ class TaskRun extends Model
             'meta' => 'array',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
+            'available_at' => 'datetime',
+            'dispatched_at' => 'datetime',
             'model_access_admin_id' => 'integer',
             'ai_config_access_version' => 'integer',
             'requested_ai_model_id' => 'integer',

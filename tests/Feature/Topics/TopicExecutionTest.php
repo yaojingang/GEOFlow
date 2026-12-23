@@ -313,6 +313,38 @@ class TopicExecutionTest extends TestCase
         Queue::assertPushed(ProcessGeoFlowTaskJob::class, 1);
     }
 
+    public function test_generation_failure_cooldown_does_not_hold_back_a_due_topic_publication(): void
+    {
+        Queue::fake();
+        $this->travelTo(now()->startOfMinute());
+        $sources = [$this->article('first'), $this->article('second')];
+        $library = TitleLibrary::query()->create(['name' => 'Cooldown topic titles']);
+        Title::query()->create(['library_id' => $library->id, 'title' => 'GEO Guide']);
+        $task = app(TopicTaskService::class)->save(['name' => 'Cooldown topic', 'target_site_key' => 'primary', 'title_library_id' => $library->id, 'ai_model_id' => $this->model()->id, 'topic_limit' => 3, 'publish_interval' => 3600, 'status' => 'active'], $this->actor());
+        $task->update(['next_publish_at' => now()->addMinutes(2)]);
+        $queue = app(JobQueueService::class);
+        $id = $queue->enqueueTaskJob($task->id);
+        $queue->claimPendingJobById($id, 'topic-cooldown-worker');
+        $context = app(AiExecutionContextFactory::class)->fromTaskRun(TaskRun::query()->findOrFail($id));
+        MarkdownContentWriterAgent::fake([$this->aiOutput($sources), $this->verificationOutput()])->preventStrayPrompts();
+        $out = app(WorkerExecutionService::class)->executeTask($task->id, $context);
+        $queue->completeJob($id, $task->id, null, 1, $out['meta'], $context, $context->executionLeaseToken());
+        $cooldownEndsAt = now()->addMinutes(30);
+        $task->refresh()->update(['next_run_at' => $cooldownEndsAt, 'last_error_at' => now(), 'last_error_message' => 'ai_provider_request_rejected']);
+
+        $this->travel(1)->minutes();
+        $this->artisan('geoflow:schedule-tasks')->assertSuccessful();
+        $this->assertSame(1, TaskRun::query()->where('task_id', $task->id)->count(), 'Nothing is due yet.');
+
+        $this->travel(2)->minutes();
+        $this->artisan('geoflow:schedule-tasks')->assertSuccessful();
+
+        $run = TaskRun::query()->where('task_id', $task->id)->latest('id')->firstOrFail();
+        $this->assertNotSame($id, $run->id);
+        $this->assertSame('control', $run->lane);
+        $this->assertTrue($task->refresh()->next_run_at->equalTo($cooldownEndsAt), 'Generation stays in its cooldown.');
+    }
+
     public function test_task_edit_preserves_progress_and_rejects_stale_configuration(): void
     {
         $service = app(TopicTaskService::class);

@@ -5,6 +5,7 @@ namespace App\Services\GeoFlow;
 use App\Data\Ai\AiExecutionContext;
 use App\Exceptions\AiModelAccessException;
 use App\Exceptions\PermanentAiProviderException;
+use App\Exceptions\TaskRunDeferredException;
 use App\Jobs\ProcessGeoFlowTaskJob;
 use App\Models\Article;
 use App\Models\Task;
@@ -13,7 +14,10 @@ use App\Services\Api\AccountTaskOperations;
 use App\Services\SystemUpdater\RecoveryState;
 use App\Services\Topics\TopicTaskService;
 use App\Support\GeoFlow\AiExecutionErrorSanitizer;
+use App\Support\GeoFlow\TaskQueueLane;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -25,25 +29,67 @@ use Throwable;
  *
  * 职责边界：
  * 1. 管理任务执行记录（`task_runs`）的状态流转：pending -> running -> completed/failed/cancelled。
- * 2. 负责把可执行任务投递到 Laravel 队列（`geoflow` queue），并在失败时按重试策略再次投递。
+ * 2. 记录可执行时间与通道，由 TaskRunDispatcher 按并发名额投递到 Laravel 队列；失败时按退避策略重新等待。
  * 3. 同步回写 `tasks` 的运行态字段（最近成功/失败时间、错误信息等），供后台面板展示。
  *
  * 设计说明：
  * - 这里不再依赖 legacy 的 `job_queue` 表，`task_runs.id` 即当前执行链路中的 job 标识。
- * - 重试次数、可执行时间等临时调度信息放在 `task_runs.meta` 中，避免新增表结构。
+ * - 重试次数等上下文放在 `task_runs.meta`；参与排队筛选的 lane、available_at、dispatched_at 使用独立列。
+ * - lane 为空的记录由升级前的代码写入，已直接投递到 Redis，恢复时仍直接补投。
  */
 class JobQueueService
 {
-    private const ALLOWED_JOB_TYPES = ['generate_article', 'generate_topic', 'city_subsite_sync'];
+    /** 只发布一篇到期草稿，不调用正文模型。 */
+    public const JOB_TYPE_PUBLISH = 'publish_draft';
 
-    private const ALLOWED_PAYLOAD_SOURCES = ['account_enqueue', 'api_enqueue', 'api_manual_start', 'follow_up_generation'];
+    /** 只由系统自动触发、不需要先检查到期草稿的生成来源。 */
+    public const GENERATE_ONLY_SOURCES = ['follow_up_generation', 'scheduled_generation'];
+
+    private const ALLOWED_JOB_TYPES = ['generate_article', 'generate_topic', 'city_subsite_sync', self::JOB_TYPE_PUBLISH];
+
+    private const ALLOWED_PAYLOAD_SOURCES = ['account_enqueue', 'api_enqueue', 'api_manual_start', 'follow_up_generation', 'scheduled_generation'];
+
+    private const RETRY_BASE_SECONDS = 60;
+
+    private const FAILURE_COOLDOWN_BASE_SECONDS = 300;
+
+    private bool $batching = false;
+
+    private bool $broadcastPending = false;
 
     public function __construct(
         private readonly AiExecutionContextFactory $aiExecutionContextFactory,
         private readonly AiExecutionAccessGuard $aiExecutionAccessGuard,
         private readonly AiExecutionErrorSanitizer $aiExecutionErrorSanitizer,
         private readonly ArticleAiQualityGate $articleAiQualityGate,
+        private readonly TaskRunDispatcher $taskRunDispatcher,
     ) {}
+
+    /**
+     * 批量入队：期间只写数据库，结束后统一分配名额并广播一次。
+     *
+     * 供分钟调度使用，避免每个任务各触发一次准入计算和一次同步广播请求。
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $callback
+     * @return TResult
+     */
+    public function batch(Closure $callback): mixed
+    {
+        $this->batching = true;
+        try {
+            return $callback();
+        } finally {
+            $this->batching = false;
+            $broadcast = $this->broadcastPending;
+            $this->broadcastPending = false;
+            $this->dispatchReadyRuns();
+            if ($broadcast) {
+                $this->broadcastOverviewUpdate();
+            }
+        }
+    }
 
     /**
      * 初始化任务调度字段。
@@ -135,21 +181,28 @@ class JobQueueService
                 return null;
             }
 
+            $jobType = match ($taskRow->content_type) {
+                'topic' => 'generate_topic',
+                'city_subsite_sync' => 'city_subsite_sync',
+                default => $jobType === self::JOB_TYPE_PUBLISH ? $jobType : 'generate_article',
+            };
+            $lane = $this->laneFor($taskRow, $jobType);
+            $splitByLane = in_array($jobType, ['generate_article', self::JOB_TYPE_PUBLISH], true);
+
             // 任务级串行保护：事务内复查，避免并发请求重复入队。
+            // 文章任务的发布与生成各保留一条，生成耗时或等待限流时不会挡住已到期的草稿。
             $exists = TaskRun::query()
                 ->where('task_id', $taskId)
                 ->whereIn('status', ['pending', 'running'])
+                ->when($splitByLane, static fn (Builder $query): Builder => $query->where(
+                    static fn (Builder $active): Builder => $active->where('lane', $lane)->orWhereNull('lane'),
+                ))
                 ->lockForUpdate()
                 ->exists();
             if ($exists) {
                 return null;
             }
 
-            $jobType = match ($taskRow->content_type) {
-                'topic' => 'generate_topic',
-                'city_subsite_sync' => 'city_subsite_sync',
-                default => 'generate_article',
-            };
             $maxAttempts = max(1, (int) ($taskRow->max_retry_count ?? 3));
             $availableAtValue = $availableAt ? Carbon::parse($availableAt) : now();
             $executionIdentity = $taskRow->content_type === 'city_subsite_sync'
@@ -170,6 +223,8 @@ class JobQueueService
                 ],
                 'started_at' => null,
                 'finished_at' => null,
+                'lane' => $lane,
+                'available_at' => $availableAtValue,
             ]);
             $run->forceFill($executionIdentity)->save();
 
@@ -179,9 +234,7 @@ class JobQueueService
             return null;
         }
 
-        // 完全使用 Laravel Queue 执行。
-        $runMeta = $this->normalizeMeta($run->meta);
-        $this->dispatchLaravelQueueJob((int) $run->id, $runMeta['available_at'] ?? null);
+        $this->dispatchReadyRuns();
         $this->broadcastOverviewUpdate();
 
         return (int) $run->id;
@@ -248,6 +301,7 @@ class JobQueueService
                     'status' => 'running',
                     'started_at' => now(),
                     'execution_lease_token' => $executionLeaseToken,
+                    'wait_reason' => null,
                     'meta' => array_merge($meta, ['worker_id' => $workerId]),
                 ]);
 
@@ -378,30 +432,31 @@ class JobQueueService
 
         $this->broadcastOverviewUpdate();
         $this->enqueueFollowUpGenerationIfNeeded($taskId, $meta);
+        $this->releaseSlot();
     }
 
     /**
      * 处理执行失败：根据重试策略决定“重新排队”或“最终失败”。
      *
      * 策略：
-     * - attempt_count < max_attempts: 状态重置为 pending，写入下次 available_at，并再次 dispatch；
-     * - 否则：状态置为 failed，结束本次执行生命周期。
+     * - attempt_count < max_attempts: 状态重置为 pending，按指数退避写入下次 available_at；
+     * - 否则：状态置为 failed，并推迟任务的下次调度，连续失败越多间隔越长。
      */
     public function failJob(
         int $jobId,
         int $taskId,
         string $errorMessage,
         int $durationMs,
-        int $retryDelaySeconds = 60,
+        ?int $retryDelaySeconds = null,
         ?AiExecutionContext $executionContext = null,
         ?string $executionLeaseToken = null,
     ): void {
         $errorMessage = $this->aiExecutionErrorSanitizer->sanitize($errorMessage);
-        $result = DB::transaction(function () use ($jobId, $taskId, $errorMessage, $durationMs, $retryDelaySeconds, $executionContext, $executionLeaseToken): array {
+        $changed = DB::transaction(function () use ($jobId, $taskId, $errorMessage, $durationMs, $retryDelaySeconds, $executionContext, $executionLeaseToken): bool {
             $task = Task::query()
                 ->whereKey($taskId)
                 ->lockForUpdate()
-                ->first(['id', 'status', 'schedule_enabled']);
+                ->first(['id', 'status', 'schedule_enabled', 'next_run_at']);
 
             $runQuery = TaskRun::query()
                 ->whereKey($jobId)
@@ -410,7 +465,7 @@ class JobQueueService
             $this->constrainRunToExecutionContext($runQuery, $executionContext, $executionLeaseToken);
             $run = $runQuery->lockForUpdate()->first();
             if (! $run instanceof TaskRun) {
-                return ['changed' => false, 'retry' => false, 'available_at' => null];
+                return false;
             }
             if (! $task || ($task->status ?? 'paused') !== 'active' || (int) ($task->schedule_enabled ?? 1) !== 1) {
                 $run->update([
@@ -421,14 +476,16 @@ class JobQueueService
                     'execution_lease_token' => null,
                 ]);
 
-                return ['changed' => true, 'retry' => false, 'available_at' => null];
+                return true;
             }
 
             $runMeta = $this->normalizeMeta($run->meta);
             $attemptCount = (int) ($runMeta['attempt_count'] ?? 0) + 1;
             $maxAttempts = max(1, (int) ($runMeta['max_attempts'] ?? 3));
             $shouldRetry = $attemptCount < $maxAttempts;
-            $nextAvailableAt = now()->addSeconds(max(1, $retryDelaySeconds));
+            $nextAvailableAt = now()->addSeconds($retryDelaySeconds === null
+                ? $this->backoffSeconds(self::RETRY_BASE_SECONDS, $attemptCount)
+                : max(1, $retryDelaySeconds));
 
             $newMeta = array_merge($runMeta, [
                 'attempt_count' => $attemptCount,
@@ -450,6 +507,7 @@ class JobQueueService
                 $runUpdate['resolved_model_source'] = null;
                 $runUpdate['model_resolved_at'] = null;
                 $runUpdate['error_code'] = null;
+                $runUpdate = array_merge($runUpdate, $this->waitingState($run, $nextAvailableAt));
             }
             $run->forceFill($runUpdate)->save();
 
@@ -458,20 +516,97 @@ class JobQueueService
                 'last_error_at' => now(),
                 'last_error_message' => $errorMessage,
                 'updated_at' => now(),
+                ...($shouldRetry ? [] : $this->scheduleAfterFailure($task, $run)),
             ]);
 
-            return ['changed' => true, 'retry' => $shouldRetry, 'available_at' => $nextAvailableAt];
+            return true;
         });
 
-        if (! $result['changed']) {
+        if ($changed) {
+            $this->broadcastOverviewUpdate();
+            $this->releaseSlot();
+        }
+    }
+
+    /**
+     * 暂时让出执行名额：限流、额度用尽、标题被占用时回到等待状态，不消耗重试次数。
+     *
+     * 累计等待超过 `geoflow.task_generation.throttle_max_wait_seconds` 后按普通失败处理，避免无限等待。
+     */
+    public function deferJob(
+        int $jobId,
+        int $taskId,
+        string $reason,
+        int $delaySeconds,
+        string $message,
+        int $durationMs,
+        ?AiExecutionContext $executionContext = null,
+        ?string $executionLeaseToken = null,
+    ): void {
+        $outcome = DB::transaction(function () use ($jobId, $taskId, $reason, $delaySeconds, $durationMs, $executionContext, $executionLeaseToken): string {
+            $task = Task::query()
+                ->whereKey($taskId)
+                ->lockForUpdate()
+                ->first(['id', 'status', 'schedule_enabled']);
+
+            $runQuery = TaskRun::query()
+                ->whereKey($jobId)
+                ->where('task_id', $taskId)
+                ->where('status', 'running');
+            $this->constrainRunToExecutionContext($runQuery, $executionContext, $executionLeaseToken);
+            $run = $runQuery->lockForUpdate()->first();
+            if (! $run instanceof TaskRun) {
+                return 'stale';
+            }
+
+            $meta = $this->normalizeMeta($run->meta);
+            $deferredSince = $this->parseMetaDate($meta['deferred_since'] ?? null) ?? now();
+            $maxWaitSeconds = max(60, (int) config('geoflow.task_generation.throttle_max_wait_seconds', 21600));
+            if (! $task
+                || ($task->status ?? 'paused') !== 'active'
+                || (int) ($task->schedule_enabled ?? 1) !== 1
+                || $deferredSince->lessThan(now()->subSeconds($maxWaitSeconds))) {
+                return 'fail';
+            }
+
+            $availableAt = now()->addSeconds(max(1, $delaySeconds));
+            $run->forceFill([
+                'status' => 'pending',
+                'started_at' => null,
+                'finished_at' => null,
+                'duration_ms' => $durationMs,
+                'execution_lease_token' => null,
+                'resolved_ai_model_id' => null,
+                'resolved_model_source' => null,
+                'model_resolved_at' => null,
+                'meta' => array_merge($meta, [
+                    'deferred_since' => $deferredSince->toDateTimeString(),
+                    'deferral_count' => (int) ($meta['deferral_count'] ?? 0) + 1,
+                    'available_at' => $availableAt->toDateTimeString(),
+                ]),
+                ...$this->waitingState($run, $availableAt, $reason),
+            ])->save();
+            Task::query()->whereKey($taskId)->update(['last_run_at' => now(), 'updated_at' => now()]);
+
+            return 'deferred';
+        });
+
+        if ($outcome === 'fail') {
+            $this->failJob(
+                $jobId,
+                $taskId,
+                $message,
+                $durationMs,
+                executionContext: $executionContext,
+                executionLeaseToken: $executionLeaseToken,
+            );
+
             return;
         }
-
-        if ($result['retry'] && $result['available_at'] instanceof Carbon) {
-            $this->dispatchLaravelQueueJob($jobId, $result['available_at']);
+        if ($outcome === 'deferred') {
+            $this->broadcastOverviewUpdate();
+            $this->releaseSlot();
         }
-
-        $this->broadcastOverviewUpdate();
     }
 
     public function failForAiAuthorization(
@@ -515,6 +650,7 @@ class JobQueueService
 
         if ($changed) {
             $this->broadcastOverviewUpdate();
+            $this->releaseSlot();
         }
     }
 
@@ -533,7 +669,7 @@ class JobQueueService
             $task = Task::query()
                 ->whereKey($taskId)
                 ->lockForUpdate()
-                ->first(['id']);
+                ->first(['id', 'next_run_at']);
             if (! $task instanceof Task) {
                 return false;
             }
@@ -568,6 +704,8 @@ class JobQueueService
                 'last_error_at' => now(),
                 'last_error_message' => $errorCode,
                 'updated_at' => now(),
+                // 密钥、权限、参数类错误不会自行恢复，按连续失败次数拉长下次调度，避免每分钟重复请求。
+                ...$this->scheduleAfterFailure($task, $run),
             ]);
 
             return true;
@@ -575,6 +713,7 @@ class JobQueueService
 
         if ($changed) {
             $this->broadcastOverviewUpdate();
+            $this->releaseSlot();
         }
     }
 
@@ -653,6 +792,7 @@ class JobQueueService
 
         if ($changed) {
             $this->broadcastOverviewUpdate();
+            $this->releaseSlot();
         }
     }
 
@@ -695,6 +835,60 @@ class JobQueueService
         ]);
 
         $this->broadcastOverviewUpdate();
+        $this->releaseSlot();
+    }
+
+    /**
+     * 任务更换模型后立即生效：尚未投递的生成记录改用新模型，因旧模型失败而冷却的任务恢复调度。
+     *
+     * 记录在入队时固定模型，而限流或额度等待可能持续数小时；管理员更换模型后应立即生效。
+     * 执行身份不变，新模型的访问权限在领取时重新校验。
+     *
+     * @return int 已更新的记录数
+     */
+    public function adoptChangedModels(int $limit = 200): int
+    {
+        $runs = TaskRun::query()
+            ->join('tasks', 'tasks.id', '=', 'task_runs.task_id')
+            ->where('task_runs.status', 'pending')
+            ->where('task_runs.lane', TaskQueueLane::GENERATION)
+            ->whereNull('task_runs.dispatched_at')
+            ->whereColumn('tasks.model_access_admin_id', 'task_runs.model_access_admin_id')
+            ->whereColumn('tasks.ai_model_id', '!=', 'task_runs.requested_ai_model_id')
+            ->orderBy('task_runs.id')
+            ->limit(max(1, $limit))
+            ->get(['task_runs.id', 'task_runs.meta', 'task_runs.wait_reason', 'tasks.ai_model_id AS current_ai_model_id']);
+
+        $adopted = 0;
+        foreach ($runs as $run) {
+            $updates = ['requested_ai_model_id' => (int) $run->getAttribute('current_ai_model_id'), 'wait_reason' => null];
+            // 只取消针对旧模型的限流等待，普通失败的退避时间保持不变。
+            if ($run->wait_reason === TaskRunDeferredException::RATE_LIMITED) {
+                $meta = $this->normalizeMeta($run->meta);
+                unset($meta['deferred_since']);
+                $updates['available_at'] = now();
+                $updates['meta'] = array_merge($meta, ['available_at' => now()->toDateTimeString()]);
+            }
+            $adopted += TaskRun::query()
+                ->whereKey((int) $run->id)
+                ->where('status', 'pending')
+                ->whereNull('dispatched_at')
+                ->update($updates);
+        }
+
+        Task::query()
+            ->where('status', 'active')
+            ->whereNotNull('last_error_at')
+            ->where('next_run_at', '>', now())
+            ->whereExists(static fn (QueryBuilder $query): QueryBuilder => $query
+                ->selectRaw('1')
+                ->from('task_runs')
+                ->whereColumn('task_runs.requested_ai_model_id', '!=', 'tasks.ai_model_id')
+                ->where('task_runs.status', 'failed')
+                ->whereRaw('task_runs.id = (SELECT MAX(latest.id) FROM task_runs AS latest WHERE latest.task_id = tasks.id AND latest.lane = ?)', [TaskQueueLane::GENERATION]))
+            ->update(['next_run_at' => now()]);
+
+        return $adopted;
     }
 
     /**
@@ -702,6 +896,7 @@ class JobQueueService
      *
      * - running：worker 异常退出、超时杀进程、心跳抛错等导致 `handle()` 未回写完成态；
      * - pending：数据库已提交，但 after-commit 队列发布失败或 Redis 消息丢失。
+     *   仍在排队、尚未投递的记录不属于超时，由 TaskRunDispatcher 按名额处理。
      *
      * @return int 成功重新投递的记录数
      */
@@ -712,6 +907,8 @@ class JobQueueService
         $recovered = $this->recoverStalePendingJobs($threshold, $limit);
         $remainingLimit = max(0, $limit - $recovered);
         if ($remainingLimit === 0) {
+            $this->releaseSlot();
+
             return $recovered;
         }
 
@@ -769,11 +966,33 @@ class JobQueueService
                     }
 
                     $meta = $this->normalizeMeta($run->meta);
+                    $recoveryCount = (int) ($meta['recovery_count'] ?? 0) + 1;
+                    // 进程被强制终止时不会回写失败。单独限制恢复次数，避免必然耗尽内存的任务无限循环。
+                    if ($recoveryCount >= max(1, (int) ($meta['max_attempts'] ?? 3))) {
+                        $message = '执行进程多次异常退出，已停止重试';
+                        $run->forceFill([
+                            'status' => 'failed',
+                            'finished_at' => now(),
+                            'error_message' => $message,
+                            'execution_lease_token' => null,
+                            'meta' => array_merge($meta, ['recovery_count' => $recoveryCount, 'last_error' => $message]),
+                        ])->save();
+                        Task::query()->whereKey($taskId)->update([
+                            'last_error_at' => now(),
+                            'last_error_message' => $message,
+                            'updated_at' => now(),
+                            ...$this->scheduleAfterFailure($task, $run),
+                        ]);
+
+                        return false;
+                    }
+
                     $affected = TaskRun::query()
                         ->whereKey($jobId)
                         ->where('status', 'running')
                         ->where('started_at', '<', $threshold)
                         ->update([
+                            ...($run->lane === null ? [] : $this->waitingState($run, now())),
                             'status' => 'pending',
                             'finished_at' => null,
                             'error_message' => '',
@@ -783,6 +1002,7 @@ class JobQueueService
                             'resolved_model_source' => null,
                             'model_resolved_at' => null,
                             'meta' => array_merge($meta, [
+                                'recovery_count' => $recoveryCount,
                                 'recovery_dispatched_at' => now()->toDateTimeString(),
                                 'recovery_dispatch_token' => $dispatchToken,
                             ]),
@@ -791,7 +1011,9 @@ class JobQueueService
                         return false;
                     }
 
-                    $this->dispatchLaravelQueueJob($jobId);
+                    if ($run->lane === null) {
+                        $this->dispatchLaravelQueueJob($jobId);
+                    }
 
                     return true;
                 });
@@ -806,15 +1028,22 @@ class JobQueueService
                 $recovered++;
             }
         }
+        $this->releaseSlot();
 
         return $recovered;
     }
 
     private function recoverStalePendingJobs(Carbon $threshold, int $limit): int
     {
+        // 新记录以投递时间判断消息是否丢失；升级前的记录没有投递时间，沿用创建时间。
+        $stale = static fn (Builder $query): Builder => $query
+            ->where('dispatched_at', '<', $threshold)
+            ->orWhere(static fn (Builder $legacy): Builder => $legacy
+                ->whereNull('lane')
+                ->where('created_at', '<', $threshold));
         $candidateIds = TaskRun::query()
             ->where('status', 'pending')
-            ->where('created_at', '<', $threshold)
+            ->where($stale)
             ->orderBy('id')
             ->limit($limit)
             ->pluck('id')
@@ -825,11 +1054,11 @@ class JobQueueService
         foreach ($candidateIds as $jobId) {
             $dispatchToken = (string) Str::uuid();
             try {
-                $redispatched = DB::transaction(function () use ($jobId, $threshold, $dispatchToken): bool {
+                $redispatched = DB::transaction(function () use ($jobId, $threshold, $stale, $dispatchToken): bool {
                     $taskId = (int) TaskRun::query()
                         ->whereKey($jobId)
                         ->where('status', 'pending')
-                        ->where('created_at', '<', $threshold)
+                        ->where($stale)
                         ->value('task_id');
                     if ($taskId <= 0) {
                         return false;
@@ -840,7 +1069,7 @@ class JobQueueService
                         ->whereKey($jobId)
                         ->where('task_id', $taskId)
                         ->where('status', 'pending')
-                        ->where('created_at', '<', $threshold)
+                        ->where($stale)
                         ->lockForUpdate()
                         ->first();
                     if (! $run) {
@@ -872,7 +1101,7 @@ class JobQueueService
                     }
 
                     $staleReference = collect([
-                        $run->created_at,
+                        $run->dispatched_at ?? $run->created_at,
                         $availableAt,
                         $this->parseMetaDate($meta['recovery_dispatched_at'] ?? null),
                     ])->filter()->max();
@@ -885,6 +1114,7 @@ class JobQueueService
                         ->where('status', 'pending')
                         ->update([
                             'execution_lease_token' => null,
+                            'dispatched_at' => null,
                             'meta' => array_merge($meta, [
                                 'recovery_dispatched_at' => now()->toDateTimeString(),
                                 'recovery_dispatch_token' => $dispatchToken,
@@ -894,7 +1124,9 @@ class JobQueueService
                         return false;
                     }
 
-                    $this->dispatchLaravelQueueJob($jobId);
+                    if ($run->lane === null) {
+                        $this->dispatchLaravelQueueJob($jobId);
+                    }
 
                     return true;
                 });
@@ -966,30 +1198,117 @@ class JobQueueService
     }
 
     /**
-     * 将 task_runs 执行记录投递到 Laravel 队列。
+     * 直接补投升级前写入的记录；新记录统一由 TaskRunDispatcher 投递。
      */
-    private function dispatchLaravelQueueJob(int $taskRunId, mixed $availableAt = null): void
+    private function dispatchLaravelQueueJob(int $taskRunId): void
     {
         $claimLeaseToken = (string) Str::uuid();
-        DB::afterCommit(function () use ($taskRunId, $availableAt, $claimLeaseToken): void {
-            $dispatch = ProcessGeoFlowTaskJob::dispatch($taskRunId, $claimLeaseToken)
-                ->onQueue('geoflow')
+        DB::afterCommit(static function () use ($taskRunId, $claimLeaseToken): void {
+            ProcessGeoFlowTaskJob::dispatch($taskRunId, $claimLeaseToken)
+                ->onQueue(TaskQueueLane::CONTROL_QUEUE)
                 ->afterCommit();
+        });
+    }
 
-            if ($availableAt instanceof Carbon) {
-                $dispatch->delay($availableAt);
+    /** 事务提交后分配名额并投递；批量入队期间推迟到批次结束。 */
+    private function dispatchReadyRuns(): void
+    {
+        if ($this->batching) {
+            return;
+        }
 
-                return;
-            }
+        DB::afterCommit(function (): void {
+            $this->taskRunDispatcher->dispatchReady();
+        });
+    }
 
-            if (is_string($availableAt) && trim($availableAt) !== '') {
-                try {
-                    $dispatch->delay(Carbon::parse($availableAt));
-                } catch (Throwable) {
-                    // ignore invalid datetime
-                }
+    /**
+     * 一条执行离开 running 后立即让下一条等待记录进入队列。
+     *
+     * 投递失败只上报：当前执行的结果已经提交，等待记录会由分钟调度重新投递。
+     */
+    private function releaseSlot(): void
+    {
+        if ($this->batching) {
+            return;
+        }
+
+        DB::afterCommit(function (): void {
+            try {
+                $this->taskRunDispatcher->dispatchReady();
+            } catch (Throwable $exception) {
+                report($exception);
             }
         });
+    }
+
+    private function laneFor(Task $task, string $jobType): string
+    {
+        if (in_array($jobType, [self::JOB_TYPE_PUBLISH, 'city_subsite_sync'], true)) {
+            return TaskQueueLane::CONTROL;
+        }
+        if ($jobType === 'generate_topic' && app(TopicTaskService::class)->dueRun($task) !== null) {
+            return TaskQueueLane::CONTROL;
+        }
+
+        return TaskQueueLane::GENERATION;
+    }
+
+    /**
+     * 回到等待状态时需要一并写入的排队字段。
+     *
+     * @return array{lane:string,available_at:Carbon,dispatched_at:null,wait_reason:?string}
+     */
+    private function waitingState(TaskRun $run, Carbon $availableAt, ?string $reason = null): array
+    {
+        return [
+            'lane' => $run->lane ?? ($run->content_type === 'city_subsite_sync' ? TaskQueueLane::CONTROL : TaskQueueLane::GENERATION),
+            'available_at' => $availableAt,
+            'dispatched_at' => null,
+            'wait_reason' => $reason,
+        ];
+    }
+
+    /** 指数退避，附加最多四分之一的随机抖动，避免同批失败在同一时刻重试。 */
+    private function backoffSeconds(int $baseSeconds, int $failures): int
+    {
+        $maxSeconds = max($baseSeconds, (int) config('geoflow.task_generation.retry_max_seconds', 1800));
+        $delay = min($maxSeconds, $baseSeconds * (2 ** min(10, max(0, $failures - 1))));
+
+        return $delay + random_int(0, intdiv($delay, 4));
+    }
+
+    /**
+     * 文章发布由 next_publish_at 控制，重试间隔由调度命令处理；发布失败不能推迟草稿生成。
+     *
+     * @return array{next_run_at?:Carbon}
+     */
+    private function scheduleAfterFailure(Task $task, TaskRun $run): array
+    {
+        $isArticlePublish = $run->lane === TaskQueueLane::CONTROL && ($run->content_type ?: 'article') === 'article';
+
+        return $isArticlePublish ? [] : ['next_run_at' => $this->nextRunAfterFailure($task, $run)];
+    }
+
+    /**
+     * 最终失败后的下次调度时间，按同一通道最近连续失败的次数增长。
+     */
+    private function nextRunAfterFailure(Task $task, TaskRun $run): Carbon
+    {
+        $previous = TaskRun::query()
+            ->where('task_id', (int) $task->getKey())
+            ->whereKeyNot((int) $run->getKey())
+            ->whereIn('status', ['completed', 'failed'])
+            ->when($run->lane !== null, static fn (Builder $query): Builder => $query->where('lane', $run->lane))
+            ->orderByDesc('id')
+            ->limit(6)
+            ->pluck('status');
+        $consecutive = 1 + $previous->takeWhile(static fn (string $status): bool => $status === 'failed')->count();
+        $nextRunAt = now()->addSeconds($this->backoffSeconds(self::FAILURE_COOLDOWN_BASE_SECONDS, $consecutive));
+
+        return $task->next_run_at instanceof Carbon && $task->next_run_at->greaterThan($nextRunAt)
+            ? $task->next_run_at
+            : $nextRunAt;
     }
 
     /**
@@ -1106,8 +1425,12 @@ class JobQueueService
         if ($task?->content_type === 'topic') {
             return ['requested_model_required' => app(TopicTaskService::class)->dueRun($task) === null, 'quality_model_id' => null];
         }
-        if (! $task instanceof Task || ($task->next_publish_at !== null && $task->next_publish_at->isFuture())) {
-            return ['requested_model_required' => true, 'quality_model_id' => null];
+        $meta = $this->normalizeMeta($run->meta);
+        $publishOnly = ($meta['job_type'] ?? null) === self::JOB_TYPE_PUBLISH;
+        $generateOnly = in_array($meta['payload']['source'] ?? null, self::GENERATE_ONLY_SOURCES, true);
+        $withoutDraft = ['requested_model_required' => ! $publishOnly, 'quality_model_id' => null];
+        if (! $task instanceof Task || $generateOnly || ($task->next_publish_at !== null && $task->next_publish_at->isFuture())) {
+            return $withoutDraft;
         }
 
         $dueDraft = Article::query()
@@ -1116,7 +1439,7 @@ class JobQueueService
             ->orderBy('id')
             ->first();
         if (! $dueDraft instanceof Article) {
-            return ['requested_model_required' => true, 'quality_model_id' => null];
+            return $withoutDraft;
         }
 
         try {
@@ -1125,7 +1448,7 @@ class JobQueueService
                 'quality_model_id' => $this->articleAiQualityGate->modelIdThatWouldBeDispatched($dueDraft),
             ];
         } catch (Throwable) {
-            return ['requested_model_required' => true, 'quality_model_id' => null];
+            return $withoutDraft;
         }
     }
 
@@ -1229,7 +1552,7 @@ class JobQueueService
         return Task::query()
             ->whereKey($taskId)
             ->lockForUpdate()
-            ->first(['id', 'status', 'schedule_enabled']);
+            ->first(['id', 'status', 'schedule_enabled', 'next_run_at']);
     }
 
     private function permanentlyFailAuthorizationRun(
@@ -1310,6 +1633,12 @@ class JobQueueService
      */
     private function broadcastOverviewUpdate(): void
     {
+        if ($this->batching) {
+            $this->broadcastPending = true;
+
+            return;
+        }
+
         DB::afterCommit(function (): void {
             try {
                 app(TaskRealtimeBroadcastService::class)->broadcastOverview();

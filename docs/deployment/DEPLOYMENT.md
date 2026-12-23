@@ -19,7 +19,8 @@
 
 - `web`: `nginx`
 - `app`: `php-fpm`
-- `queue`: 文章生成、分发、主题复刻与默认任务
+- `queue`: 到期发布、分发与默认任务；未启动 `generation-queue` 时兼做文章生成
+- `generation-queue`: 文章、标题、专题生成与主题复刻，副本数由 `GEOFLOW_TASK_GENERATION_CONCURRENCY` 决定
 - `knowledge-queue`: 知识库解析与向量化任务
 - `scheduler`: `php artisan schedule:work`
 - `reverb`: `php artisan reverb:start`
@@ -116,7 +117,7 @@ $COMPOSE_PROD build
 $COMPOSE_PROD up -d postgres redis
 $COMPOSE_PROD up -d init
 $COMPOSE_PROD up -d --wait ai-quality-deadlines-queue
-$COMPOSE_PROD up -d --remove-orphans app web queue ai-quality-queue ai-quality-backfill-queue ai-quality-deadlines-queue ai-optimization-queue knowledge-queue scheduler reverb
+$COMPOSE_PROD up -d --remove-orphans app web queue ai-quality-queue ai-quality-backfill-queue ai-quality-deadlines-queue ai-optimization-queue knowledge-queue scheduler reverb generation-queue
 ```
 
 `init` 服务会把 `GEOFLOW_SECURITY_FRESH_INSTALL_CONFIRMED=true` 仅注入该一次性容器。迁移只在单一 fresh migration batch 且业务表为空时接受此标志；已有部署仍需下一节的 drain confirmation。
@@ -133,7 +134,7 @@ $COMPOSE_PROD exec app php artisan down
 if $COMPOSE_PROD config --services | grep -qx ai-quality-deadlines-queue; then
   $COMPOSE_PROD stop ai-quality-deadlines-queue
 fi
-$COMPOSE_PROD stop web queue ai-quality-queue ai-quality-backfill-queue ai-optimization-queue knowledge-queue scheduler reverb
+$COMPOSE_PROD stop web queue ai-quality-queue ai-quality-backfill-queue ai-optimization-queue knowledge-queue scheduler reverb generation-queue
 docker stop --time 900 geoflow-system-update-queue-prod 2>/dev/null || true
 
 # 2. 等待负载均衡连接、PHP 请求、队列任务和调度任务全部结束；确认零在途后停止 app。
@@ -158,7 +159,7 @@ $COMPOSE_PROD run --rm app php artisan geoflow:backfill-ai-quality-retrieval --d
 # 6. 最后一次 dry-run 的 tasks、tasks_deferred、checks、checks_staled、sources、knowledge_bases、
 # readiness_projections、atomic_fact_counts 必须全部为 0，再启动全部新版本进程。
 $COMPOSE_PROD up -d --wait ai-quality-deadlines-queue
-$COMPOSE_PROD up -d --remove-orphans app web queue ai-quality-queue ai-quality-backfill-queue ai-quality-deadlines-queue ai-optimization-queue knowledge-queue scheduler reverb
+$COMPOSE_PROD up -d --remove-orphans app web queue ai-quality-queue ai-quality-backfill-queue ai-quality-deadlines-queue ai-optimization-queue knowledge-queue scheduler reverb generation-queue
 
 # 7. 回填并检查受管图片身份；remaining、terminal、registry_failed 必须都为 0。
 $COMPOSE_PROD run --rm app php artisan geoflow:managed-images:readiness
@@ -199,7 +200,7 @@ $COMPOSE_PROD run --rm app php artisan geoflow:security-audit --config
 完成审计处理，再次确认运行中的容器全部来自新镜像，然后将 `GEOFLOW_MANAGED_IMAGE_DELETION_ENABLED=true` 写入生产环境配置，并重新创建会执行图片清理的新版本进程：
 
 ```bash
-$COMPOSE_PROD up -d --force-recreate app queue ai-quality-queue ai-quality-backfill-queue ai-quality-deadlines-queue knowledge-queue scheduler
+$COMPOSE_PROD up -d --force-recreate app queue ai-quality-queue ai-quality-backfill-queue ai-quality-deadlines-queue knowledge-queue scheduler generation-queue
 ```
 
 门禁关闭或回填未完成时，数据库记录仍可删除，物理图片文件会安全保留并记录清理失败日志。
@@ -349,6 +350,22 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm \
 ```
 
 已有部署不得使用上述 fresh-install 命令；手动迁移也必须先完成 3.1 节的 down、停止排空和 drain confirmation。
+
+### 任务并发与扩容
+
+排队记录保存在数据库 `task_runs`，只有拿到名额的执行才写入 Redis。到期发布和分发由 `queue` 处理，生成由 `generation-queue` 处理，两者互不等待。
+
+| 变量 | 默认 | 作用 |
+| --- | --- | --- |
+| `GEOFLOW_TASK_GENERATION_CONCURRENCY` | `2` | 同时生成的文章数，也是 `generation-queue` 的副本数 |
+| `GEOFLOW_TASK_GENERATION_MODEL_CONCURRENCY` | `2` | 单个 AI 模型的同时生成数，不要超过供应商允许的并发 |
+| `GEOFLOW_TASK_RETRY_MAX_SECONDS` | `1800` | 普通失败的最长重试间隔 |
+| `GEOFLOW_TASK_THROTTLE_MAX_WAIT_SECONDS` | `21600` | 持续限流时的最长等待，超过后按失败处理 |
+| `GENERATION_QUEUE_CONTAINER_MEMORY_LIMIT` | `384m` | 每个 `generation-queue` 副本的内存上限 |
+
+调整并发后执行 `$COMPOSE_PROD up -d`，使副本数和准入上限同时生效。内存紧张的服务器可设为 `1`。
+
+从没有 `generation-queue` 的版本升级时，不修改启动命令也能继续运行：系统检测不到该服务时，生成任务自动交给原有 `queue` 执行，同一时刻仍只生成一篇，发布最多等待这一篇完成。启动 `generation-queue` 后约 30 秒内自动切换，排队中的任务不需要重新提交。
 
 ## 7. 回滚与更新
 

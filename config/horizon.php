@@ -98,6 +98,7 @@ return [
 
     'waits' => [
         'redis:geoflow' => 60,
+        'redis:geoflow-generation' => 900,
         'redis:distribution' => 60,
         'redis:knowledge' => 60,
         'redis:'.trim((string) env('GEOFLOW_AI_QUALITY_QUEUE', 'ai-quality')) => 10,
@@ -215,6 +216,19 @@ return [
             'tries' => 1,
             'timeout' => 930,
             'nice' => 0,
+        ],
+        // 分钟级生成任务独占进程，发布、分发等快速任务由 supervisor-1 处理。
+        'supervisor-generation' => [
+            'connection' => 'redis',
+            'queue' => ['geoflow-generation', 'theme-replication'],
+            'balance' => false,
+            'maxProcesses' => max(1, min(64, (int) env('GEOFLOW_TASK_GENERATION_CONCURRENCY', 2))),
+            'maxTime' => 3600,
+            'maxJobs' => 100,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 930,
+            'nice' => 5,
         ],
         'supervisor-knowledge' => [
             'connection' => 'redis',

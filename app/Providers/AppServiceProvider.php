@@ -15,6 +15,7 @@ use App\Http\Requests\Admin\AiWorkspace\SendMessageRequest;
 use App\Jobs\GenerateKnowledgeFactBatchJob;
 use App\Jobs\ProcessTitleGenerationBatchJob;
 use App\Models\Admin;
+use App\Models\AiModel;
 use App\Models\KnowledgeFactGenerationRun;
 use App\Models\Topic;
 use App\Models\TopicSourceInvalidation;
@@ -34,6 +35,7 @@ use App\Services\GeoFlow\LaravelArticleAiOptimizationRefiner;
 use App\Services\GeoFlow\LaravelArticleAiQualityReviewer;
 use App\Services\GeoFlow\TaskLifecycleService;
 use App\Services\GeoFlow\TaskMonitoringQueryService;
+use App\Services\GeoFlow\TaskRunDispatcher;
 use App\Services\Outbound\FinalOutboundSecurityPolicy;
 use App\Services\Outbound\LaravelPinnedOutboundTransport;
 use App\Services\Outbound\OutboundProxyPolicy;
@@ -49,6 +51,7 @@ use App\Services\Topics\TopicReadModel;
 use App\Services\Topics\TopicSiteSettings;
 use App\Services\Topics\TopicViewBuilder;
 use App\Support\AdminUiRegistry;
+use App\Support\GeoFlow\TaskQueueLane;
 use App\Support\Site\CurrentSite;
 use App\Support\Site\LinkPoolThemeValidationContext;
 use App\Support\Site\SiteThemePreviewContext;
@@ -173,6 +176,7 @@ class AppServiceProvider extends ServiceProvider
         $this->assertHostedSiteConfiguration();
         Event::listen(WorkerStarting::class, function (WorkerStarting $event): void {
             app(RecoveryState::class)->assertBackgroundReady();
+            TaskQueueLane::recordListener((string) $event->queue);
             app(ArticleAiQualityWorkerLiveness::class)->record((string) $event->connectionName, (string) $event->queue);
         });
         Event::listen(Looping::class, function (Looping $event): bool {
@@ -181,9 +185,13 @@ class AppServiceProvider extends ServiceProvider
             } catch (ApiException) {
                 return false;
             }
+            TaskQueueLane::recordListener((string) $event->queue);
             app(ArticleAiQualityWorkerLiveness::class)->record((string) $event->connectionName, (string) $event->queue);
 
             return true;
+        });
+        AiModel::updated(static function (AiModel $model): void {
+            app(TaskRunDispatcher::class)->modelConfigurationChanged($model);
         });
         Event::listen(WorkerStopping::class, function (): void {
             app(ArticleAiQualityWorkerLiveness::class)->removeCurrentProcess();

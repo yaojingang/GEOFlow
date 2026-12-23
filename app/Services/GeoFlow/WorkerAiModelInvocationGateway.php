@@ -34,6 +34,7 @@ final readonly class WorkerAiModelInvocationGateway
         AiModel|int $model,
         string $prompt,
         Closure $persistResponse,
+        ?int $maxProviderSeconds = null,
     ): mixed {
         $modelId = $model instanceof AiModel ? (int) $model->getKey() : $model;
         if ($modelId <= 0) {
@@ -74,6 +75,10 @@ final readonly class WorkerAiModelInvocationGateway
                         sourceId: $executionContext->sourceId,
                     );
                 },
+                // 剩余时间足够时传 null，沿用 Agent 自身的超时配置。
+                providerTimeout: $maxProviderSeconds !== null && $maxProviderSeconds < $this->generationService->providerTimeoutSeconds()
+                    ? $maxProviderSeconds
+                    : null,
                 diagnosticContext: [
                     'task_run_id' => $executionContext->taskRunId,
                     'task_id' => $executionContext->sourceId,

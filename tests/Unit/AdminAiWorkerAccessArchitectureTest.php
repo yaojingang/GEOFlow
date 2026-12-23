@@ -81,7 +81,7 @@ class AdminAiWorkerAccessArchitectureTest extends TestCase
 
         $workerGeneration = $this->methodSource('generateContent');
         $this->assertStringContainsString('persistGeneratedContent(', $workerGeneration);
-        $workerExecution = $this->methodSource('executeTask');
+        $workerExecution = $this->methodSource('generateDraftForTitle');
         $persistenceCallback = strpos($workerExecution, 'function (array $generation)');
         $businessTransaction = strpos($workerExecution, 'return DB::transaction(', $persistenceCallback === false ? 0 : $persistenceCallback);
         $this->assertIsInt($persistenceCallback);
@@ -134,6 +134,7 @@ class AdminAiWorkerAccessArchitectureTest extends TestCase
             'App\\Services\\Topics\\TopicTaskRunner',
             'App\\Services\\GeoFlow\\MarkdownImagePolicy',
             'App\\Services\\CitySubsites\\CitySubsiteSyncTaskService',
+            'App\\Services\\GeoFlow\\TaskGenerationThrottle',
         ], $dependencies);
 
         $modelBoundaryClasses = [
@@ -191,7 +192,7 @@ class AdminAiWorkerAccessArchitectureTest extends TestCase
         $expected = [
             'aiExecutionAccessGuard' => ['assertCurrent', 'assertModelCurrent', 'recordResolvedModel', 'resolveModelCandidates'],
             'aiExecutionErrorSanitizer' => ['sanitize'],
-            'aiModelFailoverDecider' => ['isPermanentProviderFailure', 'shouldFailover'],
+            'aiModelFailoverDecider' => ['isPermanentProviderFailure', 'isProviderOutage', 'shouldFailover'],
             'aiModelInvocationGateway' => ['assertReceiptCurrent', 'generate', 'maxTokens'],
             'articleAiQualityGate' => ['modelIdThatWouldBeDispatched'],
             'articleAiQualityInspectionService' => ['createOrReuse'],
@@ -205,6 +206,7 @@ class AdminAiWorkerAccessArchitectureTest extends TestCase
             'jobQueueService' => ['completeJob', 'lockRunningJobForWorker'],
             'knowledgeRetrievalService' => ['retrieveContextBundleFromMany'],
             'markdownImagePolicy' => ['filter'],
+            'taskGenerationThrottle' => ['cooldownSeconds', 'recordProviderFailure', 'recordSuccess', 'recordThrottled'],
             'taskTitleReadinessService' => ['inspectTask'],
             'topicTaskRunner' => ['execute'],
             'urlChangeInspector' => ['assertArticleCompatible'],

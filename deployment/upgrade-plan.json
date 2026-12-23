@@ -944,6 +944,11 @@
             "online": false
         },
         {
+            "name": "2026_12_22_120000_add_dispatch_state_to_task_runs_table",
+            "sha256": "5db8f8f0472835a732ae5dc3d8f3835fda48f1b1e795f1b4f876d21ca68604e7",
+            "online": false
+        },
+        {
             "name": "2026_12_22_130000_create_article_ai_quality_releases_table",
             "sha256": "7b4ea5bd03a719de5d8d8a5b6f27330a7a8aacae9208a39212d955598c8885d2",
             "online": false

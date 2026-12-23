@@ -27,6 +27,7 @@ use App\Services\GeoFlow\ArticleAiQualityInspectionService;
 use App\Services\GeoFlow\DistributionOrchestrator;
 use App\Services\GeoFlow\JobQueueService;
 use App\Services\GeoFlow\TaskLifecycleService;
+use App\Services\GeoFlow\TaskRunDispatcher;
 use App\Services\GeoFlow\WorkerExecutionService;
 use App\Support\GeoFlow\ApiKeyCrypto;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -761,6 +762,10 @@ class AdminAiExecutionIdentityTest extends TestCase
         $this->assertSame((int) $admin->id, (int) $run->model_access_admin_id);
         $this->assertSame(11, (int) $run->ai_config_access_version);
         $this->assertSame((int) $model->id, (int) $run->requested_ai_model_id);
+        // 重试消息在到期时才写入队列，等待期间不占用生成名额。
+        Queue::assertPushed(ProcessGeoFlowTaskJob::class, 1);
+        $this->travelTo($run->available_at->copy()->addSecond());
+        app(TaskRunDispatcher::class)->dispatchReady();
         Queue::assertPushed(ProcessGeoFlowTaskJob::class, 2);
     }
 
@@ -823,6 +828,7 @@ class AdminAiExecutionIdentityTest extends TestCase
         $run = TaskRun::query()->findOrFail((int) $runId);
         $run->forceFill([
             'created_at' => now()->subMinutes(20),
+            'dispatched_at' => now()->subMinutes(20),
             'meta' => array_replace((array) $run->meta, [
                 'available_at' => now()->subMinutes(20)->toDateTimeString(),
             ]),
@@ -852,6 +858,7 @@ class AdminAiExecutionIdentityTest extends TestCase
             'requested_ai_model_id' => null,
             'resolver_policy_version' => null,
             'created_at' => now()->subMinutes(20),
+            'dispatched_at' => now()->subMinutes(20),
         ]);
         config()->set('geoflow.admin_ai_access.access_enforce_enabled', false);
         config()->set('geoflow.admin_ai_access.revocation_enforce_enabled', false);

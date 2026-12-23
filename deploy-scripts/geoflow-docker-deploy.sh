@@ -389,7 +389,7 @@ deploy_stack() {
   if [ -n "$("${COMPOSE[@]}" ps -q ai-quality-deadlines-queue)" ]; then
     "${COMPOSE[@]}" stop ai-quality-deadlines-queue
   fi
-  "${COMPOSE[@]}" stop web app queue ai-quality-queue ai-quality-backfill-queue ai-optimization-queue knowledge-queue scheduler reverb
+  "${COMPOSE[@]}" stop web app queue ai-quality-queue ai-quality-backfill-queue ai-optimization-queue knowledge-queue scheduler reverb generation-queue
 
   log "Running initialization and database migrations."
   "${COMPOSE[@]}" up init
@@ -401,7 +401,7 @@ deploy_stack() {
   log "Starting the AI quality deadline consumer."
   "${COMPOSE[@]}" up -d --wait ai-quality-deadlines-queue
   log "Starting GEOFlow services."
-  "${COMPOSE[@]}" up -d --remove-orphans app web queue ai-quality-queue ai-quality-backfill-queue ai-quality-deadlines-queue ai-optimization-queue knowledge-queue scheduler reverb
+  "${COMPOSE[@]}" up -d --remove-orphans app web queue ai-quality-queue ai-quality-backfill-queue ai-quality-deadlines-queue ai-optimization-queue knowledge-queue scheduler reverb generation-queue
 
 }
 

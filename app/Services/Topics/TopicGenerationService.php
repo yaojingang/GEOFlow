@@ -14,6 +14,7 @@ use App\Services\GeoFlow\AiExecutionAccessGuard;
 use App\Services\GeoFlow\AiExecutionContextFactory;
 use App\Services\Site\SiteScopedArticleQuery;
 use App\Support\GeoFlow\AiExecutionErrorSanitizer;
+use App\Support\GeoFlow\TaskQueueLane;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -104,7 +105,7 @@ final class TopicGenerationService
             if (! $current->dispatch_key) {
                 $current->update(['dispatch_key' => (string) Str::uuid()]);
             }
-            ProcessTopicBuildJob::dispatch((int) $current->id, $current->dispatch_key)->onQueue('geoflow')->afterCommit();
+            ProcessTopicBuildJob::dispatch((int) $current->id, $current->dispatch_key)->onQueue(TaskQueueLane::queueFor(TaskQueueLane::GENERATION))->afterCommit();
         });
     }
 
