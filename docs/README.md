@@ -4,6 +4,7 @@
 
 ## 安装与升级
 
+- [3.3.1 升级说明](deployment/GEOFLOW_V3_3_1_UPGRADE.md) · [English guide](deployment/GEOFLOW_V3_3_1_UPGRADE_en.md)：安全与稳定性更新，标准 Docker 从 3.2.1 或 3.3.0 源码升级。
 - [3.1 升级说明](deployment/GEOFLOW_V3_1_UPGRADE.md) · [English instructions](deployment/GEOFLOW_V3_1_UPGRADE_en.md)：配套 Updater 0.4.0、旧版后台的首次升级、未受管站点桥接及维护窗口。
 - [3.0 升级教程](deployment/GEOFLOW_V3_UPGRADE.md)：版本选择、备份、普通 Compose 升级、Updater 接管、数据回填、验收和故障恢复。
 - [蓝绿部署与自动迁移教程](blue-green-deployment-usage.md) · [English tutorial](blue-green-deployment-usage_en.md)：签名安装、旧站接管、后台与 CLI 升级、备份和恢复；适用发布版本见教程开头。

@@ -4,9 +4,12 @@ This document tracks user-facing updates in the public repository. For future Gi
 
 ## 2026-12-23
 
-### Security hardening, task concurrency, and the inspection-to-publish flow (unreleased)
+### v3.3.1
 
-- Applies 3 new migrations: wider task type columns, dispatch state on task runs, and a table for inspection releases. Production Compose adds a `generation-queue` service. With the previous start command, article generation falls back to the existing `queue` service.
+Core moves to `3.3.1`, a security and stability update recommended for every site. Version `3.3.0` only changed the source version and was not published separately; its changes are included here.
+
+- Upgrading from `3.2.1` applies 11 new migrations, and upgrading from `3.3.0` source applies 5, both in a maintenance window. See the [3.3.1 upgrade guide](deployment/GEOFLOW_V3_3_1_UPGRADE_en.md).
+- Production Compose adds a `generation-queue` service. With the previous start command, article generation falls back to the existing `queue` service.
 
 #### Task scheduling and concurrency
 
@@ -31,6 +34,12 @@ This document tracks user-facing updates in the public repository. For future Gi
 - Strengthen upload and signature checks in target-site packages. Download and redeploy the package on every existing target site.
 - Generate separate database and Reverb secrets for new one-click installations, and expose only browser Reverb connections through Nginx. Manual deployments need `REVERB_BROADCAST_HOST`, `REVERB_BROADCAST_PORT`, and `REVERB_BROADCAST_SCHEME`.
 - Upgrade `league/commonmark` and `axios` to address security advisories.
+
+#### Account API and runtime stability
+
+- Apply the same account permissions, project scope, and operation receipts across the admin, the account API, and the CLI. The account API is still a pilot, off by default, and opened through an allowlist.
+- Clear rebuildable local caches before the application container starts, so an empty cache left by a power failure no longer blocks startup.
+- Cut repeated queries in topic navigation and article pages, and add an index for related articles.
 
 ## 2026-12-14
 

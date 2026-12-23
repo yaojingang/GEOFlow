@@ -131,10 +131,14 @@ $COMPOSE_PROD up -d --remove-orphans app web queue ai-quality-queue ai-quality-b
 ```bash
 # 1. 先进入维护模式，再停止入口和所有旧版常驻进程。
 $COMPOSE_PROD exec app php artisan down
+# 旧版本可能没有后两项服务，先确认存在再停止，避免整条命令因未知服务而失败。
 if $COMPOSE_PROD config --services | grep -qx ai-quality-deadlines-queue; then
   $COMPOSE_PROD stop ai-quality-deadlines-queue
 fi
-$COMPOSE_PROD stop web queue ai-quality-queue ai-quality-backfill-queue ai-optimization-queue knowledge-queue scheduler reverb generation-queue
+if $COMPOSE_PROD config --services | grep -qx generation-queue; then
+  $COMPOSE_PROD stop generation-queue
+fi
+$COMPOSE_PROD stop web queue ai-quality-queue ai-quality-backfill-queue ai-optimization-queue knowledge-queue scheduler reverb
 docker stop --time 900 geoflow-system-update-queue-prod 2>/dev/null || true
 
 # 2. 等待负载均衡连接、PHP 请求、队列任务和调度任务全部结束；确认零在途后停止 app。
