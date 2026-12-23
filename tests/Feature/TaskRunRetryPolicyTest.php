@@ -147,6 +147,35 @@ class TaskRunRetryPolicyTest extends TestCase
         $this->assertTrue($task->refresh()->next_run_at->isFuture());
     }
 
+    public function test_a_run_waiting_behind_a_long_generation_is_redelivered_but_executed_once(): void
+    {
+        [$task, $run] = $this->queuedTask();
+        Http::fake(['*' => Http::response($this->chatCompletion())]);
+        $queue = app(JobQueueService::class);
+
+        // 唯一的 worker 一直忙，消息仍在 Redis 中，投递时间两次超过 720 秒。
+        foreach ([1, 2] as $_) {
+            $this->travel(13)->minutes();
+            $queue->recoverStaleJobs();
+        }
+
+        $run->refresh();
+        $this->assertSame('pending', $run->status);
+        $this->assertSame(0, (int) $run->meta['attempt_count']);
+        $this->assertArrayNotHasKey('recovery_count', $run->meta);
+        $this->assertNull($task->refresh()->last_error_at);
+        Queue::assertPushed(ProcessGeoFlowTaskJob::class, 3);
+
+        foreach ([1, 2, 3] as $_) {
+            $this->process($run);
+        }
+
+        Http::assertSentCount(1);
+        $this->assertSame('completed', $run->refresh()->status);
+        $this->assertSame(1, Article::query()->count());
+        $this->assertNull($task->refresh()->last_error_at);
+    }
+
     public function test_concurrent_runs_do_not_generate_the_same_title(): void
     {
         $admin = $this->executionAdmin('title-admin');
