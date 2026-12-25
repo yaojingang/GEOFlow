@@ -3098,7 +3098,7 @@ return [
                 'select_all_clear' => '取消本庫選擇',
                 'recently_sampled' => '最近已採',
                 'recently_sampled_hint' => '近 7 天已有成功採集，可勾選重新採集',
-                'select_all_recent_hint' => '全選預設跳過近 7 天已成功採集的關鍵詞',
+                'select_all_recent_hint' => '全選優先選擇近 7 天未成功採集的關鍵詞，若本庫全部最近已採，則選取這些關鍵詞以便重新採集',
                 'selection_counter' => '已選 :count/:cap 個',
                 'select_all_hint_overflow' => '依列表順序最多選擇前 :cap 個可採樣關鍵詞',
                 'submit' => '開始採集',

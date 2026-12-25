@@ -115,8 +115,9 @@
                     boxes.forEach(function (box) { box.checked = false; });
                 } else {
                     var remaining = Math.max(0, cap - checkedBoxes().length);
-                    boxes.filter(function (box) { return ! box.hasAttribute('data-ai-visibility-recent-success'); })
-                        .slice(0, remaining).forEach(function (box) { box.checked = true; });
+                    var notRecentlySampledBoxes = boxes.filter(function (box) { return ! box.hasAttribute('data-ai-visibility-recent-success'); });
+                    var selectableBoxes = notRecentlySampledBoxes.length > 0 ? notRecentlySampledBoxes : boxes;
+                    selectableBoxes.slice(0, remaining).forEach(function (box) { box.checked = true; });
                 }
                 updateCounters();
             });

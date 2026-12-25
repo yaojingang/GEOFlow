@@ -5569,7 +5569,7 @@ return array_replace_recursive($base, [
                 'select_all_clear' => 'Limpar seleção',
                 'recently_sampled' => 'Coletado',
                 'recently_sampled_hint' => 'Coleta concluída nos últimos 7 dias; selecione para coletar novamente',
-                'select_all_recent_hint' => 'Selecionar todas ignora coletas concluídas nos últimos 7 dias',
+                'select_all_recent_hint' => 'Selecionar todas prioriza palavras-chave sem coleta bem-sucedida nos últimos 7 dias. Se todas foram coletadas recentemente, seleciona-as para uma nova coleta.',
                 'selection_counter' => 'Selecionadas :count/:cap',
                 'select_all_hint_overflow' => 'Somente as primeiras :cap palavras-chave elegíveis na ordem de exibição são selecionadas',
                 'submit' => 'Iniciar coleta',
