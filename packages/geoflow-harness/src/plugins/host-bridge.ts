@@ -106,7 +106,6 @@ export function createHostBridgeServer(ctx: HarnessContext, config: HostBridgeCo
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-store, private',
-        Connection: 'keep-alive',
         'X-Accel-Buffering': 'no',
       })
 

@@ -5,8 +5,11 @@ namespace Tests\Feature\HostedSites;
 use App\Models\Admin;
 use App\Models\DistributionChannel;
 use App\Models\HostedSiteProfile;
+use App\Providers\AppServiceProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
+use LogicException;
+use ReflectionMethod;
 use Tests\TestCase;
 
 class HostedSiteHostBoundaryTest extends TestCase
@@ -29,6 +32,19 @@ class HostedSiteHostBoundaryTest extends TestCase
 
         $this->get('http://primary.test/geo_admin/login')
             ->assertOk();
+    }
+
+    public function test_invalid_production_configuration_reports_every_reason_at_startup(): void
+    {
+        config()->set('geoflow.hosted_sites.primary_hosts', []);
+        config()->set('app.url', 'http://primary.test');
+        $this->app['env'] = 'production';
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageMatches('/At least one exact primary host is required\..+HTTPS on port 443\./');
+
+        (new ReflectionMethod(AppServiceProvider::class, 'assertHostedSiteConfiguration'))
+            ->invoke(new AppServiceProvider($this->app));
     }
 
     public function test_known_online_hosted_site_can_render_only_public_allowlisted_routes(): void

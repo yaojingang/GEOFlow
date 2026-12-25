@@ -2,7 +2,7 @@
 
 This document tracks user-facing updates in the public repository. For future GitHub pushes, update this file together with the Chinese version in `CHANGELOG.md`.
 
-## 2026-12-23
+## 2026-12-25
 
 ### v3.3.1
 
@@ -38,6 +38,9 @@ Core moves to `3.3.1`, a security and stability update recommended for every sit
 #### Account API and runtime stability
 
 - Apply the same account permissions, project scope, and operation receipts across the admin, the account API, and the CLI. The account API is still a pilot, off by default, and opened through an allowlist.
+- Fix the AI Butler runtime `harness` in Docker deployments: the application and the runtime now read the same secret variable, internal callbacks use a separate port of the `web` container, prompts in Chinese as well as cancel and follow-up messages are no longer rejected, answers are returned instead of arriving empty, and stopping the container waits for an answer in progress. See the [deployment guide (Chinese)](deployment/DEPLOYMENT.md#启用-ai-管家运行时) to enable it.
+- Pass `GEOFLOW_NGINX_CITY_SUBSITE_WILDCARDS` to Nginx in production Docker, so wildcard domains for city subsites are served.
+- List the actual reasons at startup when the hosted-site configuration is invalid.
 - Clear rebuildable local caches before the application container starts, so an empty cache left by a power failure no longer blocks startup.
 - Cut repeated queries in topic navigation and article pages, and add an index for related articles.
 

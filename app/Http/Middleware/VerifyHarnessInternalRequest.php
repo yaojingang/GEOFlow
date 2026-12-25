@@ -18,6 +18,9 @@ final class VerifyHarnessInternalRequest
 
     public function handle(Request $request, Closure $next): Response
     {
+        // 公开入口的 Nginx 会带上这个 FastCGI 参数，请求头无法伪造或去掉它。内部回调不能从公开入口进来。
+        abort_if($request->server('GEOFLOW_PUBLIC_ENTRY') === '1', 404);
+
         if (! $this->signer->verifyRequest($request)) {
             return response()->json([
                 'error' => 'invalid_harness_signature',

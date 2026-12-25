@@ -94,6 +94,7 @@ REVERB_ALLOWED_ORIGINS=your-domain.com
 - `TRUSTED_PROXIES` 在直连部署中留空；反向代理、CDN、负载均衡或一级目录部署填写实际代理 IP/CIDR。避免使用 `*`，否则直连客户端可伪造转发地址并绕过按 IP 的登录限流。
 - 如果部署在任意一级目录下，例如外部访问路径是 `/wiki`、`/docs`、`/site`，不要把目录写进 `ADMIN_BASE_PATH`；应由反向代理透传 `X-Forwarded-Prefix`，后台路径仍保持 `ADMIN_BASE_PATH=geo_admin`。
 - 使用仓库根目录 `docker-compose.yml` 作为内层网关时，还需在 `.env` 中设置固定前缀，例如 `GEOFLOW_FORWARDED_PREFIX=/wiki`。内层 Nginx 会用该值覆盖请求头，避免客户端伪造公开路径。此前仅依赖外层代理传入 `X-Forwarded-Prefix` 的实例，升级后应先补充此变量，再重建 `web` 容器。
+- 使用城市分站时，把泛域名写入 `GEOFLOW_NGINX_CITY_SUBSITE_WILDCARDS`，例如 `*.city.your-domain.com`，再执行 `$COMPOSE_PROD up -d web`。未设置时，内层 Nginx 会直接断开分站域名的请求。
 - `AUTO_MIGRATE=true` 由生产 `init` 服务执行迁移；常驻服务不接收 `.env.prod` 作为容器环境变量，重启时不会重复初始化。
 - `AUTO_INSTALL_ONCE=true` 由生产 `init` 服务在迁移后运行 `php artisan geoflow:install`；该命令只在空库首次安装时执行安装填充，旧库只补初始化标记。
 - 生产镜像不会在启动时执行 `composer install`
@@ -301,6 +302,32 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm app \
 | 密码 | 生产环境请设置 `GEOFLOW_ADMIN_PASSWORD`；若留空且账号尚不存在，首次安装会生成一次性随机密码并输出到初始化日志 |
 
 登录地址：站点根 URL + `/geo_admin/login`（默认；若改过 `ADMIN_BASE_PATH` 则把 `geo_admin` 换成你的前缀）。账号已存在时，重复执行安装命令不会重新生成或打印密码。**上线后请立即修改默认或初始化生成的密码。**
+
+### 启用 AI 管家运行时
+
+`harness` 服务默认空闲。未启用时，AI 工作台使用内置的问答流程。启用步骤：
+
+1. 在 `.env.prod` 中填写下面四项。第一项是 AI 工作台的总开关，已经启用的不用改。`GEOFLOW_AI_HARNESS_SECRET` 使用 `openssl rand -hex 32` 生成的随机值，应用和 `harness` 读取同一项。
+
+   ```dotenv
+   GEOFLOW_AI_WORKSPACE_RUNTIME_ENABLED=true
+   GEOFLOW_AI_HARNESS_ENABLED=true
+   GEOFLOW_AI_HARNESS_URL=http://harness:3081
+   GEOFLOW_AI_HARNESS_SECRET=replace-with-random-value
+   ```
+
+2. 重新创建应用和运行时，让新配置生效：
+
+   ```bash
+   $COMPOSE_PROD up -d --force-recreate app harness
+   $COMPOSE_PROD logs --tail 5 harness
+   ```
+
+   日志出现 `listening on http://0.0.0.0:3081` 表示已启动，出现 `standing by idle` 表示没有读到密钥。
+
+3. 确认后台至少有一个已启用并通过普通文本检测的对话模型，再到 AI 工作台提问，确认能够回答。
+
+应用只对 `GEOFLOW_AI_HARNESS_URL` 指定的地址和端口放行内网访问，不需要把它写入 `GEOFLOW_OUTBOUND_PRIVATE_TARGETS`。`harness` 通过 `web` 容器的 8081 端口回调应用，这个端口只在容器网络内使用，不要发布到宿主机。
 
 ### 初始化数据维护规则
 

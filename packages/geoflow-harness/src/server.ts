@@ -25,7 +25,7 @@ export interface HarnessRuntimeConfig {
 
 export async function bootGeoflowHarness(config: HarnessRuntimeConfig): Promise<HarnessContext> {
   if (!config.sharedSecret) {
-    throw new Error('GEOFLOW_HARNESS_SECRET (or AI_WORKSPACE_HARNESS_SECRET) must be configured.')
+    throw new Error('GEOFLOW_AI_HARNESS_SECRET must be configured.')
   }
 
   const ctx = new HarnessContext()
@@ -83,10 +83,12 @@ if (isMain) {
   const host = process.env.GEOFLOW_HARNESS_HOST || '127.0.0.1'
   const port = Number.parseInt(process.env.GEOFLOW_HARNESS_PORT || '3081', 10)
   const laravelBaseUrl = process.env.GEOFLOW_LARAVEL_INTERNAL_URL || process.env.APP_URL || 'http://127.0.0.1:8000'
-  const sharedSecret = process.env.GEOFLOW_HARNESS_SECRET || process.env.AI_WORKSPACE_HARNESS_SECRET || ''
+  // GEOFLOW_AI_HARNESS_SECRET is the name Laravel reads; the others are kept for existing setups.
+  const sharedSecret =
+    process.env.GEOFLOW_AI_HARNESS_SECRET || process.env.GEOFLOW_HARNESS_SECRET || process.env.AI_WORKSPACE_HARNESS_SECRET || ''
 
   if (!sharedSecret) {
-    console.log('[geoflow-harness] AI_WORKSPACE_HARNESS_SECRET not configured; standing by idle.')
+    console.log('[geoflow-harness] GEOFLOW_AI_HARNESS_SECRET not configured; standing by idle.')
     const idle = setInterval(() => {}, 3_600_000)
     const stopIdle = () => {
       clearInterval(idle)
@@ -105,13 +107,13 @@ if (isMain) {
       sandboxMaxCalls: Number.parseInt(process.env.AI_WORKSPACE_HARNESS_SANDBOX_MAX_CALLS || '25', 10),
     })
       .then((ctx) => {
-        console.log(`[geoflow-harness] listening on http://${host}:${port} (laravel=${laravelBaseUrl})`)
         const shutdown = async () => {
           await ctx.dispose()
           process.exit(0)
         }
         process.on('SIGINT', shutdown)
         process.on('SIGTERM', shutdown)
+        console.log(`[geoflow-harness] listening on http://${host}:${port} (laravel=${laravelBaseUrl})`)
       })
       .catch((error) => {
         console.error('[geoflow-harness] failed to start:', error)

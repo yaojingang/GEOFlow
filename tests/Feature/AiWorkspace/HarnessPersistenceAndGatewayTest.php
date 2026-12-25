@@ -104,6 +104,11 @@ final class HarnessPersistenceAndGatewayTest extends TestCase
             ->assertJsonPath('ok', true)
             ->assertJsonPath('data.admin.role', 'super_admin');
 
+        // A valid signature does not open the callback through a public Nginx entrance
+        $this->withServerVariables(['GEOFLOW_PUBLIC_ENTRY' => '1']);
+        $this->signedPost('/internal/ai-harness/capabilities/invoke', $body, $headers)->assertNotFound();
+        $this->withServerVariables([]);
+
         // 3. Normal admin is blocked from super_admin-only geoflow_ai_visibility
         $visBody = json_encode([
             'actor' => [
