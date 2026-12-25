@@ -197,6 +197,16 @@ class ArticlePermalinkRoutingTest extends TestCase
         $this->assertNotFalse(@simplexml_load_string($sitemapXml));
     }
 
+    public function test_no_static_files_shadow_the_dynamic_discovery_routes(): void
+    {
+        foreach (['robots.txt', 'llms.txt', 'sitemap.txt', 'sitemap.xml'] as $file) {
+            $this->assertFileDoesNotExist(
+                public_path($file),
+                "Web servers return public/{$file} before Laravel can render the current site's version.",
+            );
+        }
+    }
+
     public function test_historical_pattern_and_slug_redirect_directly_to_the_current_canonical_url(): void
     {
         $article = $this->article();

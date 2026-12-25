@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
+use App\Support\AdminWeb;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -20,6 +21,19 @@ class AdminLoginPageTest extends TestCase
                 ->assertSee('assets/css/admin-controls.css', false)
                 ->assertSee('class="gf-admin-controls', false)
                 ->assertSee('onchange="window.location.href=this.value"', false);
+        }
+    }
+
+    public function test_language_switcher_label_is_translated_in_every_supported_locale(): void
+    {
+        foreach (array_keys(AdminWeb::supportedLocales()) as $locale) {
+            $label = __('admin.login.language_label', [], $locale);
+            $this->assertNotSame('admin.login.language_label', $label, $locale);
+
+            $this->withSession(['locale' => $locale])
+                ->get(route('admin.login'))
+                ->assertOk()
+                ->assertSee('<select aria-label="'.e($label).'"', false);
         }
     }
 
