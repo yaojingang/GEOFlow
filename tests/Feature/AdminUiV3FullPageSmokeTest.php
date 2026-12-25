@@ -276,7 +276,7 @@ class AdminUiV3FullPageSmokeTest extends TestCase
         $this->get(route('admin.login'))
             ->assertOk()
             ->assertSee('gf-login-v3', false)
-            ->assertSee('aria-label="'.e(__('admin.auth.language_label')).'"', false);
+            ->assertSee('aria-label="'.e(__('admin.login.language_label')).'"', false);
 
         $standardAdmin = Admin::query()->create([
             'username' => 'ui_v3_standard_reviewer',
