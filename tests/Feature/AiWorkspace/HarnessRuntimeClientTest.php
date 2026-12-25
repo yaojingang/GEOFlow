@@ -22,6 +22,7 @@ final class HarnessRuntimeClientTest extends TestCase
         config()->set('ai-workspace.harness.base_url', 'http://127.0.0.1:3081');
         config()->set('ai-workspace.harness.shared_secret', 'client-secret-0123456789');
         config()->set('geoflow.outbound_private_targets', []);
+        Http::preventStrayRequests();
     }
 
     public function test_every_request_signs_the_body_that_is_actually_sent(): void
@@ -79,11 +80,31 @@ final class HarnessRuntimeClientTest extends TestCase
 
     public function test_the_configured_runtime_is_reachable_without_opening_it_to_other_requests(): void
     {
-        Http::fake(['http://127.0.0.1:3081/health' => Http::response(['ok' => true])]);
+        config()->set('ai-workspace.harness.base_url', 'http://127.0.0.1:3081/');
+        $payload = ['ok' => true, 'service' => 'geoflow-harness', 'tools' => ['geoflow_dashboard_analytics']];
+        Http::fake(['http://127.0.0.1:3081/health' => Http::response($payload)]);
 
-        $this->assertSame(['ok' => true], app(HarnessRuntimeClient::class)->health());
+        $this->assertSame($payload, app(HarnessRuntimeClient::class)->health());
+        Http::assertSent(fn (Request $request) => $request->method() === 'GET'
+            && $request->url() === 'http://127.0.0.1:3081/health');
 
         $this->expectException(OutboundRequestBlockedException::class);
         app(SafeOutboundHttpClient::class)->get(Http::timeout(2), 'http://127.0.0.1:3081/health', 1024);
+    }
+
+    public function test_health_returns_null_when_harness_is_unavailable(): void
+    {
+        Http::fake(['http://127.0.0.1:3081/health' => Http::response(['ok' => false], 503)]);
+
+        $this->assertNull(app(HarnessRuntimeClient::class)->health());
+        Http::assertSentCount(1);
+    }
+
+    public function test_health_rejects_responses_larger_than_256_kib(): void
+    {
+        Http::fake(['http://127.0.0.1:3081/health' => Http::response(['data' => str_repeat('a', 256 * 1024)])]);
+
+        $this->assertNull(app(HarnessRuntimeClient::class)->health());
+        Http::assertSentCount(1);
     }
 }

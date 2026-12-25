@@ -45,7 +45,7 @@ final readonly class HarnessRuntimeClient
             $response = $this->outboundHttp->allowingPrivateTarget($baseUrl)->get(
                 Http::timeout(3)->acceptJson(),
                 $baseUrl.'/health',
-                self::MAX_CONTROL_BYTES,
+                maxBytes: self::MAX_CONTROL_BYTES,
             );
 
             return $response->successful() && is_array($response->json()) ? $response->json() : null;
