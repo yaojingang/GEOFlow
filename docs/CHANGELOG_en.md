@@ -43,6 +43,8 @@ Core moves to `3.3.1`, a security and stability update recommended for every sit
 - List the actual reasons at startup when the hosted-site configuration is invalid.
 - Clear rebuildable local caches before the application container starts, so an empty cache left by a power failure no longer blocks startup.
 - Cut repeated queries in topic navigation and article pages, and add an index for related articles.
+- Remove the static `public/robots.txt`, so `/robots.txt` follows the site settings and lists the sitemap addresses. Back up your own rules before upgrading if you edited that file.
+- Translate the accessibility label of the language selector on the admin login page.
 
 ## 2026-12-14
 
