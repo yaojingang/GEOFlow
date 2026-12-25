@@ -23,6 +23,7 @@ return [
     'project_detail' => 'Детали проекта',
     'project_edit' => 'Редактировать проект',
     'ai_workspace' => 'Рабочая область ИИ',
+    'ai_agents' => 'ИИ-агенты',
     'operations_dashboard' => 'Операции',
     'analytics' => 'Центр данных',
     'content_analytics' => 'Аналитика контента',

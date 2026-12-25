@@ -25,6 +25,7 @@ loadPageModule('[data-copy-target]', () => import('./admin/manual-publications')
 loadPageModule('[data-analytics-log-chart], [data-analytics-trend], [data-analytics-filter-form]', () => import('./admin/analytics'));
 loadPageModule('[data-system-updater-auto-reload], [data-system-updater-copy], [data-system-updater-error-dialog], [data-system-updater-authorized-action]', () => import('./admin/system-updates'));
 loadPageModule('[data-ai-workspace]', () => import('./admin/ai-workspace'));
+loadPageModule('[data-ai-agents]', () => import('./admin/ai-agents'));
 loadPageModule('[data-ai-model-create-form]', () => import('./admin/ai-model-create'));
 loadPageModule('[data-ai-model-edit-form]', () => import('./admin/ai-model-edit'));
 loadPageModule('[data-ai-models-index]', () => loadAiModelsIndex(

@@ -96,7 +96,7 @@
     ],
     "account_action_count": 511,
     "support_stage": "remote-management-preview",
-    "admin_route_count": 457,
+    "admin_route_count": 459,
     "legacy_cli_operations": [
         {
             "name": "article.ai-optimization-apply",
@@ -1131,6 +1131,24 @@
                 "admin.recent",
                 "admin.super"
             ]
+        },
+        {
+            "methods": [
+                "POST"
+            ],
+            "uri": "geo_admin/ai-agents/{agent}",
+            "name": "admin.ai-agents.run",
+            "action": "App\\Http\\Controllers\\Admin\\AiAgentController@run",
+            "remote_coverage": "pending_domain_mapping"
+        },
+        {
+            "methods": [
+                "GET"
+            ],
+            "uri": "geo_admin/ai-agents",
+            "name": "admin.ai-agents",
+            "action": "App\\Http\\Controllers\\Admin\\AiAgentController@index",
+            "remote_coverage": "pending_domain_mapping"
         },
         {
             "methods": [
