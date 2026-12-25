@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer, request as httpRequest } from 'node:http'
 import { describe, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { signRequest, verifyRequest } from '../src/auth/hmac.ts'
 import { ToolRegistry } from '../src/core/tools.ts'
 import { GeoflowPromptPolicy } from '../src/plugins/policy-geoflow.ts'
@@ -53,6 +56,19 @@ describe('GEOFlow DeepSeek Harness runtime', () => {
       ),
       false,
     )
+  })
+
+  test('the process starts with the secret name Laravel uses and exits cleanly on SIGTERM', async () => {
+    const { AI_WORKSPACE_HARNESS_SECRET, GEOFLOW_HARNESS_SECRET, ...env } = process.env
+    const child = spawn(process.execPath, [fileURLToPath(new URL('../src/server.ts', import.meta.url))], {
+      env: { ...env, GEOFLOW_AI_HARNESS_SECRET: 'start-secret-0123456789', GEOFLOW_HARNESS_PORT: '0' },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    })
+    const [output] = await once(child.stdout, 'data')
+    assert.match(String(output), /listening on/)
+    child.kill('SIGTERM')
+    const [code] = await once(child, 'exit')
+    assert.equal(code, 0)
   })
 
   test('ToolRegistry blocks host shell/fs tools from ever being registered', () => {
@@ -311,6 +327,23 @@ describe('GEOFlow DeepSeek Harness runtime', () => {
       const sandboxToolMsg = secondStepMessages.find((m) => m.role === 'tool' && m.tool_call_id === 'call_sb_1')
       assert.match(sandboxToolMsg.content, /<untrusted_business_data source="geoflow_data_sandbox">/)
       assert.ok(storedEvents.length >= 4)
+
+      // Laravel asks for `Connection: close` and only sees the last events once the socket ends
+      const closing = httpRequest(`${harnessBase}/sessions/conv-e2e/prompt`, {
+        method: 'POST',
+        agent: false,
+        headers: {
+          'Content-Type': 'application/json',
+          Connection: 'close',
+          ...signRequest(secret, 'POST', '/sessions/conv-e2e/prompt', reqBody),
+        },
+      })
+      closing.end(reqBody)
+      const [closingRes] = await once(closing, 'response')
+      closingRes.resume()
+      await once(closingRes, 'end')
+      assert.equal(closingRes.statusCode, 200)
+      assert.equal(closingRes.headers.connection, 'close')
     } finally {
       await ctx.dispose()
       await new Promise((resolve) => mockLaravel.close(resolve))

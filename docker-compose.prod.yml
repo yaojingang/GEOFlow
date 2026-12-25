@@ -121,6 +121,8 @@ services:
       GEOFLOW_NGINX_PRIMARY_HOST: "${GEOFLOW_NGINX_PRIMARY_HOST:-localhost}"
       GEOFLOW_NGINX_PRIMARY_ALIASES: "${GEOFLOW_NGINX_PRIMARY_ALIASES:-}"
       GEOFLOW_NGINX_HOSTED_ROOT_DOMAIN: "${GEOFLOW_NGINX_HOSTED_ROOT_DOMAIN:-invalid}"
+      # 空值会让 Nginx 模板出现无效的 server_name，未配置时使用占位域名。
+      GEOFLOW_NGINX_CITY_SUBSITE_WILDCARDS: "${GEOFLOW_NGINX_CITY_SUBSITE_WILDCARDS:-invalid}"
       GEOFLOW_NGINX_PUBLIC_SCHEME: "${GEOFLOW_NGINX_PUBLIC_SCHEME:-http}"
       GEOFLOW_NGINX_PUBLIC_PORT: "${GEOFLOW_NGINX_PUBLIC_PORT:-80}"
     volumes:
@@ -373,8 +375,12 @@ services:
       AUTO_CACHE_VIEWS: "false"
       GEOFLOW_HARNESS_HOST: "0.0.0.0"
       GEOFLOW_HARNESS_PORT: "${GEOFLOW_HARNESS_PORT:-3081}"
-      GEOFLOW_LARAVEL_INTERNAL_URL: "http://web"
+      # web 的 8081 只供容器内部回调，不要发布到宿主机。
+      GEOFLOW_LARAVEL_INTERNAL_URL: "http://web:8081"
     command: ["node", "packages/geoflow-harness/dist/server.mjs"]
+    # 镜像沿用 PHP-FPM 的 SIGQUIT，Node 进程只处理 SIGTERM。宽限时间留给正在输出的回答。
+    stop_signal: SIGTERM
+    stop_grace_period: 320s
     expose:
       - "3081"
     depends_on:

@@ -56,11 +56,27 @@ final class SafeOutboundHttpClient
         '2002::/16',
     ];
 
+    /** 仅对当前副本生效的精确 host:port。 */
+    private ?string $trustedPrivateTarget = null;
+
     public function __construct(
         private readonly HostResolver $resolver,
         private readonly OutboundTransport $transport,
         private readonly OutboundProxyPolicy $proxyPolicy = new OutboundProxyPolicy(null, []),
     ) {}
+
+    /**
+     * 返回一个副本，额外放行给定地址的 host:port，其余私网目标照旧拒绝。
+     * 只用于由部署者在环境变量中指定的内部服务，不能传入后台或内容中填写的地址。
+     */
+    public function allowingPrivateTarget(string $url): self
+    {
+        [, , $host, $port] = $this->normalizeUrl($url);
+        $clone = clone $this;
+        $clone->trustedPrivateTarget = $host.':'.$port;
+
+        return $clone;
+    }
 
     /** @param array<string, mixed> $query */
     public function get(
@@ -306,6 +322,9 @@ final class SafeOutboundHttpClient
         $configured = config('geoflow.outbound_private_targets', []);
         $items = is_array($configured) ? $configured : explode(',', (string) $configured);
         $expected = strtolower($host).':'.$port;
+        if ($expected === $this->trustedPrivateTarget) {
+            return true;
+        }
 
         foreach ($items as $item) {
             $candidate = strtolower(trim((string) $item));
@@ -390,7 +409,14 @@ final class SafeOutboundHttpClient
     private function assertResponseSize(Response $response, int $maxBytes): void
     {
         $declared = $response->header('Content-Length');
-        if ((is_numeric($declared) && (int) $declared > $maxBytes) || strlen($response->body()) > $maxBytes) {
+        if (is_numeric($declared) && (int) $declared > $maxBytes) {
+            throw new OutboundRequestBlockedException('response_too_large');
+        }
+        // 流式正文只能读一次，由 ResponseSizeLimitedStream 在调用方读取时执行同样的上限。
+        if ($response->toPsrResponse()->getBody() instanceof ResponseSizeLimitedStream) {
+            return;
+        }
+        if (strlen($response->body()) > $maxBytes) {
             throw new OutboundRequestBlockedException('response_too_large');
         }
     }

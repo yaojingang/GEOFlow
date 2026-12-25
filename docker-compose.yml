@@ -74,6 +74,7 @@ services:
       GEOFLOW_LINK_POOL_THEME_SHARED_STORAGE: "true"
       GEOFLOW_LINK_POOL_THEME_READBACK_BASE_URL: "http://web"
       GEOFLOW_OUTBOUND_PRIVATE_TARGETS: "web:80,harness:3081,${GEOFLOW_OUTBOUND_PRIVATE_TARGETS:-}"
+      GEOFLOW_AI_HARNESS_URL: "${GEOFLOW_AI_HARNESS_URL:-http://harness:3081}"
       TRUSTED_PROXIES: "${TRUSTED_PROXIES:-REMOTE_ADDR}"
       PHP_CLI_SERVER_WORKERS: "4"
     command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8080", "--no-reload"]

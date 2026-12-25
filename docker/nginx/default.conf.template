@@ -142,3 +142,34 @@ server {
         return 404;
     }
 }
+
+# Container-only entrance for DeepSeek Harness callbacks. Never publish this port.
+server {
+    listen 8081;
+    server_name _;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    client_max_body_size 64m;
+
+    location / {
+        return 404;
+    }
+
+    location ^~ /internal/ai-harness/ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /var/www/html/public/index.php;
+        fastcgi_param SCRIPT_NAME /index.php;
+        fastcgi_param DOCUMENT_ROOT /var/www/html/public;
+        # Laravel only accepts configured hostnames, so callbacks run as the primary site.
+        fastcgi_param HTTP_HOST "${GEOFLOW_NGINX_PRIMARY_HOST}";
+        fastcgi_param HTTP_X_FORWARDED_HOST "${GEOFLOW_NGINX_PRIMARY_HOST}";
+        fastcgi_param HTTP_X_FORWARDED_FOR $remote_addr;
+        fastcgi_param HTTP_X_FORWARDED_PROTO $geoflow_forwarded_proto;
+        fastcgi_param HTTP_X_FORWARDED_PORT $geoflow_forwarded_port;
+        fastcgi_param HTTPS $geoflow_https if_not_empty;
+        fastcgi_connect_timeout 1s;
+        fastcgi_read_timeout 300;
+        fastcgi_buffering off;
+        set $php_upstream app:9000;
+        fastcgi_pass $php_upstream;
+    }
+}

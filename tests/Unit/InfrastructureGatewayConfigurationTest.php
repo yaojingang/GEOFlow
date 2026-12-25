@@ -177,6 +177,61 @@ NGINX, $nginx);
         }
     }
 
+    public function test_production_compose_passes_every_nginx_template_variable(): void
+    {
+        preg_match_all('/\$\{(GEOFLOW_NGINX_[A-Z_]+)\}/', $this->read('docker/nginx/default.conf.template'), $variables);
+        $variables = array_unique($variables[1]);
+        self::assertContains('GEOFLOW_NGINX_CITY_SUBSITE_WILDCARDS', $variables);
+
+        foreach (['docker-compose.prod.yml', 'docker-compose.prebuilt.yml'] as $path) {
+            $web = $this->serviceBlock($this->read($path), 'web', 'queue');
+            foreach ($variables as $variable) {
+                self::assertStringContainsString("\n      {$variable}: \"\${{$variable}:-", $web, $path);
+            }
+            // 空值会渲染出无效的 server_name，Nginx 将无法启动。
+            self::assertStringContainsString('${GEOFLOW_NGINX_CITY_SUBSITE_WILDCARDS:-invalid}', $web, $path);
+        }
+        self::assertStringContainsString("\nGEOFLOW_NGINX_CITY_SUBSITE_WILDCARDS=\n", $this->read('.env.prod.example'));
+    }
+
+    public function test_harness_callbacks_use_a_container_only_port(): void
+    {
+        $nginx = $this->read('docker/nginx/default.conf.template');
+        $start = strpos($nginx, "    listen 8081;\n");
+        self::assertNotFalse($start);
+        $internal = substr($nginx, $start, strpos($nginx, "\n}\n", $start) - $start);
+        self::assertStringContainsString('location ^~ /internal/ai-harness/ {', $internal);
+        self::assertStringContainsString("location / {\n        return 404;", $internal);
+        self::assertStringContainsString('fastcgi_param HTTP_HOST "${GEOFLOW_NGINX_PRIMARY_HOST}";', $internal);
+        self::assertStringNotContainsString('GEOFLOW_PUBLIC_ENTRY', $internal);
+        self::assertSame(1, substr_count($nginx, '/internal/ai-harness/'));
+
+        // 公开入口共用的片段拒绝内部路径，并给每个 PHP 请求带上公开入口标记。
+        $public = $this->read('docker/nginx/geoflow-app.conf');
+        self::assertStringContainsString("internal/ai-harness(?:/|$) {\n    return 404;", $public);
+        self::assertSame(substr_count($public, 'fastcgi_pass '), substr_count($public, 'fastcgi_param GEOFLOW_PUBLIC_ENTRY 1;'));
+        self::assertStringContainsString("location ^~ /internal/ai-harness/ {\n        return 404;", $this->read('docker/nginx/local.conf'));
+
+        foreach (['docker-compose.prod.yml', 'docker-compose.prebuilt.yml'] as $path) {
+            $compose = $this->read($path);
+            $harness = $this->serviceBlock($compose, 'harness', null);
+            self::assertStringContainsString('GEOFLOW_LARAVEL_INTERNAL_URL: "http://web:8081"', $harness, $path);
+            self::assertStringContainsString("\n    stop_signal: SIGTERM\n", $harness, $path);
+            self::assertStringNotContainsString(':8081"', $this->serviceBlock($compose, 'web', 'queue'), $path);
+        }
+    }
+
+    public function test_the_harness_runtime_reads_the_secret_documented_for_laravel(): void
+    {
+        self::assertStringContainsString("env('GEOFLOW_AI_HARNESS_SECRET'", $this->read('config/ai-workspace.php'));
+        self::assertStringContainsString('process.env.GEOFLOW_AI_HARNESS_SECRET', $this->read('packages/geoflow-harness/src/server.ts'));
+
+        $production = $this->read('.env.prod.example');
+        foreach (["GEOFLOW_AI_HARNESS_ENABLED=false\n", "GEOFLOW_AI_HARNESS_URL=http://harness:3081\n", "GEOFLOW_AI_HARNESS_SECRET=\n"] as $setting) {
+            self::assertStringContainsString("\n".$setting, $production);
+        }
+    }
+
     public function test_production_nginx_keeps_security_headers_where_a_location_overrides_them(): void
     {
         $nginx = $this->read('docker/nginx/default.conf.template');

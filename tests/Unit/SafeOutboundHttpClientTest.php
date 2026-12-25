@@ -251,6 +251,29 @@ class SafeOutboundHttpClientTest extends TestCase
     }
 
     #[Test]
+    public function a_scoped_private_target_covers_one_host_and_port_on_the_returned_copy_only(): void
+    {
+        config(['geoflow.outbound_private_targets' => []]);
+        $transport = new RecordingOutboundTransport([
+            new Response(new PsrResponse(200, [], 'allowed')),
+        ]);
+        $client = $this->client(['runtime' => ['10.20.30.40'], 'other' => ['10.20.30.41']], $transport);
+        $scoped = $client->allowingPrivateTarget('http://runtime:3081');
+
+        $this->assertSame('allowed', $scoped->get(Http::timeout(2), 'http://runtime:3081/health', 1024)->body());
+
+        foreach ([[$scoped, 'http://runtime/health'], [$scoped, 'http://other:3081/health'], [$client, 'http://runtime:3081/health']] as [$sender, $url]) {
+            try {
+                $sender->get(Http::timeout(2), $url, 1024);
+                $this->fail($url.' must stay blocked.');
+            } catch (OutboundRequestBlockedException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertCount(1, $transport->targets);
+    }
+
+    #[Test]
     public function it_fail_closes_dns_errors(): void
     {
         $client = $this->client(['missing.test' => []], new RecordingOutboundTransport);
@@ -1408,6 +1431,26 @@ class SafeOutboundHttpClientTest extends TestCase
 
         $this->expectExceptionObject(new OutboundRequestBlockedException('response_too_large'));
         $body->read(1);
+    }
+
+    #[Test]
+    public function the_gateway_leaves_a_streamed_body_to_the_caller_and_keeps_its_size_limit(): void
+    {
+        $chunks = [str_repeat('a', 600), str_repeat('b', 600)];
+        $stream = new PumpStream(static function () use (&$chunks): string|false {
+            return array_shift($chunks) ?? false;
+        });
+        $transport = new RecordingOutboundTransport([
+            new Response(new PsrResponse(200, [], new ResponseSizeLimitedStream($stream, 1000))),
+        ]);
+        $client = $this->client(['public.test' => ['93.184.216.34']], $transport);
+
+        $body = $client->post(Http::timeout(2), 'https://public.test/stream', ['a' => 1], 1000)->toPsrResponse()->getBody();
+        $this->assertCount(2, $chunks);
+        $this->assertSame(str_repeat('a', 600), $body->read(600));
+
+        $this->expectExceptionObject(new OutboundRequestBlockedException('response_too_large'));
+        $body->read(600);
     }
 
     #[Test]

@@ -11,7 +11,7 @@ class SecurityReleaseMetadataTest extends TestCase
 
     private const V330_RELEASE_DATE = '2026-12-14';
 
-    private const V331_RELEASE_DATE = '2026-12-23';
+    private const V331_RELEASE_DATE = '2026-12-25';
 
     public function test_v331_manifest_uses_stable_version_and_preserves_upgrade_safety_guidance(): void
     {
