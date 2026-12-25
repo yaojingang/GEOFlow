@@ -210,7 +210,15 @@ NGINX, $nginx);
         $public = $this->read('docker/nginx/geoflow-app.conf');
         self::assertStringContainsString("internal/ai-harness(?:/|$) {\n    return 404;", $public);
         self::assertSame(substr_count($public, 'fastcgi_pass '), substr_count($public, 'fastcgi_param GEOFLOW_PUBLIC_ENTRY 1;'));
-        self::assertStringContainsString("location ^~ /internal/ai-harness/ {\n        return 404;", $this->read('docker/nginx/local.conf'));
+
+        // 开发编排使用同样的内部端口，本机入口拒绝内部路径。
+        [$localPublic, $localInternal] = explode("    listen 8081;\n", $this->read('docker/nginx/local.conf'));
+        self::assertStringContainsString("location ^~ /internal/ai-harness/ {\n        return 404;", $localPublic);
+        self::assertStringContainsString("location / {\n        return 404;", $localInternal);
+        self::assertStringContainsString('proxy_set_header Host "${GEOFLOW_AI_HARNESS_CALLBACK_HOST}";', $localInternal);
+        $development = $this->read('docker-compose.yml');
+        self::assertStringContainsString('GEOFLOW_AI_HARNESS_CALLBACK_HOST: "${GEOFLOW_AI_HARNESS_CALLBACK_HOST:-localhost}"', $this->serviceBlock($development, 'web', 'queue'));
+        self::assertStringContainsString('GEOFLOW_LARAVEL_INTERNAL_URL: "http://web:8081"', $this->serviceBlock($development, 'harness', null));
 
         foreach (['docker-compose.prod.yml', 'docker-compose.prebuilt.yml'] as $path) {
             $compose = $this->read($path);

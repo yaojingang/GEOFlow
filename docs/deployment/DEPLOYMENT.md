@@ -307,9 +307,10 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm app \
 
 `harness` 服务默认空闲。未启用时，AI 工作台使用内置的问答流程。启用步骤：
 
-1. 在 `.env.prod` 中填写下面三项。`GEOFLOW_AI_HARNESS_SECRET` 使用 `openssl rand -hex 32` 生成的随机值，应用和 `harness` 读取同一项。
+1. 在 `.env.prod` 中填写下面四项。第一项是 AI 工作台的总开关，已经启用的不用改。`GEOFLOW_AI_HARNESS_SECRET` 使用 `openssl rand -hex 32` 生成的随机值，应用和 `harness` 读取同一项。
 
    ```dotenv
+   GEOFLOW_AI_WORKSPACE_RUNTIME_ENABLED=true
    GEOFLOW_AI_HARNESS_ENABLED=true
    GEOFLOW_AI_HARNESS_URL=http://harness:3081
    GEOFLOW_AI_HARNESS_SECRET=replace-with-random-value
@@ -324,7 +325,7 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm app \
 
    日志出现 `listening on http://0.0.0.0:3081` 表示已启动，出现 `standing by idle` 表示没有读到密钥。
 
-3. 在后台 AI 工作台提问，确认能够回答。
+3. 确认后台至少有一个已启用并通过普通文本检测的对话模型，再到 AI 工作台提问，确认能够回答。
 
 应用只对 `GEOFLOW_AI_HARNESS_URL` 指定的地址和端口放行内网访问，不需要把它写入 `GEOFLOW_OUTBOUND_PRIVATE_TARGETS`。`harness` 通过 `web` 容器的 8081 端口回调应用，这个端口只在容器网络内使用，不要发布到宿主机。
 

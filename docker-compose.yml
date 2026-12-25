@@ -92,6 +92,7 @@ services:
     container_name: geoflow-web
     environment:
       GEOFLOW_FORWARDED_PREFIX: "${GEOFLOW_FORWARDED_PREFIX:-}"
+      GEOFLOW_AI_HARNESS_CALLBACK_HOST: "${GEOFLOW_AI_HARNESS_CALLBACK_HOST:-localhost}"
     ports:
       - "127.0.0.1:${APP_PORT:-18080}:80"
     volumes:
@@ -295,7 +296,8 @@ services:
       AUTO_CACHE_VIEWS: "false"
       GEOFLOW_HARNESS_HOST: "0.0.0.0"
       GEOFLOW_HARNESS_PORT: "${GEOFLOW_HARNESS_PORT:-3081}"
-      GEOFLOW_LARAVEL_INTERNAL_URL: "http://app:8080"
+      # web 的 8081 只供容器内部回调，不要发布到宿主机。
+      GEOFLOW_LARAVEL_INTERNAL_URL: "http://web:8081"
     command: ["node", "packages/geoflow-harness/dist/server.mjs"]
     expose:
       - "3081"
@@ -307,6 +309,8 @@ services:
       assets:
         condition: service_completed_successfully
       app:
+        condition: service_started
+      web:
         condition: service_started
     restart: unless-stopped
 
