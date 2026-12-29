@@ -29,7 +29,7 @@
             </div>
 
             <div class="px-5 py-6 sm:px-6">
-                <x-admin.ai-source-provider-form-fields mode="edit" :provider="$provider" :default-endpoint="$defaultDoubaoEndpoint" />
+                <x-admin.ai-source-provider-form-fields mode="edit" :provider="$provider" :default-endpoint="$defaultDoubaoEndpoint" :default-tavily-endpoint="$defaultTavilyEndpoint" />
             </div>
 
             <div class="flex flex-wrap items-center justify-start gap-3 border-t border-gray-200 bg-gray-50 px-5 py-4 sm:justify-end sm:px-6">

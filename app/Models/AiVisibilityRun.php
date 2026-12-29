@@ -22,13 +22,15 @@ class AiVisibilityRun extends Model
 
     public const PROVIDER_DOUBAO_SEARCH_CUSTOM = 'doubao_search_custom';
 
+    public const PROVIDER_TAVILY_SEARCH = 'tavily_search';
+
     public const PROVIDER_DEEPSEEK_ANALYSIS = 'deepseek_analysis';
 
     public const PROVIDER_TERM_CLEANUP = 'term_cleanup';
 
     public const PROVIDER_COMPETITOR_DETECTION = 'competitor_detection';
 
-    public const SAMPLE_PROVIDERS = [self::PROVIDER_DEEPSEEK_ANALYSIS, self::PROVIDER_DOUBAO_ARK_RESPONSES, self::PROVIDER_DOUBAO_SEARCH_CUSTOM];
+    public const SAMPLE_PROVIDERS = [self::PROVIDER_DEEPSEEK_ANALYSIS, self::PROVIDER_DOUBAO_ARK_RESPONSES, self::PROVIDER_DOUBAO_SEARCH_CUSTOM, self::PROVIDER_TAVILY_SEARCH];
 
     protected $fillable = [
         'project_id',

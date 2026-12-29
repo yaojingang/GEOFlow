@@ -43,8 +43,9 @@ final class AdminAiSourceProviderService
     {
         return DB::transaction(function () use ($actor, $payload): AiSourceProvider {
             $this->lockActiveSuperAdmin($actor);
-            $attributes = $this->providerAttributes($payload);
-            $this->assertSearchEndpoint((string) $attributes['endpoint_url']);
+            $providerKey = $this->normalizeProviderKey($payload['provider_key'] ?? '');
+            $attributes = $this->providerAttributes($payload, $providerKey);
+            $this->assertSearchEndpoint($providerKey, (string) $attributes['endpoint_url']);
             $apiKey = trim((string) $payload['api_key']);
             if ($apiKey === '') {
                 throw ValidationException::withMessages([
@@ -59,7 +60,7 @@ final class AdminAiSourceProviderService
             }
 
             return AiSourceProvider::query()->create($attributes + [
-                'provider_key' => AiSourceProvider::PROVIDER_DOUBAO_SEARCH_CUSTOM,
+                'provider_key' => $providerKey,
                 'api_key' => $encryptedApiKey,
                 'status' => 'active',
             ]);
@@ -72,9 +73,9 @@ final class AdminAiSourceProviderService
         return DB::transaction(function () use ($actor, $providerId, $payload): AiSourceProvider {
             $this->lockActiveSuperAdmin($actor);
             $provider = AiSourceProvider::query()->whereKey($providerId)->lockForUpdate()->firstOrFail();
-            $attributes = $this->providerAttributes($payload);
+            $attributes = $this->providerAttributes($payload, (string) $provider->provider_key);
             $attributes['status'] = $this->normalizeStatus((string) ($payload['status'] ?? 'active'));
-            $this->assertSearchEndpoint((string) $attributes['endpoint_url']);
+            $this->assertSearchEndpoint((string) $provider->provider_key, (string) $attributes['endpoint_url']);
 
             $apiKey = trim((string) ($payload['api_key'] ?? ''));
             if (! $this->endpointPolicy->sameOrigin((string) $provider->endpoint_url, (string) $attributes['endpoint_url'])
@@ -347,11 +348,11 @@ final class AdminAiSourceProviderService
     }
 
     /** @param array<string, mixed> $payload @return array<string, mixed> */
-    private function providerAttributes(array $payload): array
+    private function providerAttributes(array $payload, string $providerKey = AiSourceProvider::PROVIDER_DOUBAO_SEARCH_CUSTOM): array
     {
         return [
             'name' => trim((string) $payload['name']),
-            'endpoint_url' => $this->providerEndpoint((string) ($payload['endpoint_url'] ?? '')),
+            'endpoint_url' => $this->providerEndpoint($providerKey, (string) ($payload['endpoint_url'] ?? '')),
             'daily_limit' => max(0, (int) ($payload['daily_limit'] ?? 0)),
             'metadata_json' => [
                 'count' => max(1, min(20, (int) ($payload['count'] ?? config('geoflow.ai_visibility.default_search_count', 10)))),
@@ -367,18 +368,37 @@ final class AdminAiSourceProviderService
         ];
     }
 
-    private function providerEndpoint(string $endpoint): string
+    private function providerEndpoint(string $providerKey, string $endpoint): string
     {
         $endpoint = trim($endpoint);
+        if ($endpoint !== '') {
+            return $endpoint;
+        }
 
-        return $endpoint !== ''
-            ? $endpoint
-            : (string) config('geoflow.ai_visibility.doubao_search_endpoint', 'https://open.feedcoopapi.com/search_api/web_search');
+        return match ($providerKey) {
+            AiSourceProvider::PROVIDER_TAVILY_SEARCH => (string) config(
+                'geoflow.ai_visibility.tavily_search_endpoint',
+                'https://api.tavily.com/search',
+            ),
+            default => (string) config(
+                'geoflow.ai_visibility.doubao_search_endpoint',
+                'https://open.feedcoopapi.com/search_api/web_search',
+            ),
+        };
     }
 
-    private function assertSearchEndpoint(string $endpoint): void
+    private function normalizeProviderKey(mixed $providerKey): string
     {
-        if (! $this->endpointPolicy->acceptsSearchApi($endpoint)) {
+        $normalized = trim((string) $providerKey);
+
+        return in_array($normalized, AiSourceProvider::SEARCH_PROVIDER_KEYS, true)
+            ? $normalized
+            : AiSourceProvider::PROVIDER_DOUBAO_SEARCH_CUSTOM;
+    }
+
+    private function assertSearchEndpoint(string $providerKey, string $endpoint): void
+    {
+        if (! $this->endpointPolicy->acceptsSearchApi($providerKey, $endpoint)) {
             throw ValidationException::withMessages([
                 'endpoint_url' => __('admin.ai_source_providers.error.unsupported_provider'),
             ]);
@@ -387,9 +407,9 @@ final class AdminAiSourceProviderService
 
     private function assertProviderReady(AiSourceProvider $provider): void
     {
-        if ((string) $provider->provider_key !== AiSourceProvider::PROVIDER_DOUBAO_SEARCH_CUSTOM
+        if (! in_array((string) $provider->provider_key, AiSourceProvider::SEARCH_PROVIDER_KEYS, true)
             || (string) $provider->status !== 'active'
-            || ! $this->endpointPolicy->acceptsSearchApi((string) $provider->endpoint_url)
+            || ! $this->endpointPolicy->acceptsSearchApi((string) $provider->provider_key, (string) $provider->endpoint_url)
             || trim((string) $provider->getRawOriginal('api_key')) === '') {
             throw ValidationException::withMessages([
                 'provider' => __('admin.ai_source_providers.error.provider_inactive'),

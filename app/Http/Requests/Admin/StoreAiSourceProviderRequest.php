@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Http\Requests\Admin\Concerns\AuthorizesActiveSuperAdmin;
+use App\Models\AiSourceProvider;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class StoreAiSourceProviderRequest extends FormRequest
@@ -13,6 +14,7 @@ final class StoreAiSourceProviderRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'provider_key' => ['nullable', 'in:'.implode(',', AiSourceProvider::SEARCH_PROVIDER_KEYS)],
             'name' => ['required', 'string', 'max:120'],
             'endpoint_url' => ['nullable', 'url', 'max:500'],
             'api_key' => ['required', 'string', 'max:2000'],

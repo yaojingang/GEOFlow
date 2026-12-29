@@ -27,12 +27,12 @@ final class AiVisibilityConfigurationResolver
         }
 
         return AiSourceProvider::query()
-            ->where('provider_key', AiSourceProvider::PROVIDER_DOUBAO_SEARCH_CUSTOM)
+            ->whereIn('provider_key', AiSourceProvider::SEARCH_PROVIDER_KEYS)
             ->where('status', 'active')
             ->orderBy('id')
             ->get()
             ->first(fn (AiSourceProvider $provider): bool => $this->endpointPolicy
-                ->acceptsSearchApi((string) ($provider->endpoint_url ?? ''))
+                ->acceptsSearchApi((string) $provider->provider_key, (string) ($provider->endpoint_url ?? ''))
                 && $this->hasStoredApiKey($provider));
     }
 

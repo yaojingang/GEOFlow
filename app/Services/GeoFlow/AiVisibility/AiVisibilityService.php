@@ -24,7 +24,7 @@ final class AiVisibilityService
 {
     public function __construct(
         private readonly DoubaoArkResponsesClient $doubaoArkResponsesClient,
-        private readonly DoubaoSearchCustomClient $doubaoSearchCustomClient,
+        private readonly AiVisibilitySearchClients $searchClients,
         private readonly DeepSeekAnalysisClient $deepSeekAnalysisClient,
         private readonly AiUsageQuotaService $usageQuota,
         private readonly AiProviderEndpointPolicy $endpointPolicy,
@@ -71,11 +71,21 @@ final class AiVisibilityService
      */
     public function runDoubaoSearchCustom(AiSourceProvider $provider, string $keyword, array $options = [], ?AiVisibilityTopic $topic = null): AiVisibilityRun
     {
+        return $this->runSearchProvider($provider, $keyword, $options, $topic);
+    }
+
+    /**
+     * 按 provider->provider_key 分发到对应搜索供应商客户端并记录运行。
+     *
+     * @param  array<string,mixed>  $options
+     */
+    public function runSearchProvider(AiSourceProvider $provider, string $keyword, array $options = [], ?AiVisibilityTopic $topic = null): AiVisibilityRun
+    {
         $keyword = $this->normalizeKeyword($keyword);
         $run = $this->createRun([
             'keyword' => $keyword,
             'prompt' => (string) ($options['prompt'] ?? $keyword),
-            'provider_type' => AiVisibilityRun::PROVIDER_DOUBAO_SEARCH_CUSTOM,
+            'provider_type' => $this->providerTypeFor($provider),
             'provider_key' => (string) ($provider->provider_key ?? AiSourceProvider::PROVIDER_DOUBAO_SEARCH_CUSTOM),
             'ai_source_provider_id' => (int) $provider->id,
             'locale' => (string) ($options['locale'] ?? 'zh_CN'),
@@ -83,12 +93,12 @@ final class AiVisibilityService
 
         $reservation = null;
         try {
-            $this->assertSourceProviderEnabled($provider, '豆包 Search Custom 信源供应商');
+            $this->assertSourceProviderEnabled($provider, $this->providerLabelFor($provider));
             $reservation = $this->usageQuota->reserveProvider($provider);
             if ($reservation === null) {
                 throw new RuntimeException('ai_source_provider_quota_exhausted');
             }
-            $result = $this->doubaoSearchCustomClient->search(
+            $result = $this->searchClients->search(
                 $provider,
                 $keyword,
                 array_replace($provider->visibilitySearchOptions(), $options),
@@ -222,7 +232,7 @@ final class AiVisibilityService
         ?AiVisibilityTopic $topic = null,
     ): array {
         $identity->assertCanCollectVisibility();
-        $searchRun = $this->runDoubaoSearchCustom($sourceProvider, $keyword, $searchOptions, $topic);
+        $searchRun = $this->runSearchProvider($sourceProvider, $keyword, $searchOptions, $topic);
         $searchRun->load('sources');
         $sources = $this->sourceDataFromRun($searchRun);
         $prompt = $analysisPrompt !== null && trim($analysisPrompt) !== ''
@@ -235,6 +245,22 @@ final class AiVisibilityService
             'search_run' => $searchRun->fresh('sources') ?? $searchRun,
             'analysis_run' => $analysisRun->fresh('sources') ?? $analysisRun,
         ];
+    }
+
+    private function providerTypeFor(AiSourceProvider $provider): string
+    {
+        return match ((string) $provider->provider_key) {
+            AiSourceProvider::PROVIDER_TAVILY_SEARCH => AiVisibilityRun::PROVIDER_TAVILY_SEARCH,
+            default => AiVisibilityRun::PROVIDER_DOUBAO_SEARCH_CUSTOM,
+        };
+    }
+
+    private function providerLabelFor(AiSourceProvider $provider): string
+    {
+        return match ((string) $provider->provider_key) {
+            AiSourceProvider::PROVIDER_TAVILY_SEARCH => 'Tavily Search 信源供应商',
+            default => '豆包 Search Custom 信源供应商',
+        };
     }
 
     /**
@@ -473,7 +499,7 @@ final class AiVisibilityService
     private function assertSourceProviderEnabled(AiSourceProvider $provider, string $label): void
     {
         if (($provider->status ?? 'inactive') !== 'active'
-            || ! $this->endpointPolicy->acceptsSearchApi((string) ($provider->endpoint_url ?? ''))) {
+            || ! $this->endpointPolicy->acceptsSearchApi((string) $provider->provider_key, (string) ($provider->endpoint_url ?? ''))) {
             throw new RuntimeException($label.'不可用或已停用');
         }
     }

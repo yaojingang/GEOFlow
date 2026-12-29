@@ -9,7 +9,15 @@ final class AiProviderEndpointPolicy
      */
     private const MODEL_HOSTS = [
         'ark' => ['volces.com'],
-        'deepseek' => ['deepseek.com'],
+        'deepseek' => ['deepseek.com', 'z.ai', 'bigmodel.cn'],
+    ];
+
+    /**
+     * @var array<string, list<string>>
+     */
+    private const SEARCH_HOSTS = [
+        'doubao_search_custom' => ['feedcoopapi.com'],
+        'tavily_search' => ['tavily.com'],
     ];
 
     public function acceptsModelApi(string $bindingType, string $url): bool
@@ -19,9 +27,9 @@ final class AiProviderEndpointPolicy
         return $this->isTrustedHttpsUrl($url, $trustedHosts);
     }
 
-    public function acceptsSearchApi(string $url): bool
+    public function acceptsSearchApi(string $providerKey, string $url): bool
     {
-        return $this->isTrustedHttpsUrl($url, ['feedcoopapi.com']);
+        return $this->isTrustedHttpsUrl($url, self::SEARCH_HOSTS[$providerKey] ?? []);
     }
 
     public function sameOrigin(string $firstUrl, string $secondUrl): bool
