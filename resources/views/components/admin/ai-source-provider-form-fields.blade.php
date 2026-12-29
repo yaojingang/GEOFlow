@@ -2,6 +2,7 @@
     'mode',
     'provider' => null,
     'defaultEndpoint' => '',
+    'defaultTavilyEndpoint' => '',
 ])
 
 @php
@@ -32,6 +33,9 @@
     };
     $selectedFormat = $fieldValue('content_formats', 'Markdown');
     $selectedStatus = $fieldValue('status', 'active');
+    $currentProviderKey = (string) data_get($provider, 'provider_key', 'doubao_search_custom');
+    $currentProviderLabel = (string) data_get($provider, 'provider_label', $currentProviderKey);
+    $isTavily = $currentProviderKey === 'tavily_search';
     $errorIds = [
         'name' => 'ai-source-provider-name-error',
         'daily_limit' => 'ai-source-provider-daily-limit-error',
@@ -59,6 +63,19 @@
     <fieldset>
         <legend class="text-sm font-semibold text-gray-900">{{ __('admin.ai_source_providers.search_list_title') }}</legend>
         <div class="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2">
+            <div class="md:col-span-2">
+                <label for="provider_key" class="block text-sm font-medium text-gray-700">{{ __('admin.ai_source_providers.field_provider_type') }}</label>
+                @if ($isCreate)
+                    <select id="provider_key" name="provider_key" data-provider-key-select @error('provider_key') aria-invalid="true" @enderror class="mt-1 block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        <option value="doubao_search_custom" data-endpoint="{{ $defaultEndpoint }}" @selected(old('provider_key', 'doubao_search_custom') === 'doubao_search_custom')>{{ __('admin.ai_source_providers.provider.doubao_search_custom') }}</option>
+                        <option value="tavily_search" data-endpoint="{{ $defaultTavilyEndpoint }}" @selected(old('provider_key', 'doubao_search_custom') === 'tavily_search')>{{ __('admin.ai_source_providers.provider.tavily_search') }}</option>
+                    </select>
+                    <p class="mt-1.5 text-xs leading-5 text-gray-500">{{ __('admin.ai_source_providers.provider_type_hint') }}</p>
+                @else
+                    <input id="provider_key" type="text" value="{{ $currentProviderLabel }}" readonly disabled class="mt-1 block w-full rounded-lg border-gray-200 bg-gray-50 text-sm text-gray-600 shadow-sm">
+                    <p class="mt-1.5 text-xs leading-5 text-gray-500">{{ __('admin.ai_source_providers.provider_type_immutable') }}</p>
+                @endif
+            </div>
             <div>
                 <label for="name" class="block text-sm font-medium text-gray-700">{{ __('admin.ai_source_providers.field_name') }}</label>
                 <input id="name" name="name" type="text" required value="{{ $fieldValue('name') }}" autocomplete="off" @error('name') aria-invalid="true" aria-describedby="{{ $errorIds['name'] }}" @enderror class="mt-1 block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-emerald-500 focus:ring-emerald-500" placeholder="{{ __('admin.ai_source_providers.placeholder_name') }}">
@@ -93,7 +110,7 @@
         <div class="mt-4 grid grid-cols-1 gap-5">
             <div>
                 <label for="endpoint_url" class="block text-sm font-medium text-gray-700">{{ __('admin.ai_source_providers.field_endpoint_url') }}</label>
-                <input id="endpoint_url" name="endpoint_url" type="url" value="{{ $fieldValue('endpoint_url', $defaultEndpoint) }}" autocomplete="url" spellcheck="false" @error('endpoint_url') aria-invalid="true" aria-describedby="{{ $errorIds['endpoint_url'] }}" @enderror class="mt-1 block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-emerald-500 focus:ring-emerald-500" placeholder="{{ $defaultEndpoint }}">
+                <input id="endpoint_url" name="endpoint_url" type="url" value="{{ $fieldValue('endpoint_url', $isCreate ? $defaultEndpoint : '') }}" autocomplete="url" spellcheck="false" data-provider-endpoint @error('endpoint_url') aria-invalid="true" aria-describedby="{{ $errorIds['endpoint_url'] }}" @enderror class="mt-1 block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-emerald-500 focus:ring-emerald-500" placeholder="{{ $defaultEndpoint }}">
                 @error('endpoint_url')
                     <p id="{{ $errorIds['endpoint_url'] }}" class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                 @enderror
@@ -119,7 +136,7 @@
                     <p id="{{ $errorIds['count'] }}" class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                 @enderror
             </div>
-            <div>
+            <div data-doubao-only @if (! $isCreate && $isTavily) class="hidden" @endif>
                 <label for="content_formats" class="block text-sm font-medium text-gray-700">{{ __('admin.ai_source_providers.field_content_formats') }}</label>
                 <select id="content_formats" name="content_formats" @error('content_formats') aria-invalid="true" aria-describedby="{{ $errorIds['content_formats'] }}" @enderror class="mt-1 block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
                     <option value="Markdown" @selected($selectedFormat === 'Markdown')>Markdown</option>
@@ -159,7 +176,7 @@
     <fieldset class="border-t border-gray-200 pt-7">
         <legend class="text-sm font-semibold text-gray-900">{{ __('admin.ai_source_providers.field_sites') }}</legend>
         <div class="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2">
-            <div class="md:col-span-2">
+            <div class="md:col-span-2" @if ($isCreate || ! $isTavily) data-doubao-only @endif>
                 <label for="auth_info_level" class="block text-sm font-medium text-gray-700">{{ __('admin.ai_source_providers.field_auth_info_level') }}</label>
                 <input id="auth_info_level" name="auth_info_level" type="text" value="{{ $fieldValue('auth_info_level') }}" autocomplete="off" @error('auth_info_level') aria-invalid="true" aria-describedby="{{ $errorIds['auth_info_level'] }}" @enderror class="mt-1 block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-emerald-500 focus:ring-emerald-500" placeholder="{{ __('admin.ai_source_providers.placeholder_auth_info_level') }}">
                 @error('auth_info_level')
@@ -183,3 +200,34 @@
         </div>
     </fieldset>
 </div>
+
+<script>
+(function () {
+    var select = document.querySelector('[data-provider-key-select]');
+    if (! select) return;
+    var endpoint = document.querySelector('[data-provider-endpoint]');
+    var doubaoOnly = Array.prototype.slice.call(document.querySelectorAll('[data-doubao-only]'));
+    var editedEndpoint = {{ old('endpoint_url') !== null ? 'true' : 'false' }};
+
+    function sync() {
+        var option = select.selectedOptions[0];
+        var defaultEndpoint = option ? (option.getAttribute('data-endpoint') || '') : '';
+        if (endpoint && ! editedEndpoint) {
+            endpoint.value = defaultEndpoint;
+            endpoint.placeholder = defaultEndpoint;
+        }
+        var isTavily = select.value === 'tavily_search';
+        doubaoOnly.forEach(function (element) {
+            element.classList.toggle('hidden', isTavily);
+        });
+    }
+
+    if (endpoint) {
+        endpoint.addEventListener('input', function () {
+            editedEndpoint = true;
+        });
+    }
+    select.addEventListener('change', sync);
+    sync();
+})();
+</script>

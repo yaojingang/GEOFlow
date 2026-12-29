@@ -9,6 +9,14 @@ class AiSourceProvider extends Model
 {
     public const PROVIDER_DOUBAO_SEARCH_CUSTOM = 'doubao_search_custom';
 
+    public const PROVIDER_TAVILY_SEARCH = 'tavily_search';
+
+    /** @var list<string> */
+    public const SEARCH_PROVIDER_KEYS = [
+        self::PROVIDER_DOUBAO_SEARCH_CUSTOM,
+        self::PROVIDER_TAVILY_SEARCH,
+    ];
+
     protected $hidden = [
         'api_key',
     ];

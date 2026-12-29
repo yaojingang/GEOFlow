@@ -164,6 +164,63 @@ final class AiVisibilityResultNormalizer
         );
     }
 
+    /**
+     * @param  array<string,mixed>  $response
+     * @param  array<string,mixed>  $request
+     */
+    public function normalizeTavily(array $response, array $request, int $latencyMs): AiVisibilityResult
+    {
+        $items = is_array($response['results'] ?? null) ? $response['results'] : [];
+        $sources = [];
+
+        foreach (array_values($items) as $index => $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $url = $this->stringValue($item['url'] ?? '');
+            $content = $this->nullableString($item['content'] ?? null);
+            $rawContent = $this->nullableString($item['raw_content'] ?? null);
+            $sources = $this->appendUniqueSource($sources, new AiVisibilitySourceData(
+                sourceType: 'web_search_result',
+                citationKey: 'S'.((string) ($index + 1)),
+                title: $this->nullableString($item['title'] ?? null),
+                url: $url !== '' ? $url : null,
+                domain: $this->domainFromUrl($url),
+                siteName: $this->domainFromUrl($url),
+                snippet: $content,
+                summary: $content,
+                contentExcerpt: $this->limitText($rawContent ?? $content, 12000),
+                publishedAt: $this->parsePublishedAt($item['published_date'] ?? null),
+                rank: $index + 1,
+                rankScore: $this->nullableFloat($item['score'] ?? null),
+                authorityLevel: null,
+                metadata: array_filter([
+                    'raw_content_available' => $rawContent !== null,
+                    'raw_rank_score' => $item['score'] ?? null,
+                    'host' => $this->domainFromUrl($url),
+                ], static fn (mixed $value): bool => $value !== null && $value !== ''),
+            ));
+        }
+
+        return new AiVisibilityResult(
+            providerType: AiVisibilityRun::PROVIDER_TAVILY_SEARCH,
+            providerKey: 'tavily_search',
+            modelId: null,
+            answerText: '',
+            sources: $sources,
+            usage: [],
+            metadata: array_filter([
+                'request_id' => $this->stringValue($response['request_id'] ?? ''),
+                'response_time' => $response['response_time'] ?? null,
+                'result_count' => count($sources),
+            ], static fn (mixed $value): bool => $value !== null && $value !== '' && $value !== []),
+            rawRequest: $request,
+            rawResponse: $response,
+            latencyMs: $latencyMs,
+        );
+    }
+
     private function authorityLabel(mixed $level): ?string
     {
         return match ((string) $level) {

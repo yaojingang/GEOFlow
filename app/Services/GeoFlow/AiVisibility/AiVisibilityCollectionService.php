@@ -46,7 +46,7 @@ final class AiVisibilityCollectionService
 
         if ($provider instanceof AiSourceProvider) {
             return [
-                'search_run' => $this->visibility->runDoubaoSearchCustom($provider, $keyword),
+                'search_run' => $this->visibility->runSearchProvider($provider, $keyword),
             ];
         }
 

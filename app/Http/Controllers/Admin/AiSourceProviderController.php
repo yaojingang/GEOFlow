@@ -26,7 +26,7 @@ use App\Services\AiWorkspace\AiWorkspaceModelCapabilityProbe;
 use App\Services\GeoFlow\AiUsageQuotaService;
 use App\Services\GeoFlow\AiUsageReservation;
 use App\Services\GeoFlow\AiVisibility\AiVisibilityConfigurationResolver;
-use App\Services\GeoFlow\AiVisibility\DoubaoSearchCustomClient;
+use App\Services\GeoFlow\AiVisibility\AiVisibilitySearchClients;
 use App\Services\Outbound\SafeOutboundHttpClient;
 use App\Support\AdminWeb;
 use App\Support\GeoFlow\ApiKeyCrypto;
@@ -48,7 +48,7 @@ class AiSourceProviderController extends Controller
 
     public function __construct(
         private readonly ApiKeyCrypto $apiKeyCrypto,
-        private readonly DoubaoSearchCustomClient $doubaoSearchCustomClient,
+        private readonly AiVisibilitySearchClients $searchClients,
         private readonly AiUsageQuotaService $usageQuota,
         private readonly AiVisibilityConfigurationResolver $configuration,
         private readonly AiWorkspaceModelCapabilityProbe $aiWorkspaceModelProbe,
@@ -92,6 +92,7 @@ class AiSourceProviderController extends Controller
             'adminSiteName' => AdminWeb::siteName(),
             'provider' => null,
             'defaultDoubaoEndpoint' => (string) config('geoflow.ai_visibility.doubao_search_endpoint', ''),
+            'defaultTavilyEndpoint' => (string) config('geoflow.ai_visibility.tavily_search_endpoint', ''),
         ]);
     }
 
@@ -109,6 +110,7 @@ class AiSourceProviderController extends Controller
             'adminSiteName' => AdminWeb::siteName(),
             'provider' => $this->providerFormData($provider),
             'defaultDoubaoEndpoint' => (string) config('geoflow.ai_visibility.doubao_search_endpoint', ''),
+            'defaultTavilyEndpoint' => (string) config('geoflow.ai_visibility.tavily_search_endpoint', ''),
         ]);
     }
 
@@ -185,7 +187,7 @@ class AiSourceProviderController extends Controller
             $this->boundaryHook->beforeProviderOutbound($snapshot);
             $this->sourceProviderService->revalidateProviderBeforeOutbound($snapshot);
             $outboundAttempted = true;
-            $result = $this->doubaoSearchCustomClient->search(
+            $result = $this->searchClients->search(
                 $snapshot->providerForProbe(),
                 $query,
                 $snapshot->probeOptions(),
@@ -273,7 +275,7 @@ class AiSourceProviderController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => __('admin.ai_source_providers.model_test_success', [
-                    'provider' => $bindingType === 'ark' ? 'Ark Web Search' : 'DeepSeek',
+                    'provider' => $bindingType === 'ark' ? 'Ark Web Search' : __('admin.ai_source_providers.analysis_provider_label'),
                 ]),
                 'meta' => [
                     'workspace_readiness' => $probeResult->profile,
@@ -374,6 +376,8 @@ class AiSourceProviderController extends Controller
         return [
             'id' => (int) $provider->id,
             'name' => (string) $provider->name,
+            'provider_key' => (string) $provider->provider_key,
+            'provider_label' => $this->providerLabel((string) $provider->provider_key),
             'endpoint_url' => (string) ($provider->endpoint_url ?? ''),
             'status' => (string) ($provider->status ?? 'active'),
             'daily_limit' => (int) ($provider->daily_limit ?? 0),
@@ -516,6 +520,7 @@ class AiSourceProviderController extends Controller
     {
         return match ($providerKey) {
             AiSourceProvider::PROVIDER_DOUBAO_SEARCH_CUSTOM => __('admin.ai_source_providers.provider.doubao_search_custom'),
+            AiSourceProvider::PROVIDER_TAVILY_SEARCH => __('admin.ai_source_providers.provider.tavily_search'),
             default => $providerKey,
         };
     }

@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Models\AiVisibilityRun;
 use App\Services\GeoFlow\AiVisibility\AiVisibilityResultNormalizer;
 use App\Services\GeoFlow\AiVisibility\AiVisibilitySourceData;
 use PHPUnit\Framework\TestCase;
@@ -50,6 +51,46 @@ class AiVisibilityResultNormalizerTest extends TestCase
         $this->assertSame('native_annotation', $result->sources[0]->sourceType);
         $this->assertSame('example.com', $result->sources[0]->domain);
         $this->assertSame('ws_123', $result->metadata['web_search_calls'][0]['id']);
+    }
+
+    public function test_it_normalizes_tavily_search_results(): void
+    {
+        $result = (new AiVisibilityResultNormalizer)->normalizeTavily([
+            'query' => 'GEOFlow',
+            'results' => [
+                [
+                    'title' => 'Tavily Docs',
+                    'url' => 'https://www.example.com/tavily',
+                    'content' => 'Short snippet content',
+                    'score' => 0.9,
+                    'raw_content' => 'Full page content',
+                    'published_date' => '2026-01-01T00:00:00Z',
+                ],
+                [
+                    'title' => 'Second Result',
+                    'url' => 'https://www.example.com/second',
+                    'content' => 'Second snippet',
+                    'score' => 0.4,
+                ],
+            ],
+            'response_time' => 0.5,
+            'request_id' => 'req_9',
+        ], ['endpoint' => 'https://api.tavily.com/search'], 88);
+
+        $this->assertSame(AiVisibilityRun::PROVIDER_TAVILY_SEARCH, $result->providerType);
+        $this->assertSame('tavily_search', $result->providerKey);
+        $this->assertSame(88, $result->latencyMs);
+        $this->assertCount(2, $result->sources);
+        $this->assertSame('Tavily Docs', $result->sources[0]->title);
+        $this->assertSame('example.com', $result->sources[0]->domain);
+        $this->assertSame('example.com', $result->sources[0]->siteName);
+        $this->assertSame('Short snippet content', $result->sources[0]->snippet);
+        $this->assertSame('Full page content', $result->sources[0]->contentExcerpt);
+        $this->assertSame(1, $result->sources[0]->rank);
+        $this->assertSame(0.9, $result->sources[0]->rankScore);
+        $this->assertSame(2, $result->sources[1]->rank);
+        $this->assertSame('req_9', $result->metadata['request_id']);
+        $this->assertSame(2, $result->metadata['result_count']);
     }
 
     public function test_it_normalizes_doubao_search_custom_results(): void

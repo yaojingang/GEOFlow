@@ -23,6 +23,7 @@ class AiVisibilityAnalyticsFilter
             'all',
             AiVisibilityRun::PROVIDER_DOUBAO_ARK_RESPONSES,
             AiVisibilityRun::PROVIDER_DOUBAO_SEARCH_CUSTOM,
+            AiVisibilityRun::PROVIDER_TAVILY_SEARCH,
             AiVisibilityRun::PROVIDER_DEEPSEEK_ANALYSIS,
         ], true)) {
             $provider = 'all';
